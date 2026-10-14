@@ -39,3 +39,14 @@ cargo run --release -- withdraw --to <ADDRESS>
 ```
 
 Harvester state is kept in `state.json`.
+
+## Tests
+
+Integration tests require PostgreSQL and Docker. Set `DATABASE_URL` to an empty test database:
+
+```bash
+DATABASE_URL=postgres://app:secret@localhost:5432/lending-indexer
+cargo test -p lending-harvester
+```
+
+The test harness applies indexer migrations, clears protocol tables, and starts an isolated Elements regtest network for each test.

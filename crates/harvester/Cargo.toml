@@ -33,3 +33,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 lending-contracts = { path = "../contracts" }
 lending-indexer = { path = "../indexer" }
+
+[dev-dependencies]
+anyhow = "1"
+dotenvy = "0.15"
+serial_test = "3"
+sqlx = { version = "0.8.3", features = ["postgres", "runtime-tokio-rustls", "migrate"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
