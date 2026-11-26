@@ -1,0 +1,286 @@
+use std::lib::asserts::{assert_eq_32, assert_eq_256};
+use std::lib::binary::not;
+use std::lib::utxo::asserts::asset_id::{assert_explicit_input_asset_id, assert_explicit_output_asset_id};
+use std::lib::utxo::asserts::asset_id_with_amount::{
+    assert_explicit_input_asset_id_with_amount,
+    assert_explicit_output_asset_id_with_amount
+};
+use std::lib::utxo::getters::asset_id::get_explicit_current_asset_id;
+use std::lib::utxo::getters::script_hash::{get_input_script_hash, get_output_script_hash};
+
+use crate::contracts::offer::health::is_healthy;
+use crate::contracts::offer::layout::{
+    AcceptInputs,
+    AcceptOutputs,
+    BorrowerOfferAcceptOutputs,
+    LenderOfferAcceptOutputs,
+    CancelInputs,
+    CancelOutputs,
+    accept_inputs,
+    accept_outputs,
+    borrower_offer_accept_outputs,
+    lender_offer_accept_outputs,
+    cancel_inputs,
+    cancel_outputs
+};
+use crate::contracts::offer::oracle::{
+    CollateralPrice,
+    PriceWitness,
+    tick_time,
+    verified_collateral_price,
+    assert_oracle_utxo_burned
+};
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    script_hash_for,
+    assert_storage_with_current,
+    is_active,
+    is_borrower_offer,
+    get_collateral_amount,
+    get_principal_amount,
+    get_liquidation_loan_to_value,
+    get_lender_asset_id,
+    get_borrower_asset_id,
+    with_acceptance
+};
+use crate::contracts::utils::auth::{
+    script_auth_script_hash,
+    asset_auth_script_hash,
+    assert_auth_transfer
+};
+
+type AcceptParams = PriceWitness;
+type CancelParams = ();
+
+type PendingPath = Either<AcceptParams, CancelParams>;
+
+// Offer roles
+
+/// The NFT asset IDs of the party that created the offer and of the party that takes the other
+/// side of it: (creator_asset_id, counterparty_asset_id)
+fn offer_parties_by_role(storage: OfferStorage) -> (u256, u256) {
+    let lender_asset_id: u256 = get_lender_asset_id(storage);
+    let borrower_asset_id: u256 = get_borrower_asset_id(storage);
+
+    match is_borrower_offer(storage) {
+        true => (borrower_asset_id, lender_asset_id),
+        false => (lender_asset_id, borrower_asset_id),
+    }
+}
+
+/// The asset the creator locked in the pending offer and its amount: the collateral of a borrower
+/// offer or the principal of a lender offer.
+fn pending_locked_asset(storage: OfferStorage) -> (u256, u64) {
+    match is_borrower_offer(storage) {
+        true => (param::COLLATERAL_ASSET_ID, get_collateral_amount(storage)),
+        false => (param::PRINCIPAL_ASSET_ID, get_principal_amount(storage)),
+    }
+}
+
+// Checks
+
+/// Script hash of the ScriptAuth contract that only this offer, holding its current storage, can
+/// unlock.
+fn current_script_auth_hash() -> u256 {
+    script_auth_script_hash(param::SCRIPT_AUTH_TAPLEAF_HASH, jet::current_script_hash())
+}
+
+/// The input at `input_index` is locked under `script_auth_hash` and holds `asset_id`.
+fn assert_script_auth_input(
+    input_index: u32,
+    script_auth_hash: u256,
+    asset_id: u256
+) {
+    assert_eq_256(get_input_script_hash(input_index), script_auth_hash);
+    assert_explicit_input_asset_id(input_index, asset_id);
+}
+
+/// The input at `input_index` is locked under `script_auth_hash` and holds `amount` of `asset_id`.
+fn assert_script_auth_input_with_amount(
+    input_index: u32,
+    script_auth_hash: u256,
+    asset_id: u256,
+    amount: u64
+) {
+    assert_eq_256(get_input_script_hash(input_index), script_auth_hash);
+    assert_explicit_input_asset_id_with_amount(input_index, asset_id, amount);
+}
+
+/// The output at `output_index` is this offer with `new_storage`.
+fn assert_offer_output(
+    output_index: u32,
+    new_storage: OfferStorage
+) {
+    assert_explicit_output_asset_id(output_index, get_explicit_current_asset_id());
+    assert_eq_256(get_output_script_hash(output_index), script_hash_for(new_storage));
+}
+
+/// The output at `output_index` locks `collateral_amount` of the collateral asset under the
+/// ScriptAuth of the offer with `new_storage`.
+fn assert_offer_collateral_output(
+    output_index: u32,
+    new_storage: OfferStorage,
+    collateral_amount: u64
+) {
+    assert_explicit_output_asset_id_with_amount(
+        output_index,
+        param::COLLATERAL_ASSET_ID,
+        collateral_amount
+    );
+
+    assert_eq_256(
+        get_output_script_hash(output_index),
+        script_auth_script_hash(param::SCRIPT_AUTH_TAPLEAF_HASH, script_hash_for(new_storage))
+    );
+}
+
+// Spending paths
+
+/// Anyone accepts a pending offer and becomes its counterparty: the lender of a borrower offer or
+/// the borrower of a lender offer.
+fn accept(
+    storage: OfferStorage,
+    price_witness: PriceWitness
+) {
+    let (
+        offer_input,
+        counterparty_nft_input,
+        locked_asset_input,
+        tick_input,
+        verifier_input
+    ): AcceptInputs = accept_inputs();
+    let (
+        counterparty_nft_output,
+        offer_output,
+        collateral_output
+    ): AcceptOutputs = accept_outputs();
+
+    assert_eq_32(jet::current_index(), offer_input);
+    assert!(not(is_active(storage)));
+
+    let (_, counterparty_asset_id): (u256, u256) = offer_parties_by_role(storage);
+    let (locked_asset_id, locked_amount): (u256, u64) = pending_locked_asset(storage);
+
+    let script_auth_hash: u256 = current_script_auth_hash();
+
+    assert_script_auth_input(counterparty_nft_input, script_auth_hash, counterparty_asset_id);
+    assert_script_auth_input_with_amount(
+        locked_asset_input,
+        script_auth_hash,
+        locked_asset_id,
+        locked_amount
+    );
+
+    let now: u64 = tick_time(tick_input, param::TICK_UTXO_ASSET_ID);
+    let price: CollateralPrice = verified_collateral_price(
+        verifier_input,
+        param::VERIFIER_UTXO_ASSET_ID,
+        param::PRICE_FEED_ID,
+        price_witness,
+        now
+    );
+
+    assert_explicit_output_asset_id(counterparty_nft_output, counterparty_asset_id);
+
+    let new_storage: OfferStorage = with_acceptance(storage, now);
+    let collateral_amount: u64 = get_collateral_amount(storage);
+    let principal_amount: u64 = get_principal_amount(storage);
+
+    assert_offer_output(offer_output, new_storage);
+    assert_offer_collateral_output(collateral_output, new_storage, collateral_amount);
+
+    assert!(is_healthy(
+        get_liquidation_loan_to_value(storage),
+        principal_amount,
+        collateral_amount,
+        price
+    ));
+
+    match is_borrower_offer(storage) {
+        true => {
+            let (
+                borrower_principal_output,
+                tick_output,
+                verifier_output
+            ): BorrowerOfferAcceptOutputs = borrower_offer_accept_outputs();
+
+            assert_explicit_output_asset_id_with_amount(
+                borrower_principal_output,
+                param::PRINCIPAL_ASSET_ID,
+                principal_amount
+            );
+            assert_eq_256(
+                get_output_script_hash(borrower_principal_output),
+                asset_auth_script_hash(param::ASSET_AUTH_TAPLEAF_HASH, get_borrower_asset_id(storage))
+            );
+
+            assert_oracle_utxo_burned(tick_input, tick_output);
+            assert_oracle_utxo_burned(verifier_input, verifier_output);
+        },
+        false => {
+            let (tick_output, verifier_output): LenderOfferAcceptOutputs = lender_offer_accept_outputs();
+
+            assert_oracle_utxo_burned(tick_input, tick_output);
+            assert_oracle_utxo_burned(verifier_input, verifier_output);
+        },
+    };
+}
+
+/// The creator of a pending offer cancels it and takes back the locked asset. The offer, the
+/// creator NFT and the counterparty NFT are burned.
+fn cancel(storage: OfferStorage) {
+    let (
+        creator_nft_input,
+        offer_input,
+        counterparty_nft_input,
+        locked_asset_input
+    ): CancelInputs = cancel_inputs();
+    let (
+        offer_output,
+        creator_nft_output,
+        counterparty_nft_output
+    ): CancelOutputs = cancel_outputs();
+
+    assert_eq_32(jet::current_index(), offer_input);
+    assert!(not(is_active(storage)));
+
+    let (creator_asset_id, counterparty_asset_id): (u256, u256) = offer_parties_by_role(storage);
+    let (locked_asset_id, locked_amount): (u256, u64) = pending_locked_asset(storage);
+
+    let script_auth_hash: u256 = current_script_auth_hash();
+
+    assert_auth_transfer(creator_nft_input, creator_nft_output, creator_asset_id, true);
+
+    assert_script_auth_input(counterparty_nft_input, script_auth_hash, counterparty_asset_id);
+    assert_auth_transfer(
+        counterparty_nft_input,
+        counterparty_nft_output,
+        counterparty_asset_id,
+        true
+    );
+
+    assert_script_auth_input_with_amount(
+        locked_asset_input,
+        script_auth_hash,
+        locked_asset_id,
+        locked_amount
+    );
+
+    assert_auth_transfer(
+        offer_input,
+        offer_output,
+        get_explicit_current_asset_id(),
+        true
+    );
+}
+
+fn main() {
+    let storage: OfferStorage = (witness::STATE, witness::TERMS, witness::PARTIES);
+
+    assert_storage_with_current(storage);
+
+    match witness::PATH {
+        Left(price_witness: AcceptParams) => accept(storage, price_witness),
+        Right(_: CancelParams) => cancel(storage),
+    };
+}
