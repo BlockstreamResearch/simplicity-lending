@@ -1,19 +1,19 @@
 use std::lib::asserts::assert_eq_64;
 
-use crate::contracts::utils::protocol_fee::{fee_rate_denominator, get_protocol_fee_part};
+use crate::contracts::utils::rate::{rate_scale, apply_rate};
 use crate::tests::support::dispatch::{
     assert_selects_one_of,
     is_selected
 };
 
 // FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
-// 0: get_protocol_fee_part(FEE_AMOUNT, FEE_RATE) == EXPECTED
-// 1: fee_rate_denominator() == EXPECTED
+// 0: apply_rate(AMOUNT, RATE) == EXPECTED
+// 1: rate_scale() == EXPECTED
 fn main() {
     let fn_idx: u8 = witness::FUNCTION_INDEX;
 
-    let fee_amount: u64 = witness::FEE_AMOUNT;
-    let fee_rate: u64 = witness::FEE_RATE;
+    let amount: u64 = witness::AMOUNT;
+    let rate: u64 = witness::RATE;
 
     let expected: u64 = witness::EXPECTED;
 
@@ -22,14 +22,14 @@ fn main() {
     match is_selected(0, fn_idx) {
         false => {},
         true => {
-            assert_eq_64(get_protocol_fee_part(fee_amount, fee_rate), expected)
+            assert_eq_64(apply_rate(amount, rate), expected)
         }
     };
 
     match is_selected(1, fn_idx) {
         false => {},
         true => {
-            assert_eq_64(fee_rate_denominator(), expected)
+            assert_eq_64(rate_scale(), expected)
         }
     };
 }

@@ -5,14 +5,14 @@ use crate::support::fuzz;
 
 use super::case;
 
-// 0. get_protocol_fee_part
+// 0. apply_rate
 /// Amounts and rates around the edges of the computation, with rates above 100% to reach overflow.
 #[simplex::fuzz]
-fn fuzz_unit_protocol_fee_part(context: TestContext<FuzzMode>) {
+fn fuzz_unit_apply_rate(context: TestContext<FuzzMode>) {
     fuzz::run(
         &context,
-        (fuzz::amounts(), fuzz::protocol_fee_rates(), any::<u64>()),
-        |(fee_amount, fee_rate, expected)| case::protocol_fee_part(fee_amount, fee_rate, expected),
+        (fuzz::amounts(), fuzz::rates(), any::<u64>()),
+        |(amount, rate, expected)| case::apply_rate(amount, rate, expected),
         case::reference,
     );
 }

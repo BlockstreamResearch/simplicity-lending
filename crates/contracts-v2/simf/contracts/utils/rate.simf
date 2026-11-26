@@ -1,0 +1,14 @@
+use std::lib::u64::mul_div::mul_div_64;
+
+/// The rate that stands for 100%. Every rate in the protocol uses this scale.
+pub fn rate_scale() -> u64 {
+    100_000
+}
+
+/// `amount` at `rate`, where 100% is `rate_scale()`. Rounds down.
+pub fn apply_rate(
+    amount: u64,
+    rate: u64
+) -> u64 {
+    mul_div_64(amount, rate, rate_scale())
+}

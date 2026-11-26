@@ -1,0 +1,58 @@
+use std::lib::u128::math::mul_128_64_wide;
+use std::lib::u256::comparison::{lt_256, ge_256};
+
+use crate::contracts::utils::rate::rate_scale;
+
+// One unit of the collateral asset is worth `price / scale` units of the principal asset:
+// (price, scale)
+pub type CollateralPrice = (u64, u64);
+
+/// `remaining_debt * rate_scale() * price_scale`. Three u64 factors always fit a u256.
+fn debt_side(
+    remaining_debt: u64,
+    price: CollateralPrice
+) -> u256 {
+    let (_, scale): CollateralPrice = price;
+
+    mul_128_64_wide(jet::multiply_64(remaining_debt, rate_scale()), scale)
+}
+
+/// `liquidation_loan_to_value * locked_collateral * collateral_price`. Three u64 factors always
+/// fit a u256.
+fn collateral_side(
+    liquidation_loan_to_value: u64,
+    locked_collateral: u64,
+    price: CollateralPrice
+) -> u256 {
+    let (collateral_price, _): CollateralPrice = price;
+
+    mul_128_64_wide(jet::multiply_64(liquidation_loan_to_value, locked_collateral), collateral_price)
+}
+
+/// The offer is healthy while the debt stays below `liquidation_loan_to_value` of the value of
+/// the locked collateral.
+pub fn is_healthy(
+    liquidation_loan_to_value: u64,
+    remaining_debt: u64,
+    locked_collateral: u64,
+    price: CollateralPrice
+) -> bool {
+    lt_256(
+        debt_side(remaining_debt, price),
+        collateral_side(liquidation_loan_to_value, locked_collateral, price)
+    )
+}
+
+/// The offer is liquidatable once the debt reaches `liquidation_loan_to_value` of the value of
+/// the locked collateral.
+pub fn is_liquidatable(
+    liquidation_loan_to_value: u64,
+    remaining_debt: u64,
+    locked_collateral: u64,
+    price: CollateralPrice
+) -> bool {
+    ge_256(
+        debt_side(remaining_debt, price),
+        collateral_side(liquidation_loan_to_value, locked_collateral, price)
+    )
+}

@@ -1,2 +1,2 @@
-mod protocol_fee;
+mod rate;
 mod storage;

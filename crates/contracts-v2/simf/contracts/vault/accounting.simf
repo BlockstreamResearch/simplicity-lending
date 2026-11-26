@@ -1,6 +1,6 @@
 use std::lib::u64::math::sub_64;
 
-use crate::contracts::utils::protocol_fee::get_protocol_fee_part;
+use crate::contracts::utils::rate::apply_rate;
 use crate::contracts::vault::storage::{
     VaultStorage,
     get_supplied_amount,
@@ -14,7 +14,7 @@ fn supplied_protocol_fee(
     storage: VaultStorage,
     protocol_fee_rate: u64
 ) -> u64 {
-    get_protocol_fee_part(get_supplied_fee(storage), protocol_fee_rate)
+    apply_rate(get_supplied_fee(storage), protocol_fee_rate)
 }
 
 /// The lender's share that is still in the vault: the supplied amount without the protocol fee

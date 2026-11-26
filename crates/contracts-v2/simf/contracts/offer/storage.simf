@@ -1,0 +1,267 @@
+use std::lib::asserts::assert_eq_256;
+
+use std::lib::u1::convert::u1_to_u8;
+use std::lib::u64::math::{add_64, sub_64};
+
+use crate::contracts::utils::storage::get_script_hash_with_single_slot;
+
+// The fields that change over the life of the offer:
+// (is_active, offer_acceptance_time, last_repayment_time, unlocked_collateral_amount,
+//  already_repaid_principal, has_vault, unpaid_interest)
+pub type OfferState = (bool, u64, u64, u64, u64, bool, u64);
+
+// The terms both parties agree to when the offer is created:
+// (is_borrower_offer, collateral_amount, principal_amount, offer_duration, interest_rate,
+//  liquidation_loan_to_value)
+pub type OfferTerms = (bool, u64, u64, u64, u64, u64);
+
+// (lender_asset_id, borrower_asset_id)
+pub type OfferParties = (u256, u256);
+
+pub type OfferStorage = (OfferState, OfferTerms, OfferParties);
+
+/// SHA256 of the storage fields concatenated in the storage order: is_active, is_borrower_offer,
+/// offer_acceptance_time, last_repayment_time, unlocked_collateral_amount, already_repaid_principal,
+/// collateral_amount, principal_amount, offer_duration, interest_rate, liquidation_loan_to_value,
+/// has_vault, unpaid_interest, lender_asset_id, borrower_asset_id.
+///
+/// A bool is one byte (0 or 1), a u64 is 8 bytes big-endian and a u256 is 32 bytes.
+pub fn storage_hash(
+    storage: OfferStorage
+) -> u256 {
+    let (state, terms, parties): OfferStorage = storage;
+    let (
+        is_active,
+        offer_acceptance_time,
+        last_repayment_time,
+        unlocked_collateral_amount,
+        already_repaid_principal,
+        has_vault,
+        unpaid_interest
+    ): OfferState = state;
+    let (
+        is_borrower_offer,
+        collateral_amount,
+        principal_amount,
+        offer_duration,
+        interest_rate,
+        liquidation_loan_to_value
+    ): OfferTerms = terms;
+    let (lender_asset_id, borrower_asset_id): OfferParties = parties;
+
+    let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(ctx, u1_to_u8(<bool>::into(is_active)));
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(ctx, u1_to_u8(<bool>::into(is_borrower_offer)));
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, offer_acceptance_time);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, last_repayment_time);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, unlocked_collateral_amount);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, already_repaid_principal);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, collateral_amount);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, principal_amount);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, offer_duration);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, interest_rate);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, liquidation_loan_to_value);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(ctx, u1_to_u8(<bool>::into(has_vault)));
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_8(ctx, unpaid_interest);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, lender_asset_id);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, borrower_asset_id);
+
+    jet::sha_256_ctx_8_finalize(ctx)
+}
+
+/// Script hash of the current program holding `storage`.
+pub fn script_hash_for(storage: OfferStorage) -> u256 {
+    get_script_hash_with_single_slot(jet::tapleaf_hash(), storage_hash(storage))
+}
+
+pub fn assert_storage_with_current(storage: OfferStorage) {
+    assert_eq_256(jet::current_script_hash(), script_hash_for(storage));
+}
+
+// State getters
+
+pub fn is_active(storage: OfferStorage) -> bool {
+    let (state, _, _): OfferStorage = storage;
+    let (is_active, _, _, _, _, _, _): OfferState = state;
+
+    is_active
+}
+
+pub fn get_offer_acceptance_time(storage: OfferStorage) -> u64 {
+    let (state, _, _): OfferStorage = storage;
+    let (_, offer_acceptance_time, _, _, _, _, _): OfferState = state;
+
+    offer_acceptance_time
+}
+
+pub fn get_last_repayment_time(storage: OfferStorage) -> u64 {
+    let (state, _, _): OfferStorage = storage;
+    let (_, _, last_repayment_time, _, _, _, _): OfferState = state;
+
+    last_repayment_time
+}
+
+pub fn get_unlocked_collateral_amount(storage: OfferStorage) -> u64 {
+    let (state, _, _): OfferStorage = storage;
+    let (_, _, _, unlocked_collateral_amount, _, _, _): OfferState = state;
+
+    unlocked_collateral_amount
+}
+
+pub fn get_already_repaid_principal(storage: OfferStorage) -> u64 {
+    let (state, _, _): OfferStorage = storage;
+    let (_, _, _, _, already_repaid_principal, _, _): OfferState = state;
+
+    already_repaid_principal
+}
+
+pub fn has_vault(storage: OfferStorage) -> bool {
+    let (state, _, _): OfferStorage = storage;
+    let (_, _, _, _, _, has_vault, _): OfferState = state;
+
+    has_vault
+}
+
+pub fn get_unpaid_interest(storage: OfferStorage) -> u64 {
+    let (state, _, _): OfferStorage = storage;
+    let (_, _, _, _, _, _, unpaid_interest): OfferState = state;
+
+    unpaid_interest
+}
+
+// Terms getters
+
+pub fn is_borrower_offer(storage: OfferStorage) -> bool {
+    let (_, terms, _): OfferStorage = storage;
+    let (is_borrower_offer, _, _, _, _, _): OfferTerms = terms;
+
+    is_borrower_offer
+}
+
+pub fn get_collateral_amount(storage: OfferStorage) -> u64 {
+    let (_, terms, _): OfferStorage = storage;
+    let (_, collateral_amount, _, _, _, _): OfferTerms = terms;
+
+    collateral_amount
+}
+
+pub fn get_principal_amount(storage: OfferStorage) -> u64 {
+    let (_, terms, _): OfferStorage = storage;
+    let (_, _, principal_amount, _, _, _): OfferTerms = terms;
+
+    principal_amount
+}
+
+pub fn get_offer_duration(storage: OfferStorage) -> u64 {
+    let (_, terms, _): OfferStorage = storage;
+    let (_, _, _, offer_duration, _, _): OfferTerms = terms;
+
+    offer_duration
+}
+
+pub fn get_interest_rate(storage: OfferStorage) -> u64 {
+    let (_, terms, _): OfferStorage = storage;
+    let (_, _, _, _, interest_rate, _): OfferTerms = terms;
+
+    interest_rate
+}
+
+pub fn get_liquidation_loan_to_value(storage: OfferStorage) -> u64 {
+    let (_, terms, _): OfferStorage = storage;
+    let (_, _, _, _, _, liquidation_loan_to_value): OfferTerms = terms;
+
+    liquidation_loan_to_value
+}
+
+// Parties getters
+
+pub fn get_lender_asset_id(storage: OfferStorage) -> u256 {
+    let (_, _, parties): OfferStorage = storage;
+    let (lender_asset_id, _): OfferParties = parties;
+
+    lender_asset_id
+}
+
+pub fn get_borrower_asset_id(storage: OfferStorage) -> u256 {
+    let (_, _, parties): OfferStorage = storage;
+    let (_, borrower_asset_id): OfferParties = parties;
+
+    borrower_asset_id
+}
+
+// Derived values
+
+/// The collateral still locked in the offer.
+pub fn get_locked_collateral(storage: OfferStorage) -> u64 {
+    sub_64(get_collateral_amount(storage), get_unlocked_collateral_amount(storage))
+}
+
+/// The principal the borrower has not repaid yet.
+pub fn get_remaining_principal(storage: OfferStorage) -> u64 {
+    sub_64(get_principal_amount(storage), get_already_repaid_principal(storage))
+}
+
+// Transitions
+
+/// The offer becomes active at `acceptance_time`.
+pub fn with_acceptance(
+    storage: OfferStorage,
+    acceptance_time: u64
+) -> OfferStorage {
+    let (state, terms, parties): OfferStorage = storage;
+    let (
+        _,
+        _,
+        last_repayment_time,
+        unlocked_collateral_amount,
+        already_repaid_principal,
+        has_vault,
+        unpaid_interest
+    ): OfferState = state;
+
+    let new_state: OfferState = (
+        true,
+        acceptance_time,
+        last_repayment_time,
+        unlocked_collateral_amount,
+        already_repaid_principal,
+        has_vault,
+        unpaid_interest
+    );
+
+    (new_state, terms, parties)
+}
+
+/// A partial repayment at `repayment_time`: `repaid_principal` more principal is repaid,
+/// `collateral_to_unlock` more collateral is unlocked, `unpaid_interest` is left unpaid and the
+/// payment went to the vault.
+pub fn with_repayment(
+    storage: OfferStorage,
+    repayment_time: u64,
+    repaid_principal: u64,
+    collateral_to_unlock: u64,
+    unpaid_interest: u64
+) -> OfferStorage {
+    let (state, terms, parties): OfferStorage = storage;
+    let (
+        is_active,
+        offer_acceptance_time,
+        _,
+        unlocked_collateral_amount,
+        already_repaid_principal,
+        _,
+        _
+    ): OfferState = state;
+
+    let new_state: OfferState = (
+        is_active,
+        offer_acceptance_time,
+        repayment_time,
+        add_64(unlocked_collateral_amount, collateral_to_unlock),
+        add_64(already_repaid_principal, repaid_principal),
+        true,
+        unpaid_interest
+    );
+
+    (new_state, terms, parties)
+}

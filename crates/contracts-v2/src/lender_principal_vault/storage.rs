@@ -3,7 +3,7 @@ use simplex::simplicityhl::elements::hashes::sha256;
 
 use crate::artifacts::contracts::vault::lender_principal_vault::LenderPrincipalVaultProgram;
 use crate::lender_principal_vault::LenderPrincipalVaultError;
-use crate::utils::protocol_fee::protocol_fee_part;
+use crate::utils::rate::apply_rate;
 use crate::utils::storage::set_storage_slots;
 
 /// The vault state. The contract keeps only its hash in the single storage slot and takes the
@@ -150,7 +150,7 @@ impl LenderPrincipalVaultStorage {
         &self,
         protocol_fee_rate: u64,
     ) -> Result<u64, LenderPrincipalVaultError> {
-        protocol_fee_part(self.supplied_fee, protocol_fee_rate)
+        apply_rate(self.supplied_fee, protocol_fee_rate)
             .ok_or(LenderPrincipalVaultError::AccountingOverflow)
     }
 

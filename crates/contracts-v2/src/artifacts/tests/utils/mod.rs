@@ -2,6 +2,6 @@
 
 #![allow(clippy::all)]
 #[rustfmt::skip]
-pub mod protocol_fee;
+pub mod rate;
 #[rustfmt::skip]
 pub mod storage;
