@@ -3,10 +3,7 @@ use std::lib::asserts::assert_eq_256;
 use std::lib::u1::convert::u1_to_u8;
 use std::lib::u64::math::add_64;
 
-use crate::contracts::utils::storage::{
-    get_u256_slot_leaf,
-    get_script_hash_for_tap_node
-};
+use crate::contracts::utils::storage::get_script_hash_with_single_slot;
 
 // (is_finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_protocol_fee, lender_asset_id, lending_offer_asset_id)
 pub type VaultStorage = (bool, u64, u64, u64, u64, u256, u256);
@@ -38,12 +35,11 @@ pub fn storage_hash(
     jet::sha_256_ctx_8_finalize(ctx)
 }
 
-pub fn script_hash_for(storage: VaultStorage) -> u256 {
-    let storage_slot_leaf: u256 = get_u256_slot_leaf(storage_hash(storage));
-
-    let tap_node: u256 = jet::build_tapbranch(jet::tapleaf_hash(), storage_slot_leaf);
-
-    get_script_hash_for_tap_node(tap_node)
+/// Script hash of the current program holding `storage`.
+pub fn script_hash_for(
+    storage: VaultStorage
+) -> u256 {
+    get_script_hash_with_single_slot(jet::tapleaf_hash(), storage_hash(storage))
 }
 
 pub fn assert_storage_with_current(storage: VaultStorage) {

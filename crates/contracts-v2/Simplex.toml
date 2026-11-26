@@ -7,6 +7,7 @@
 
 [dependencies]
 std = { git = "https://github.com/BlockstreamResearch/simplicityhl-std.git", tag = "v0.2.0" }
+price_oracle = { git = "https://github.com/BlockstreamResearch/price-oracle.git", rev = "3ccd8fb816847548a324c40d0a7ea8c0882fbd44", package = "contracts" }
 
 # [regtest]
 # mnemonic = "exist carry drive collect lend cereal occur much tiger just involve mean"
