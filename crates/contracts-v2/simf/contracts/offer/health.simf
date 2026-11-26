@@ -1,11 +1,8 @@
 use std::lib::u128::math::mul_128_64_wide;
 use std::lib::u256::comparison::{lt_256, ge_256};
 
+use crate::contracts::offer::oracle::CollateralPrice;
 use crate::contracts::utils::rate::rate_scale;
-
-// One unit of the collateral asset is worth `price / scale` units of the principal asset:
-// (price, scale)
-pub type CollateralPrice = (u64, u64);
 
 /// `remaining_debt * rate_scale() * price_scale`. Three u64 factors always fit a u256.
 fn debt_side(
