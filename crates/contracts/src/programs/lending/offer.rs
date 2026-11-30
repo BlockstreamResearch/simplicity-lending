@@ -488,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn get_repaid_protocol_fee_follows_cumulative_rounding() {
+    fn protocol_fee_vault_appears_with_first_protocol_share() {
         // total_fee = 100, protocol share 10%
         let params = dummy_lending_offer_parameters(1000, 1000);
         let total_debt = params.get_total_amount_to_repay();

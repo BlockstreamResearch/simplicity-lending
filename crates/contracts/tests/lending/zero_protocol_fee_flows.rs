@@ -4,11 +4,10 @@ use lending_contracts::programs::lending::{
 };
 use lending_contracts::programs::program::SimplexProgram;
 use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use super::common::wallet::split_first_signer_utxo;
 use super::setup::{
-    accept_pending_offer, fund_lender, get_active_offer_vaults_utxos, partial_repay_offer,
+    accept_pending_offer, full_repay_offer, fund_lender, partial_repay_offer,
     setup_issuance_factory, setup_pending_offer,
 };
 
@@ -45,68 +44,6 @@ fn active_offer_setup(
     accept_pending_offer(context, &mut offer, pending_offer_creation_txid, lender)?;
 
     Ok((offer, offer_parameters))
-}
-
-fn full_repay_offer(
-    context: &simplex::TestContext,
-    offer: &mut LendingOffer,
-    borrower: &Signer,
-) -> anyhow::Result<()> {
-    let provider = context.get_default_provider();
-    let params = *offer.get_parameters();
-
-    let active_offer_utxo = provider.fetch_scripthash_utxos(&offer.get_script_pubkey())?[0].clone();
-    let remaining_collateral = active_offer_utxo.explicit_amount();
-    let borrower_nft_utxo = borrower.get_utxos_asset(params.borrower_nft_asset_id)?[0].clone();
-    let (lender_vault_utxo, protocol_fee_vault_utxo) =
-        get_active_offer_vaults_utxos(context, offer)?;
-
-    let borrower_principal_utxo = borrower
-        .get_utxos_asset(params.principal_asset_id)?
-        .into_iter()
-        .max_by_key(|utxo| utxo.explicit_amount())
-        .expect("Borrower has no principal UTXOs");
-    let principal_utxo_amount = borrower_principal_utxo.explicit_amount();
-    let current_debt = offer.get_current_debt();
-
-    assert!(principal_utxo_amount >= current_debt);
-
-    let mut ft = FinalTransaction::new();
-
-    ft.add_input(
-        PartialInput::new(borrower_nft_utxo),
-        Some(NativeSignature::Ecdsa),
-    );
-
-    offer.attach_full_repayment(
-        &mut ft,
-        active_offer_utxo,
-        lender_vault_utxo,
-        protocol_fee_vault_utxo,
-    );
-
-    ft.add_input(
-        PartialInput::new(borrower_principal_utxo),
-        Some(NativeSignature::Ecdsa),
-    );
-
-    ft.add_output(PartialOutput::new(
-        borrower.get_address().script_pubkey(),
-        remaining_collateral,
-        params.collateral_asset_id,
-    ));
-
-    if principal_utxo_amount > current_debt {
-        ft.add_output(PartialOutput::new(
-            borrower.get_address().script_pubkey(),
-            principal_utxo_amount - current_debt,
-            params.principal_asset_id,
-        ));
-    }
-
-    borrower.broadcast(&ft)?.wait()?;
-
-    Ok(())
 }
 
 fn vault_utxo_amounts(
