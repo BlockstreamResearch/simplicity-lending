@@ -13,7 +13,7 @@ import { OfferStatusFilter } from '@/components/OfferStatusFilter'
 import { UiPagination } from '@/components/ui/UiPagination'
 import type { ConfigAsset } from '@/constants/network-config'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { useOpenOffer } from '@/hooks/useOfferModal'
+import { useOpenOffer } from '@/hooks/useOpenOffer'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
@@ -146,7 +146,7 @@ export default function OffersTable<T extends OfferShort>({
         if (offer.status === 'active' && expired)
           return { severity: 'danger', message: 'Loan expired. You can liquidate the collateral.' }
         if (offer.status === 'repaid')
-          return { severity: 'warning', message: 'Claim your loan repayment.' }
+          return { severity: 'warning', message: 'Withdraw your loan repayment.' }
       }
       if (role === 'borrower') {
         if (offer.status === 'pending' && expired)

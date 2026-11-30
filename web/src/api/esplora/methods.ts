@@ -7,6 +7,7 @@ import {
   type AddressInfo,
   addressInfoSchema,
   blockHeightTextSchema,
+  esploraBlockSchema,
   type EsploraOutspend,
   esploraOutspendListSchema,
   type EsploraTx,
@@ -60,6 +61,11 @@ export async function fetchTxConfirmations(
 
 export async function fetchTxRaw(txId: string, options: RequestParams = {}): Promise<Uint8Array> {
   return requestBytes(buildEsploraUrl(`/tx/${txId}/raw`), { signal: options.signal })
+}
+
+export async function isTxOutputSpent(txId: string, vout: number): Promise<boolean> {
+  const outspends = await fetchTxOutspends(txId)
+  return outspends[vout]?.spent ?? false
 }
 
 export async function fetchTxOutspends(
@@ -145,6 +151,17 @@ export async function fetchBlockHashAtHeight(
   options: RequestParams = {},
 ): Promise<string> {
   return requestText(buildEsploraUrl(`/block-height/${blockHeight}`), { signal: options.signal })
+}
+
+export async function fetchBlockTimestampAtHeight(
+  blockHeight: number,
+  options: RequestParams = {},
+): Promise<number> {
+  const blockHash = await fetchBlockHashAtHeight(blockHeight, options)
+  const block = await requestJson(buildEsploraUrl(`/block/${blockHash}`), esploraBlockSchema, {
+    signal: options.signal,
+  })
+  return block.timestamp
 }
 
 export async function fetchBlockTxIds(
