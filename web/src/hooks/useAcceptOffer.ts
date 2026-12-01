@@ -163,6 +163,7 @@ export function useAcceptOffer() {
       principalAmount: metadata.principalAmount,
       principalInterestRate: metadata.principalInterestRate,
       loanExpirationTime: metadata.loanExpirationTime,
+      protocolFeeRate: metadata.protocolFeeRate,
     }
     const derivedLendingParams = buildDerivedLendingOfferProgramParams({
       collateralAssetId: toBytes32(collateralAsset.toBytes(), 'collateralAssetId'),

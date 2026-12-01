@@ -191,8 +191,9 @@ export default function RepayOfferModal({
       collateralAmount: toUint64(offer.collateral_amount, 'collateralAmount'),
       principalAmount: toUint64(offer.principal_amount, 'principalAmount'),
       principalInterestRate: toUint16(offer.interest_rate, 'principalInterestRate'),
+      protocolFeeRate: toUint16(offer.protocol_fee_rate, 'protocolFeeRate'),
     }),
-    [offer.collateral_amount, offer.principal_amount, offer.interest_rate],
+    [offer.collateral_amount, offer.principal_amount, offer.interest_rate, offer.protocol_fee_rate],
   )
   const getCollateralReturned = (remainingDebt: bigint) =>
     getAlreadyUnlockedCollateral(offerParameters, toUint64(remainingDebt, 'remainingDebt')) -

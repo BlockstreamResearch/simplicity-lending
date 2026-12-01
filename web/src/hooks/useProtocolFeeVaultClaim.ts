@@ -28,7 +28,7 @@ import {
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
 import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
-import { getProtocolFee, getTotalFee } from '@/simplicity/lending/utils'
+import { getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
 import { toBytes32, toUint32 } from '@/utils/uint'
 
@@ -131,8 +131,9 @@ export function useProtocolFeeVaultClaim() {
     const offerParameters = {
       principalAmount: metadata.principalAmount,
       principalInterestRate: metadata.principalInterestRate,
+      protocolFeeRate: metadata.protocolFeeRate,
     }
-    const protocolFeeVaultSupplyGoal = getProtocolFee(getTotalFee(offerParameters))
+    const protocolFeeVaultSupplyGoal = getTotalProtocolFee(offerParameters)
 
     const protocolFeeVaultProgram = loadAssetAuthVaultProgram({
       vaultAssetId: toBytes32(principalAsset.toBytes(), 'principalAssetId'),
