@@ -1,0 +1,189 @@
+use std::lib::asserts::{assert_eq_64, assert_eq_256, assert_eq_bool};
+
+use crate::contracts::offer::storage::{
+    OfferState,
+    OfferTerms,
+    OfferParties,
+    OfferStorage,
+    storage_hash,
+    assert_storage_with_current,
+    is_active,
+    get_offer_acceptance_time,
+    get_last_repayment_time,
+    get_unlocked_collateral_amount,
+    get_already_repaid_principal,
+    has_vault,
+    get_unpaid_interest,
+    is_borrower_offer,
+    get_collateral_amount,
+    get_principal_amount,
+    get_offer_duration,
+    get_interest_rate,
+    get_liquidation_loan_to_value,
+    get_lender_asset_id,
+    get_borrower_asset_id,
+    get_locked_collateral,
+    get_remaining_principal,
+    get_offer_end_time,
+    with_acceptance,
+    with_repayment
+};
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+fn assert_storage_eq(actual: OfferStorage, expected: OfferStorage) {
+    let (actual_state, actual_terms, actual_parties): OfferStorage = actual;
+    let (expected_state, expected_terms, expected_parties): OfferStorage = expected;
+
+    let (a0, a1, a2, a3, a4, a5, a6): OfferState = actual_state;
+    let (e0, e1, e2, e3, e4, e5, e6): OfferState = expected_state;
+
+    assert_eq_bool(a0, e0);
+    assert_eq_64(a1, e1);
+    assert_eq_64(a2, e2);
+    assert_eq_64(a3, e3);
+    assert_eq_64(a4, e4);
+    assert_eq_bool(a5, e5);
+    assert_eq_64(a6, e6);
+
+    let (a0, a1, a2, a3, a4, a5): OfferTerms = actual_terms;
+    let (e0, e1, e2, e3, e4, e5): OfferTerms = expected_terms;
+
+    assert_eq_bool(a0, e0);
+    assert_eq_64(a1, e1);
+    assert_eq_64(a2, e2);
+    assert_eq_64(a3, e3);
+    assert_eq_64(a4, e4);
+    assert_eq_64(a5, e5);
+
+    let (a0, a1): OfferParties = actual_parties;
+    let (e0, e1): OfferParties = expected_parties;
+
+    assert_eq_256(a0, e0);
+    assert_eq_256(a1, e1);
+}
+
+/// Each getter returns its own field of `storage`.
+fn assert_getters(storage: OfferStorage) {
+    let (state, terms, parties): OfferStorage = storage;
+    let (
+        active,
+        offer_acceptance_time,
+        last_repayment_time,
+        unlocked_collateral_amount,
+        already_repaid_principal,
+        vault,
+        unpaid_interest
+    ): OfferState = state;
+    let (
+        borrower_offer,
+        collateral_amount,
+        principal_amount,
+        offer_duration,
+        interest_rate,
+        liquidation_loan_to_value
+    ): OfferTerms = terms;
+    let (lender_asset_id, borrower_asset_id): OfferParties = parties;
+
+    assert_eq_bool(is_active(storage), active);
+    assert_eq_64(get_offer_acceptance_time(storage), offer_acceptance_time);
+    assert_eq_64(get_last_repayment_time(storage), last_repayment_time);
+    assert_eq_64(get_unlocked_collateral_amount(storage), unlocked_collateral_amount);
+    assert_eq_64(get_already_repaid_principal(storage), already_repaid_principal);
+    assert_eq_bool(has_vault(storage), vault);
+    assert_eq_64(get_unpaid_interest(storage), unpaid_interest);
+
+    assert_eq_bool(is_borrower_offer(storage), borrower_offer);
+    assert_eq_64(get_collateral_amount(storage), collateral_amount);
+    assert_eq_64(get_principal_amount(storage), principal_amount);
+    assert_eq_64(get_offer_duration(storage), offer_duration);
+    assert_eq_64(get_interest_rate(storage), interest_rate);
+    assert_eq_64(get_liquidation_loan_to_value(storage), liquidation_loan_to_value);
+
+    assert_eq_256(get_lender_asset_id(storage), lender_asset_id);
+    assert_eq_256(get_borrower_asset_id(storage), borrower_asset_id);
+}
+
+// FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
+// 0: storage_hash(STORAGE) == EXPECTED_HASH
+// 1: assert_storage_with_current(STORAGE), against the program's own storage slot
+// 2: the getters return the fields of STORAGE
+// 3: get_locked_collateral(STORAGE) == EXPECTED_AMOUNT
+// 4: get_remaining_principal(STORAGE) == EXPECTED_AMOUNT
+// 5: get_offer_end_time(STORAGE) == EXPECTED_AMOUNT
+// 6: with_acceptance(STORAGE, TIME) == EXPECTED_STORAGE
+// 7: with_repayment(STORAGE, TIME, REPAID_PRINCIPAL, COLLATERAL_TO_UNLOCK, UNPAID_INTEREST)
+//    == EXPECTED_STORAGE
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let storage: OfferStorage = witness::STORAGE;
+    let time: u64 = witness::TIME;
+    let repaid_principal: u64 = witness::REPAID_PRINCIPAL;
+    let collateral_to_unlock: u64 = witness::COLLATERAL_TO_UNLOCK;
+    let unpaid_interest: u64 = witness::UNPAID_INTEREST;
+
+    let expected_hash: u256 = witness::EXPECTED_HASH;
+    let expected_amount: u64 = witness::EXPECTED_AMOUNT;
+    let expected_storage: OfferStorage = witness::EXPECTED_STORAGE;
+
+    assert_selects_one_of(fn_idx, 8);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_256(storage_hash(storage), expected_hash)
+        }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => {
+            assert_storage_with_current(storage)
+        }
+    };
+
+    match is_selected(2, fn_idx) {
+        false => {},
+        true => {
+            assert_getters(storage)
+        }
+    };
+
+    match is_selected(3, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(get_locked_collateral(storage), expected_amount)
+        }
+    };
+
+    match is_selected(4, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(get_remaining_principal(storage), expected_amount)
+        }
+    };
+
+    match is_selected(5, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(get_offer_end_time(storage), expected_amount)
+        }
+    };
+
+    match is_selected(6, fn_idx) {
+        false => {},
+        true => {
+            assert_storage_eq(with_acceptance(storage, time), expected_storage)
+        }
+    };
+
+    match is_selected(7, fn_idx) {
+        false => {},
+        true => {
+            assert_storage_eq(
+                with_repayment(storage, time, repaid_principal, collateral_to_unlock, unpaid_interest),
+                expected_storage
+            )
+        }
+    };
+}
