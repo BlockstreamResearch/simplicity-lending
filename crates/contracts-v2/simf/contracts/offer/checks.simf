@@ -1,0 +1,241 @@
+use std::lib::asserts::{assert_eq_32, assert_eq_256};
+use std::lib::binary::not;
+use std::lib::utxo::asserts::asset_id::{assert_explicit_input_asset_id, assert_explicit_output_asset_id};
+use std::lib::utxo::asserts::asset_id_with_amount::{
+    assert_explicit_input_asset_id_with_amount,
+    assert_explicit_output_asset_id_with_amount
+};
+use std::lib::utxo::getters::asset_id::get_explicit_current_asset_id;
+use std::lib::utxo::getters::script_hash::{get_input_script_hash, get_output_script_hash};
+
+use crate::contracts::offer::debt::Debt;
+use crate::contracts::offer::oracle::{
+    CollateralPrice,
+    PriceWitness,
+    tick_time,
+    verified_collateral_price
+};
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    script_hash_for,
+    is_active,
+    is_borrower_offer,
+    get_collateral_amount,
+    get_principal_amount,
+    get_lender_asset_id,
+    get_borrower_asset_id
+};
+use crate::contracts::offer::vault_funding::{
+    VaultParams,
+    VaultPayment,
+    assert_current_vault,
+    assert_vault_funding
+};
+use crate::contracts::utils::auth::{script_auth_script_hash, assert_auth_transfer};
+use crate::contracts::vault::storage::VaultStorage;
+
+// Offer roles
+
+/// The NFT asset IDs of the party that created the offer and of the party that takes the other
+/// side of it: (creator_asset_id, counterparty_asset_id)
+pub fn offer_parties_by_role(storage: OfferStorage) -> (u256, u256) {
+    let lender_asset_id: u256 = get_lender_asset_id(storage);
+    let borrower_asset_id: u256 = get_borrower_asset_id(storage);
+
+    match is_borrower_offer(storage) {
+        true => (borrower_asset_id, lender_asset_id),
+        false => (lender_asset_id, borrower_asset_id),
+    }
+}
+
+/// The asset the creator locked in the pending offer and its amount: the collateral of a borrower
+/// offer or the principal of a lender offer.
+pub fn pending_locked_asset(storage: OfferStorage) -> (u256, u64) {
+    match is_borrower_offer(storage) {
+        true => (param::COLLATERAL_ASSET_ID, get_collateral_amount(storage)),
+        false => (param::PRINCIPAL_ASSET_ID, get_principal_amount(storage)),
+    }
+}
+
+// Offer input
+
+/// The offer at `offer_input_index` runs this program and is still pending.
+pub fn assert_pending_offer_input(
+    offer_input_index: u32,
+    storage: OfferStorage
+) {
+    assert_eq_32(jet::current_index(), offer_input_index);
+    assert!(not(is_active(storage)));
+}
+
+/// The offer at `offer_input_index` runs this program and is active.
+pub fn assert_active_offer_input(
+    offer_input_index: u32,
+    storage: OfferStorage
+) {
+    assert_eq_32(jet::current_index(), offer_input_index);
+    assert!(is_active(storage));
+}
+
+// Oracle
+
+/// The current time, carried by the Tick at `tick_input_index`.
+pub fn current_time(tick_input_index: u32) -> u64 {
+    tick_time(tick_input_index, param::TICK_UTXO_ASSET_ID)
+}
+
+/// The collateral price from the price feed of this offer, checked against the Verifier at
+/// `verifier_input_index` and still valid at `now`.
+pub fn current_collateral_price(
+    verifier_input_index: u32,
+    price_witness: PriceWitness,
+    now: u64
+) -> CollateralPrice {
+    verified_collateral_price(
+        verifier_input_index,
+        param::VERIFIER_UTXO_ASSET_ID,
+        param::PRICE_FEED_ID,
+        price_witness,
+        now
+    )
+}
+
+// Inputs and outputs
+
+/// Script hash of the ScriptAuth contract that only this offer, holding its current storage, can
+/// unlock.
+pub fn current_script_auth_hash() -> u256 {
+    script_auth_script_hash(param::SCRIPT_AUTH_TAPLEAF_HASH, jet::current_script_hash())
+}
+
+/// The input at `input_index` is locked under `script_auth_hash` and holds `asset_id`.
+pub fn assert_script_auth_input(
+    input_index: u32,
+    script_auth_hash: u256,
+    asset_id: u256
+) {
+    assert_eq_256(get_input_script_hash(input_index), script_auth_hash);
+    assert_explicit_input_asset_id(input_index, asset_id);
+}
+
+/// The input at `input_index` is locked under `script_auth_hash` and holds `amount` of `asset_id`.
+pub fn assert_script_auth_input_with_amount(
+    input_index: u32,
+    script_auth_hash: u256,
+    asset_id: u256,
+    amount: u64
+) {
+    assert_eq_256(get_input_script_hash(input_index), script_auth_hash);
+    assert_explicit_input_asset_id_with_amount(input_index, asset_id, amount);
+}
+
+/// The input at `input_index` locks `collateral_amount` of the collateral asset under the
+/// ScriptAuth of this offer.
+pub fn assert_offer_collateral_input(
+    input_index: u32,
+    collateral_amount: u64
+) {
+    assert_script_auth_input_with_amount(
+        input_index,
+        current_script_auth_hash(),
+        param::COLLATERAL_ASSET_ID,
+        collateral_amount
+    );
+}
+
+/// The output at `output_index` is this offer with `new_storage`.
+pub fn assert_offer_output(
+    output_index: u32,
+    new_storage: OfferStorage
+) {
+    assert_explicit_output_asset_id(output_index, get_explicit_current_asset_id());
+    assert_eq_256(get_output_script_hash(output_index), script_hash_for(new_storage));
+}
+
+/// The output at `output_index` locks `collateral_amount` of the collateral asset under the
+/// ScriptAuth of the offer with `new_storage`.
+pub fn assert_offer_collateral_output(
+    output_index: u32,
+    new_storage: OfferStorage,
+    collateral_amount: u64
+) {
+    assert_explicit_output_asset_id_with_amount(
+        output_index,
+        param::COLLATERAL_ASSET_ID,
+        collateral_amount
+    );
+
+    assert_eq_256(
+        get_output_script_hash(output_index),
+        script_auth_script_hash(param::SCRIPT_AUTH_TAPLEAF_HASH, script_hash_for(new_storage))
+    );
+}
+
+/// The offer at `offer_input_index` is burned into the OP_RETURN at `offer_output_index`.
+pub fn assert_offer_burned(
+    offer_input_index: u32,
+    offer_output_index: u32
+) {
+    assert_auth_transfer(
+        offer_input_index,
+        offer_output_index,
+        get_explicit_current_asset_id(),
+        true
+    );
+}
+
+// Vault
+
+/// The vault parameters of this offer.
+fn vault_params() -> VaultParams {
+    (param::LENDER_PRINCIPAL_VAULT_TAPLEAF_HASH, param::PRINCIPAL_ASSET_ID)
+}
+
+/// The vault of this offer, if it has one, is spent at `vault_input_index`.
+pub fn assert_offer_vault_input(
+    storage: OfferStorage,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32
+) {
+    let (vault_tapleaf_hash, _): VaultParams = vault_params();
+
+    assert_current_vault(vault_tapleaf_hash, storage, current_vault, vault_input_index);
+}
+
+/// The `payment` goes into the vault of this offer at `vault_output_index`.
+pub fn assert_vault_payment(
+    storage: OfferStorage,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32,
+    vault_output_index: u32,
+    payment: VaultPayment
+) {
+    assert_vault_funding(
+        vault_params(),
+        storage,
+        current_vault,
+        vault_input_index,
+        vault_output_index,
+        payment
+    );
+}
+
+/// The whole `debt` goes into the vault of this offer at `vault_output_index`, and the vault is
+/// finalized.
+pub fn assert_debt_repaid(
+    storage: OfferStorage,
+    debt: Debt,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32,
+    vault_output_index: u32
+) {
+    let (interest_due, current_debt): Debt = debt;
+
+    assert_vault_payment(
+        storage,
+        current_vault,
+        vault_input_index,
+        vault_output_index,
+        (current_debt, interest_due, true)
+    );
+}

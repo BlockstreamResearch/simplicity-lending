@@ -25,6 +25,34 @@ pub type VaultPayment = (u64, u64, bool);
 // The vault parameters of the LendingOffer contract: (vault_tapleaf_hash, principal_asset_id)
 pub type VaultParams = (u256, u256);
 
+/// The vault of this offer spent at `vault_input_index`: none while the offer has no vault,
+/// otherwise the vault with `current_vault` storage that belongs to the lender and to this offer.
+///
+/// Must run in the LendingOffer program, whose own asset is the LendingOffer asset of the vault.
+pub fn assert_current_vault(
+    vault_tapleaf_hash: u256,
+    offer_storage: OfferStorage,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32
+) {
+    match current_vault {
+        None => {
+            assert!(not(has_vault(offer_storage)));
+        },
+        Some(vault: VaultStorage) => {
+            assert!(has_vault(offer_storage));
+
+            assert_eq_256(get_vault_lender_asset_id(vault), get_lender_asset_id(offer_storage));
+            assert_eq_256(get_lending_offer_asset_id(vault), get_explicit_current_asset_id());
+
+            assert_eq_256(
+                get_input_script_hash(vault_input_index),
+                get_script_hash_with_single_slot(vault_tapleaf_hash, storage_hash(vault))
+            );
+        },
+    };
+}
+
 /// The payment goes into the vault of this offer at `vault_output_index`.
 ///
 /// The offer that has no vault yet creates it with the payment as its whole balance. Otherwise
@@ -46,36 +74,24 @@ pub fn assert_vault_funding(
     assert!(gt_64(payment_amount, 0));
     assert!(jet::le_64(interest_paid, payment_amount));
 
-    let lender_asset_id: u256 = get_lender_asset_id(offer_storage);
-    let lending_offer_asset_id: u256 = get_explicit_current_asset_id();
+    assert_current_vault(vault_tapleaf_hash, offer_storage, current_vault, vault_input_index);
 
     let (new_vault, new_balance): (VaultStorage, u64) = match current_vault {
         None => {
-            assert!(not(has_vault(offer_storage)));
-
             let new_vault: VaultStorage = (
                 is_finalized_after,
                 payment_amount,
                 interest_paid,
                 0,
                 0,
-                lender_asset_id,
-                lending_offer_asset_id
+                get_lender_asset_id(offer_storage),
+                get_explicit_current_asset_id()
             );
 
             (new_vault, payment_amount)
         },
         Some(vault: VaultStorage) => {
-            assert!(has_vault(offer_storage));
             assert!(not(is_finalized(vault)));
-
-            assert_eq_256(get_vault_lender_asset_id(vault), lender_asset_id);
-            assert_eq_256(get_lending_offer_asset_id(vault), lending_offer_asset_id);
-
-            assert_eq_256(
-                get_input_script_hash(vault_input_index),
-                get_script_hash_with_single_slot(vault_tapleaf_hash, storage_hash(vault))
-            );
 
             let (
                 asset_id,

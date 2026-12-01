@@ -1,0 +1,78 @@
+use crate::contracts::offer::checks::{
+    offer_parties_by_role,
+    pending_locked_asset,
+    assert_pending_offer_input,
+    current_script_auth_hash,
+    assert_script_auth_input,
+    assert_script_auth_input_with_amount,
+    assert_offer_burned
+};
+use crate::contracts::offer::storage::OfferStorage;
+use crate::contracts::utils::auth::assert_auth_transfer;
+
+pub type CancelParams = ();
+
+// Layout
+//
+// | # | Input                     | Output                         |
+// |---|---------------------------|--------------------------------|
+// | 0 | creator NFT               | offer burned                   |
+// | 1 | offer                     | creator NFT burned             |
+// | 2 | counterparty NFT under SA | counterparty NFT burned        |
+// | 3 | locked asset under SA     |                                |
+
+// (creator_nft, offer, counterparty_nft, locked_asset)
+type CancelInputs = (u32, u32, u32, u32);
+
+fn cancel_inputs() -> CancelInputs {
+    (0, 1, 2, 3)
+}
+
+// (offer, creator_nft, counterparty_nft)
+type CancelOutputs = (u32, u32, u32);
+
+fn cancel_outputs() -> CancelOutputs {
+    (0, 1, 2)
+}
+
+/// The creator of a pending offer cancels it and takes back the locked asset. The offer, the
+/// creator NFT and the counterparty NFT are burned.
+pub fn cancel(storage: OfferStorage) {
+    let (
+        creator_nft_input,
+        offer_input,
+        counterparty_nft_input,
+        locked_asset_input
+    ): CancelInputs = cancel_inputs();
+    let (
+        offer_output,
+        creator_nft_output,
+        counterparty_nft_output
+    ): CancelOutputs = cancel_outputs();
+
+    assert_pending_offer_input(offer_input, storage);
+
+    let (creator_asset_id, counterparty_asset_id): (u256, u256) = offer_parties_by_role(storage);
+    let (locked_asset_id, locked_amount): (u256, u64) = pending_locked_asset(storage);
+
+    let script_auth_hash: u256 = current_script_auth_hash();
+
+    assert_auth_transfer(creator_nft_input, creator_nft_output, creator_asset_id, true);
+
+    assert_script_auth_input(counterparty_nft_input, script_auth_hash, counterparty_asset_id);
+    assert_auth_transfer(
+        counterparty_nft_input,
+        counterparty_nft_output,
+        counterparty_asset_id,
+        true
+    );
+
+    assert_script_auth_input_with_amount(
+        locked_asset_input,
+        script_auth_hash,
+        locked_asset_id,
+        locked_amount
+    );
+
+    assert_offer_burned(offer_input, offer_output);
+}

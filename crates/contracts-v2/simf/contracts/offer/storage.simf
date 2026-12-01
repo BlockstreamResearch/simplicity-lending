@@ -201,6 +201,11 @@ pub fn get_remaining_principal(storage: OfferStorage) -> u64 {
     sub_64(get_principal_amount(storage), get_already_repaid_principal(storage))
 }
 
+/// The end of the offer term: the acceptance time plus the offer duration.
+pub fn get_offer_end_time(storage: OfferStorage) -> u64 {
+    add_64(get_offer_acceptance_time(storage), get_offer_duration(storage))
+}
+
 // Transitions
 
 /// The offer becomes active at `acceptance_time`.

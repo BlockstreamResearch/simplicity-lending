@@ -13,6 +13,9 @@ use crate::contracts::offer::storage::{
 };
 use crate::contracts::utils::rate::rate_scale;
 
+// What the borrower owes at some moment: (interest_due, current_debt)
+pub type Debt = (u64, u64);
+
 pub fn seconds_per_year() -> u64 {
     31536000
 }
@@ -79,4 +82,14 @@ pub fn current_debt(
     interest_due: u64
 ) -> u64 {
     add_64(get_remaining_principal(storage), interest_due)
+}
+
+/// The debt at `now`: the interest due and the whole debt it is part of.
+pub fn debt_at(
+    storage: OfferStorage,
+    now: u64
+) -> Debt {
+    let interest_due: u64 = interest_due(storage, now);
+
+    (interest_due, current_debt(storage, interest_due))
 }

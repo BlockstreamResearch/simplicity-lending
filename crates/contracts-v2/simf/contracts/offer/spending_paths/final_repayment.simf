@@ -1,0 +1,81 @@
+use crate::contracts::offer::checks::{
+    assert_active_offer_input,
+    current_time,
+    assert_offer_collateral_input,
+    assert_offer_burned,
+    assert_debt_repaid
+};
+use crate::contracts::offer::debt::debt_at;
+use crate::contracts::offer::oracle::assert_oracle_utxo_burned;
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    get_borrower_asset_id,
+    get_locked_collateral
+};
+use crate::contracts::utils::auth::assert_auth_transfer;
+use crate::contracts::vault::storage::VaultStorage;
+
+// current_vault
+pub type FinalRepaymentParams = Option<VaultStorage>;
+
+// Layout
+//
+// | # | Input                 | Output              |
+// |---|-----------------------|---------------------|
+// | 0 | borrower NFT          | borrower NFT burned |
+// | 1 | offer                 | offer burned        |
+// | 2 | collateral under SA   | Tick burned         |
+// | 3 | Tick                  | finalized vault     |
+// | 4 | vault, if has_vault   |                     |
+
+// (borrower_nft, offer, collateral, tick, vault)
+type FinalRepaymentInputs = (u32, u32, u32, u32, u32);
+
+fn final_repayment_inputs() -> FinalRepaymentInputs {
+    (0, 1, 2, 3, 4)
+}
+
+// (borrower_nft, offer, tick, vault)
+type FinalRepaymentOutputs = (u32, u32, u32, u32);
+
+fn final_repayment_outputs() -> FinalRepaymentOutputs {
+    (0, 1, 2, 3)
+}
+
+/// The borrower repays the whole debt into the vault and takes back the locked collateral. The
+/// offer, the borrower NFT and the Tick are burned.
+pub fn final_repayment(
+    storage: OfferStorage,
+    current_vault: FinalRepaymentParams
+) {
+    let (
+        borrower_nft_input,
+        offer_input,
+        collateral_input,
+        tick_input,
+        vault_input
+    ): FinalRepaymentInputs = final_repayment_inputs();
+    let (
+        borrower_nft_output,
+        offer_output,
+        tick_output,
+        vault_output
+    ): FinalRepaymentOutputs = final_repayment_outputs();
+
+    assert_active_offer_input(offer_input, storage);
+
+    assert_auth_transfer(
+        borrower_nft_input,
+        borrower_nft_output,
+        get_borrower_asset_id(storage),
+        true
+    );
+    assert_offer_collateral_input(collateral_input, get_locked_collateral(storage));
+
+    let now: u64 = current_time(tick_input);
+
+    assert_offer_burned(offer_input, offer_output);
+    assert_oracle_utxo_burned(tick_input, tick_output);
+
+    assert_debt_repaid(storage, debt_at(storage, now), current_vault, vault_input, vault_output);
+}

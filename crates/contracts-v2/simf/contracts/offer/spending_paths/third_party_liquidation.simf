@@ -1,0 +1,123 @@
+use std::lib::asserts::assert_eq_256;
+use std::lib::u64::math::gt_64;
+use std::lib::utxo::asserts::asset_id_with_amount::assert_explicit_output_asset_id_with_amount;
+use std::lib::utxo::getters::script_hash::get_output_script_hash;
+
+use crate::contracts::offer::checks::{
+    assert_active_offer_input,
+    current_time,
+    current_collateral_price,
+    assert_offer_collateral_input,
+    assert_offer_burned,
+    assert_debt_repaid
+};
+use crate::contracts::offer::debt::{Debt, debt_at};
+use crate::contracts::offer::health::is_liquidatable;
+use crate::contracts::offer::oracle::{CollateralPrice, PriceWitness, assert_oracle_utxo_burned};
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    get_liquidation_loan_to_value,
+    get_locked_collateral
+};
+use crate::contracts::utils::auth::asset_auth_script_hash;
+use crate::contracts::utils::rate::apply_rate;
+use crate::contracts::vault::storage::VaultStorage;
+
+// (price_witness, current_vault)
+pub type ThirdPartyLiquidationParams = (PriceWitness, Option<VaultStorage>);
+
+// Layout
+//
+// | # | Input                 | Output                                          |
+// |---|-----------------------|-------------------------------------------------|
+// | 0 | offer                 | offer burned                                    |
+// | 1 | collateral under SA   | Tick burned                                     |
+// | 2 | Tick                  | Verifier burned                                 |
+// | 3 | Verifier              | finalized vault                                 |
+// | 4 | vault, if has_vault   | protocol collateral under harvester AssetAuth,  |
+// |   |                       | if the liquidation fee is not zero              |
+
+// (offer, collateral, tick, verifier, vault)
+type ThirdPartyLiquidationInputs = (u32, u32, u32, u32, u32);
+
+fn third_party_liquidation_inputs() -> ThirdPartyLiquidationInputs {
+    (0, 1, 2, 3, 4)
+}
+
+// (offer, tick, verifier, vault, protocol_collateral)
+type ThirdPartyLiquidationOutputs = (u32, u32, u32, u32, u32);
+
+fn third_party_liquidation_outputs() -> ThirdPartyLiquidationOutputs {
+    (0, 1, 2, 3, 4)
+}
+
+/// Anyone repays the whole debt of a liquidatable offer into its vault and takes the locked
+/// collateral, less the liquidation fee of the protocol harvester.
+pub fn third_party_liquidation(
+    storage: OfferStorage,
+    params: ThirdPartyLiquidationParams
+) {
+    let (price_witness, current_vault): ThirdPartyLiquidationParams = params;
+    let (
+        offer_input,
+        collateral_input,
+        tick_input,
+        verifier_input,
+        vault_input
+    ): ThirdPartyLiquidationInputs = third_party_liquidation_inputs();
+    let (
+        offer_output,
+        tick_output,
+        verifier_output,
+        vault_output,
+        protocol_collateral_output
+    ): ThirdPartyLiquidationOutputs = third_party_liquidation_outputs();
+
+    assert_active_offer_input(offer_input, storage);
+
+    let locked_collateral: u64 = get_locked_collateral(storage);
+
+    assert_offer_collateral_input(collateral_input, locked_collateral);
+
+    let now: u64 = current_time(tick_input);
+    let price: CollateralPrice = current_collateral_price(verifier_input, price_witness, now);
+
+    let debt: Debt = debt_at(storage, now);
+    let (_, current_debt): Debt = debt;
+
+    assert!(is_liquidatable(
+        get_liquidation_loan_to_value(storage),
+        current_debt,
+        locked_collateral,
+        price
+    ));
+
+    assert_offer_burned(offer_input, offer_output);
+    assert_oracle_utxo_burned(tick_input, tick_output);
+    assert_oracle_utxo_burned(verifier_input, verifier_output);
+
+    assert_debt_repaid(storage, debt, current_vault, vault_input, vault_output);
+
+    let liquidation_collateral_fee: u64 = apply_rate(
+        locked_collateral,
+        param::LIQUIDATION_COLLATERAL_FEE_RATE
+    );
+
+    match gt_64(liquidation_collateral_fee, 0) {
+        true => {
+            assert_explicit_output_asset_id_with_amount(
+                protocol_collateral_output,
+                param::COLLATERAL_ASSET_ID,
+                liquidation_collateral_fee
+            );
+            assert_eq_256(
+                get_output_script_hash(protocol_collateral_output),
+                asset_auth_script_hash(
+                    param::ASSET_AUTH_TAPLEAF_HASH,
+                    param::PROTOCOL_HARVESTER_ASSET_ID
+                )
+            );
+        },
+        false => {},
+    };
+}
