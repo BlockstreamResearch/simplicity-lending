@@ -6,6 +6,11 @@ use crate::lender_principal_vault::LenderPrincipalVaultError;
 use crate::utils::rate::apply_rate;
 use crate::utils::storage::set_storage_slots;
 
+/// [`LenderPrincipalVaultStorage`] in the `VaultStorage` form other contracts take it in:
+/// (is_finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_protocol_fee,
+/// lender_asset_id, lending_offer_asset_id).
+pub type LenderPrincipalVaultStorageTuple = (bool, u64, u64, u64, u64, [u8; 32], [u8; 32]);
+
 /// The vault state. The contract keeps only its hash in the single storage slot and takes the
 /// fields from the witness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +161,20 @@ impl LenderPrincipalVaultStorage {
 
     pub(crate) fn apply(&self, program: &mut LenderPrincipalVaultProgram) {
         set_storage_slots(program, &self.slots());
+    }
+}
+
+impl From<&LenderPrincipalVaultStorage> for LenderPrincipalVaultStorageTuple {
+    fn from(storage: &LenderPrincipalVaultStorage) -> Self {
+        (
+            storage.is_finalized,
+            storage.supplied_amount,
+            storage.supplied_fee,
+            storage.withdrawn_amount,
+            storage.withdrawn_protocol_fee,
+            storage.lender_asset_id.to_byte_array(),
+            storage.lending_offer_asset_id.to_byte_array(),
+        )
     }
 }
 

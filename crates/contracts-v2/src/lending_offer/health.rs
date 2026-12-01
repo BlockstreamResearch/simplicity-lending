@@ -1,37 +1,5 @@
-use crate::lending_offer::LendingOfferError;
+use crate::lending_offer::CollateralPrice;
 use crate::utils::rate::RATE_SCALE;
-
-/// One unit of the collateral asset is worth `price / scale` units of the principal asset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CollateralPrice {
-    pub price: u64,
-    pub scale: u64,
-}
-
-impl CollateralPrice {
-    /// A `price` quoted with `decimals`, whose scale is `10^decimals`.
-    ///
-    /// # Errors
-    /// Returns [`LendingOfferError::PriceDecimalsTooLarge`] if `10^decimals` does not fit in u64,
-    /// where the contract fails.
-    pub fn with_decimals(price: u64, decimals: u32) -> Result<Self, LendingOfferError> {
-        Ok(Self {
-            price,
-            scale: price_scale(decimals)?,
-        })
-    }
-}
-
-/// `10^decimals`, the denominator of a price quoted with `decimals`.
-///
-/// # Errors
-/// Returns [`LendingOfferError::PriceDecimalsTooLarge`] above 19 decimals, whose scale does not fit
-/// in u64.
-pub fn price_scale(decimals: u32) -> Result<u64, LendingOfferError> {
-    10_u64
-        .checked_pow(decimals)
-        .ok_or(LendingOfferError::PriceDecimalsTooLarge { decimals })
-}
 
 /// The offer is healthy while the debt stays below `liquidation_loan_to_value` of the value of
 /// the locked collateral:
