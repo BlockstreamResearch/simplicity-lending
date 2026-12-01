@@ -16,7 +16,7 @@ import {
   getAssetAuthVaultTapleafHash,
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
-import { getProtocolFee, getTotalAmountToRepay, getTotalFee } from '@/simplicity/lending/utils'
+import { getTotalAmountToRepay, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { buildCovenantSpendInfo, UNSPENDABLE_TAPROOT_PUBKEY } from '@/simplicity/taproot'
 import { bytes32ToHex, hexToBytes } from '@/utils/hex'
 import {
@@ -38,6 +38,7 @@ const ARGUMENTS = {
   PRINCIPAL_AMOUNT: 'PRINCIPAL_AMOUNT',
   PRINCIPAL_INTEREST_RATE: 'PRINCIPAL_INTEREST_RATE',
   LOAN_EXPIRATION_TIME: 'LOAN_EXPIRATION_TIME',
+  PROTOCOL_FEE_RATE: 'PROTOCOL_FEE_RATE',
   LENDER_VAULT_TAPLEAF_HASH: 'LENDER_VAULT_TAPLEAF_HASH',
   PROTOCOL_FEE_VAULT_TAPLEAF_HASH: 'PROTOCOL_FEE_VAULT_TAPLEAF_HASH',
   PRINCIPAL_OUTPUT_SCRIPT_HASH: 'PRINCIPAL_OUTPUT_SCRIPT_HASH',
@@ -52,6 +53,7 @@ export interface OfferParameters {
   principalAmount: Uint64
   principalInterestRate: Uint16
   loanExpirationTime: Uint32
+  protocolFeeRate: Uint16
 }
 
 export interface LendingOfferProgramParams {
@@ -130,6 +132,10 @@ export function buildLendingArguments(params: LendingOfferProgramParams): Simpli
       SimplicityTypedValue.fromU32(params.offerParameters.loanExpirationTime),
     )
     .addValue(
+      ARGUMENTS.PROTOCOL_FEE_RATE,
+      SimplicityTypedValue.fromU64(BigInt(params.offerParameters.protocolFeeRate)),
+    )
+    .addValue(
       ARGUMENTS.LENDER_VAULT_TAPLEAF_HASH,
       SimplicityTypedValue.fromU256Hex(bytes32ToHex(params.lenderVaultTapleafHash)),
     )
@@ -196,7 +202,7 @@ export function buildDerivedLendingOfferProgramParams(
   })
 
   const totalAmountToRepay = getTotalAmountToRepay(params.offerParameters)
-  const totalProtocolFee = getProtocolFee(getTotalFee(params.offerParameters))
+  const totalProtocolFee = getTotalProtocolFee(params.offerParameters)
   const lenderVaultSupplyGoal = toUint64(
     totalAmountToRepay - totalProtocolFee,
     'lenderVaultSupplyGoal',

@@ -178,6 +178,7 @@ export function usePartialRepayOffer() {
       principalAmount: metadata.principalAmount,
       principalInterestRate: metadata.principalInterestRate,
       loanExpirationTime: metadata.loanExpirationTime,
+      protocolFeeRate: metadata.protocolFeeRate,
     }
 
     const totalAmountToRepay = getTotalAmountToRepay(offerParameters)
@@ -252,11 +253,14 @@ export function usePartialRepayOffer() {
     const newDebt = toUint64(currentDebt - amountToRepay, 'newDebt')
 
     const totalFee = getTotalFee(offerParameters)
-    const totalProtocolFee = getProtocolFee(totalFee)
+    const totalProtocolFee = getProtocolFee(totalFee, offerParameters.protocolFeeRate)
 
     const alreadyRepaidAmount = toUint64(totalAmountToRepay - currentDebt, 'alreadyRepaidAmount')
     const alreadyRepaidFee = toUint64(minUint64(totalFee, alreadyRepaidAmount), 'alreadyRepaidFee')
-    const alreadyRepaidProtocolFee = getProtocolFee(alreadyRepaidFee)
+    const alreadyRepaidProtocolFee = getProtocolFee(
+      alreadyRepaidFee,
+      offerParameters.protocolFeeRate,
+    )
     const { protocolFee: protocolFeeRepaidNow, lenderVaultAmount: additionalLenderVaultAmount } =
       getRepaymentSplit(offerParameters, currentDebt, amountToRepay)
     const lenderVaultAlreadySupplied = toUint64(
