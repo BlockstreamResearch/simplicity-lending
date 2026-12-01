@@ -1,3 +1,4 @@
+mod core;
 mod debt;
 mod error;
 mod health;
@@ -5,8 +6,10 @@ pub mod layout;
 mod oracle;
 mod params;
 mod storage;
+mod vault_funding;
 mod witness;
 
+pub use core::{ActiveOfferUtxos, LendingOffer, PartialRepaymentAmounts, PendingOfferUtxos};
 pub use debt::{Debt, Repayment, SECONDS_PER_YEAR, accumulated_fees};
 pub use error::LendingOfferError;
 pub use health::{is_healthy, is_liquidatable};
@@ -16,4 +19,5 @@ pub use storage::{
     LendingOfferStorage, OfferParties, OfferPartiesTuple, OfferState, OfferStateTuple, OfferTerms,
     OfferTermsTuple,
 };
+pub use vault_funding::VaultPayment;
 pub use witness::LendingOfferWitnessBranch;

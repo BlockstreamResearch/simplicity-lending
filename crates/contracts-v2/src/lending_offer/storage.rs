@@ -1,7 +1,10 @@
 use simplex::simplicityhl::elements::AssetId;
 use simplex::simplicityhl::elements::hashes::sha256;
 
+use crate::artifacts::contracts::offer::lending_offer::LendingOfferProgram;
+
 use crate::lending_offer::LendingOfferError;
+use crate::utils::storage::set_storage_slots;
 
 /// The fields that change over the life of the offer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,6 +210,10 @@ impl LendingOfferStorage {
             },
             ..*self
         })
+    }
+
+    pub(crate) fn apply(&self, program: &mut LendingOfferProgram) {
+        set_storage_slots(program, &self.slots());
     }
 }
 
