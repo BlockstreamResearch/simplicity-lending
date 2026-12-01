@@ -21,12 +21,16 @@ export function getTotalFee(params: TotalAmountToRepayParams): Uint64 {
   )
 }
 
-// 10% of the total fee goes to the protocol, matching PROTOCOL_FEE_PERCENTAGE in Rust.
-// Check crates/contracts/src/programs/lending/offer.rs
-const PROTOCOL_FEE_BPS = 1_000n
+interface ProtocolFeeParams extends TotalAmountToRepayParams {
+  protocolFeeRate: Uint16
+}
 
-export function getProtocolFee(feeAmount: Uint64): Uint64 {
-  return toUint64((feeAmount * PROTOCOL_FEE_BPS) / BPS_DIVISOR, 'protocolFee')
+export function getProtocolFee(feeAmount: Uint64, protocolFeeRate: Uint16): Uint64 {
+  return toUint64((feeAmount * BigInt(protocolFeeRate)) / BPS_DIVISOR, 'protocolFee')
+}
+
+export function getTotalProtocolFee(params: ProtocolFeeParams): Uint64 {
+  return getProtocolFee(getTotalFee(params), params.protocolFeeRate)
 }
 
 interface RepaymentSplit {
@@ -35,7 +39,7 @@ interface RepaymentSplit {
 }
 
 export function getRepaymentSplit(
-  params: TotalAmountToRepayParams,
+  params: ProtocolFeeParams,
   currentDebt: Uint64,
   amountToRepay: Uint64,
 ): RepaymentSplit {
@@ -51,9 +55,11 @@ export function getRepaymentSplit(
   const protocolFee = toUint64(
     getProtocolFee(
       toUint64(minUint64(totalFee, alreadyRepaidAmountAfter), 'alreadyRepaidFeeAfter'),
+      params.protocolFeeRate,
     ) -
       getProtocolFee(
         toUint64(minUint64(totalFee, alreadyRepaidAmountBefore), 'alreadyRepaidFeeBefore'),
+        params.protocolFeeRate,
       ),
     'protocolFeeRepaidNow',
   )

@@ -19,13 +19,15 @@ const PRINCIPAL_ASSET_ID_OFFSET = PROGRAM_ID_LENGTH
 const PRINCIPAL_AMOUNT_OFFSET = PRINCIPAL_ASSET_ID_OFFSET + 32
 const LOAN_EXPIRATION_TIME_OFFSET = PRINCIPAL_AMOUNT_OFFSET + 8
 const PRINCIPAL_INTEREST_RATE_OFFSET = LOAN_EXPIRATION_TIME_OFFSET + 4
-const PENDING_OFFER_METADATA_LENGTH = PRINCIPAL_INTEREST_RATE_OFFSET + 2
+const PROTOCOL_FEE_RATE_OFFSET = PRINCIPAL_INTEREST_RATE_OFFSET + 2
+const PENDING_OFFER_METADATA_LENGTH = PROTOCOL_FEE_RATE_OFFSET + 2
 
 export interface PendingOfferMetadata {
   principalAssetId: Bytes32
   principalAmount: Uint64
   loanExpirationTime: Uint32
   principalInterestRate: Uint16
+  protocolFeeRate: Uint16
 }
 
 export async function encodePendingOfferMetadata(
@@ -39,6 +41,7 @@ export async function encodePendingOfferMetadata(
   view.setBigUint64(PRINCIPAL_AMOUNT_OFFSET, metadata.principalAmount, true)
   view.setUint32(LOAN_EXPIRATION_TIME_OFFSET, metadata.loanExpirationTime, true)
   view.setUint16(PRINCIPAL_INTEREST_RATE_OFFSET, metadata.principalInterestRate, true)
+  view.setUint16(PROTOCOL_FEE_RATE_OFFSET, metadata.protocolFeeRate, true)
 
   return data
 }
@@ -77,6 +80,7 @@ function decodePendingOfferMetadata(payload: Uint8Array): PendingOfferMetadata {
       view.getUint16(PRINCIPAL_INTEREST_RATE_OFFSET, true),
       'principalInterestRate',
     ),
+    protocolFeeRate: toUint16(view.getUint16(PROTOCOL_FEE_RATE_OFFSET, true), 'protocolFeeRate'),
   }
 }
 

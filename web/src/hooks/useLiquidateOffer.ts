@@ -44,7 +44,7 @@ import {
   LENDING_MAX_WEIGHT_TO_SATISFY,
   loadLendingProgram,
 } from '@/simplicity/lending/program'
-import { getProtocolFee, getTotalAmountToRepay, getTotalFee } from '@/simplicity/lending/utils'
+import { getTotalAmountToRepay, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
 import { toBytes32, toUint32, toUint64 } from '@/utils/uint'
@@ -155,6 +155,7 @@ export function useLiquidateOffer() {
       principalAmount: metadata.principalAmount,
       principalInterestRate: metadata.principalInterestRate,
       loanExpirationTime: metadata.loanExpirationTime,
+      protocolFeeRate: metadata.protocolFeeRate,
     }
     const derivedLendingParams = buildDerivedLendingOfferProgramParams({
       collateralAssetId: toBytes32(collateralAsset.toBytes(), 'collateralAssetId'),
@@ -201,7 +202,7 @@ export function useLiquidateOffer() {
         keeperAuthAssetId: toBytes32(lenderNftAsset.toBytes(), 'lenderNftAssetId'),
         supplierAuthAssetId: toBytes32(borrowerNftAsset.toBytes(), 'borrowerNftAssetId'),
         supplyGoal: toUint64(
-          getTotalAmountToRepay(offerParameters) - getProtocolFee(getTotalFee(offerParameters)),
+          getTotalAmountToRepay(offerParameters) - getTotalProtocolFee(offerParameters),
           'lenderVaultSupplyGoal',
         ),
         withKeeperAssetBurn: true,

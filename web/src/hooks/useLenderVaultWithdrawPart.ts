@@ -29,7 +29,7 @@ import {
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
 import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
-import { getProtocolFee, getTotalAmountToRepay, getTotalFee } from '@/simplicity/lending/utils'
+import { getTotalAmountToRepay, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
 import { toBytes32, toUint32, toUint64 } from '@/utils/uint'
@@ -141,9 +141,10 @@ export function useLenderVaultWithdrawPart() {
     const offerParameters = {
       principalAmount: metadata.principalAmount,
       principalInterestRate: metadata.principalInterestRate,
+      protocolFeeRate: metadata.protocolFeeRate,
     }
     const lenderVaultSupplyGoal = toUint64(
-      getTotalAmountToRepay(offerParameters) - getProtocolFee(getTotalFee(offerParameters)),
+      getTotalAmountToRepay(offerParameters) - getTotalProtocolFee(offerParameters),
       'lenderVaultSupplyGoal',
     )
 

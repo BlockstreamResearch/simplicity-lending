@@ -63,6 +63,7 @@ export const offerShortSchema = zod.object({
   current_debt: u64AsBigint,
   collateral_remaining: u64AsBigint,
   interest_rate: finiteNumber.default(0),
+  protocol_fee_rate: finiteNumber,
   loan_expiration_height: finiteNumber.default(0),
   created_at_height: blockHeightSchema,
   created_at_txid: zod.string(),
