@@ -61,6 +61,10 @@ pub type OfferTermsTuple = (bool, u64, u64, u64, u64, u64);
 /// [`OfferParties`] as the contract takes it: (lender_asset_id, borrower_asset_id).
 pub type OfferPartiesTuple = ([u8; 32], [u8; 32]);
 
+/// [`LendingOfferStorage`] in the `OfferStorage` form the contract takes it in: (state, terms,
+/// parties).
+pub type LendingOfferStorageTuple = (OfferStateTuple, OfferTermsTuple, OfferPartiesTuple);
+
 /// The offer state. The contract keeps only its hash in the single storage slot and takes the
 /// fields from the witness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,6 +254,85 @@ impl From<&OfferParties> for OfferPartiesTuple {
             parties.lender_asset_id.to_byte_array(),
             parties.borrower_asset_id.to_byte_array(),
         )
+    }
+}
+
+impl From<&LendingOfferStorage> for LendingOfferStorageTuple {
+    fn from(storage: &LendingOfferStorage) -> Self {
+        (
+            (&storage.state).into(),
+            (&storage.terms).into(),
+            (&storage.parties).into(),
+        )
+    }
+}
+
+impl From<OfferStateTuple> for OfferState {
+    fn from(state: OfferStateTuple) -> Self {
+        let (
+            is_active,
+            offer_acceptance_time,
+            last_repayment_time,
+            unlocked_collateral_amount,
+            already_repaid_principal,
+            has_vault,
+            unpaid_interest,
+        ) = state;
+
+        Self {
+            is_active,
+            offer_acceptance_time,
+            last_repayment_time,
+            unlocked_collateral_amount,
+            already_repaid_principal,
+            has_vault,
+            unpaid_interest,
+        }
+    }
+}
+
+impl From<OfferTermsTuple> for OfferTerms {
+    fn from(terms: OfferTermsTuple) -> Self {
+        let (
+            is_borrower_offer,
+            collateral_amount,
+            principal_amount,
+            offer_duration,
+            interest_rate,
+            liquidation_loan_to_value,
+        ) = terms;
+
+        Self {
+            is_borrower_offer,
+            collateral_amount,
+            principal_amount,
+            offer_duration,
+            interest_rate,
+            liquidation_loan_to_value,
+        }
+    }
+}
+
+impl From<OfferPartiesTuple> for OfferParties {
+    fn from(parties: OfferPartiesTuple) -> Self {
+        let (lender_asset_id, borrower_asset_id) = parties;
+
+        Self {
+            lender_asset_id: AssetId::from_byte_array(lender_asset_id),
+            borrower_asset_id: AssetId::from_byte_array(borrower_asset_id),
+        }
+    }
+}
+
+impl From<LendingOfferStorageTuple> for LendingOfferStorage {
+    fn from(storage: LendingOfferStorageTuple) -> Self {
+        let (state, terms, parties) = storage;
+
+        Self {
+            state: state.into(),
+            terms: terms.into(),
+            parties: parties.into(),
+        }
     }
 }
 

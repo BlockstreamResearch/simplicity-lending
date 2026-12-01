@@ -2,10 +2,12 @@ use lending_contracts_v2::artifacts::tests::vault::accounting::AccountingProgram
 use lending_contracts_v2::artifacts::tests::vault::accounting::derived_accounting::{
     AccountingArguments, AccountingWitness,
 };
-use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultStorage;
+use lending_contracts_v2::lender_principal_vault::{
+    LenderPrincipalVaultStorage, LenderPrincipalVaultStorageTuple,
+};
 
 use crate::support::case::DispatchCase;
-use crate::vault::samples::{StorageTuple, fresh, from_tuple, tuple};
+use crate::vault::samples::fresh;
 
 /// The functions of the test program.
 #[derive(Clone, Copy)]
@@ -24,7 +26,7 @@ pub(super) struct Case {
 impl Case {
     fn new(
         function: Function,
-        storage: StorageTuple,
+        storage: LenderPrincipalVaultStorageTuple,
         protocol_fee_rate: u64,
         expected: u64,
     ) -> Self {
@@ -71,7 +73,7 @@ impl DispatchCase for Case {
 /// Writes the SDK's result into the expected value of `witness`, and says whether the SDK computes
 /// one.
 pub(super) fn reference(witness: &mut AccountingWitness) -> bool {
-    let storage = from_tuple(witness.storage);
+    let storage = LenderPrincipalVaultStorage::from(witness.storage);
 
     let result = if witness.function_index == Function::AvailableLenderShares as u8 {
         storage.available_lender_shares(witness.protocol_fee_rate)
@@ -104,7 +106,7 @@ pub(super) fn vault(
 
 // 0. available_lender_shares
 pub(super) fn available_lender_shares(
-    storage: StorageTuple,
+    storage: LenderPrincipalVaultStorageTuple,
     protocol_fee_rate: u64,
     expected: u64,
 ) -> Case {
@@ -121,7 +123,11 @@ pub(super) fn available_lender_shares_reference(
     storage: &LenderPrincipalVaultStorage,
     protocol_fee_rate: u64,
 ) -> Case {
-    let mut case = available_lender_shares(tuple(storage), protocol_fee_rate, 0);
+    let mut case = available_lender_shares(
+        LenderPrincipalVaultStorageTuple::from(storage),
+        protocol_fee_rate,
+        0,
+    );
     reference(&mut case.witness);
 
     case
@@ -129,7 +135,7 @@ pub(super) fn available_lender_shares_reference(
 
 // 1. available_protocol_fee
 pub(super) fn available_protocol_fee(
-    storage: StorageTuple,
+    storage: LenderPrincipalVaultStorageTuple,
     protocol_fee_rate: u64,
     expected: u64,
 ) -> Case {
@@ -146,7 +152,11 @@ pub(super) fn available_protocol_fee_reference(
     storage: &LenderPrincipalVaultStorage,
     protocol_fee_rate: u64,
 ) -> Case {
-    let mut case = available_protocol_fee(tuple(storage), protocol_fee_rate, 0);
+    let mut case = available_protocol_fee(
+        LenderPrincipalVaultStorageTuple::from(storage),
+        protocol_fee_rate,
+        0,
+    );
     reference(&mut case.witness);
 
     case

@@ -1,8 +1,8 @@
-use lending_contracts_v2::lending_offer::{LendingOfferStorage, OfferState, OfferTerms};
-
-use crate::offer::samples::{
-    distinct, each_field_changed, from_tuple, pending, repaid, saturated, tuple,
+use lending_contracts_v2::lending_offer::{
+    LendingOfferStorage, LendingOfferStorageTuple, OfferState, OfferTerms,
 };
+
+use crate::offer::samples::{distinct, each_field_changed, pending, repaid, saturated};
 use crate::support::case::DispatchCase;
 use crate::support::expect::Rejection::{Assertion, PrunedBranch};
 
@@ -33,9 +33,9 @@ fn assert_transition_matches_sdk(case: Case) {
 
     case.accepts();
 
-    for other in each_field_changed(&from_tuple(case.expected_storage())) {
+    for other in each_field_changed(&LendingOfferStorage::from(case.expected_storage())) {
         case.clone()
-            .expect_storage(tuple(&other))
+            .expect_storage(LendingOfferStorageTuple::from(&other))
             .rejects(Assertion);
     }
 }
@@ -97,7 +97,7 @@ fn storage_hash_covers_every_field() {
 
     for other in each_field_changed(&storage) {
         case::storage_hash_reference(&storage)
-            .with_storage(tuple(&other))
+            .with_storage(LendingOfferStorageTuple::from(&other))
             .rejects(Assertion);
     }
 }
@@ -111,7 +111,7 @@ fn current_storage_matches_sdk_slots() {
 
         for other in each_field_changed(&storage) {
             case::current_storage(&storage)
-                .with_storage(tuple(&other))
+                .with_storage(LendingOfferStorageTuple::from(&other))
                 .rejects(Assertion);
         }
     }
@@ -145,7 +145,10 @@ fn locked_collateral_rejects_underflow() {
         state.unlocked_collateral_amount = repaid().terms.collateral_amount + 1;
     });
 
-    assert_overflows(case::locked_collateral(tuple(&storage), 0));
+    assert_overflows(case::locked_collateral(
+        LendingOfferStorageTuple::from(&storage),
+        0,
+    ));
 }
 
 // 4. get_remaining_principal
@@ -170,7 +173,10 @@ fn remaining_principal_rejects_underflow() {
         state.already_repaid_principal = repaid().terms.principal_amount + 1;
     });
 
-    assert_overflows(case::remaining_principal(tuple(&storage), 0));
+    assert_overflows(case::remaining_principal(
+        LendingOfferStorageTuple::from(&storage),
+        0,
+    ));
 }
 
 // 5. get_offer_end_time
@@ -194,7 +200,10 @@ fn offer_end_time_rejects_overflow() {
         terms.offer_duration = u64::MAX - repaid().state.offer_acceptance_time + 1;
     });
 
-    assert_overflows(case::offer_end_time(tuple(&storage), 0));
+    assert_overflows(case::offer_end_time(
+        LendingOfferStorageTuple::from(&storage),
+        0,
+    ));
 }
 
 // 6. with_acceptance
@@ -247,7 +256,7 @@ fn with_repayment_matches_sdk() {
 
 #[test]
 fn with_repayment_rejects_overflow() {
-    let storage = tuple(&with_state(repaid(), |state| {
+    let storage = LendingOfferStorageTuple::from(&with_state(repaid(), |state| {
         state.unlocked_collateral_amount = u64::MAX;
         state.already_repaid_principal = u64::MAX;
     }));

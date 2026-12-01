@@ -16,8 +16,8 @@ pub use health::{is_healthy, is_liquidatable};
 pub use oracle::{CollateralPrice, PriceWitness, PriceWitnessTuple, price_scale};
 pub use params::LendingOfferParameters;
 pub use storage::{
-    LendingOfferStorage, OfferParties, OfferPartiesTuple, OfferState, OfferStateTuple, OfferTerms,
-    OfferTermsTuple,
+    LendingOfferStorage, LendingOfferStorageTuple, OfferParties, OfferPartiesTuple, OfferState,
+    OfferStateTuple, OfferTerms, OfferTermsTuple,
 };
 pub use vault_funding::VaultPayment;
 pub use witness::LendingOfferWitnessBranch;

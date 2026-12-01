@@ -1,8 +1,10 @@
-use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultStorage;
+use lending_contracts_v2::lender_principal_vault::{
+    LenderPrincipalVaultStorage, LenderPrincipalVaultStorageTuple,
+};
 
 use crate::support::case::DispatchCase;
 use crate::support::expect::Rejection::{Assertion, PrunedBranch};
-use crate::vault::samples::{distinct, each_field_changed, fresh, from_tuple, saturated, tuple};
+use crate::vault::samples::{distinct, each_field_changed, fresh, saturated};
 
 use super::case::{self, Case};
 
@@ -14,7 +16,7 @@ fn assert_transition_matches_sdk(case: Case) {
 
     case.accepts();
 
-    for other in each_field_changed(&from_tuple(case.expected_storage())) {
+    for other in each_field_changed(&LenderPrincipalVaultStorage::from(case.expected_storage())) {
         case.clone().expect_storage(other).rejects(Assertion);
     }
 }
@@ -112,7 +114,7 @@ fn with_supply_matches_sdk() {
 
 #[test]
 fn with_supply_rejects_overflow() {
-    let storage = tuple(&LenderPrincipalVaultStorage {
+    let storage = LenderPrincipalVaultStorageTuple::from(&LenderPrincipalVaultStorage {
         supplied_amount: u64::MAX,
         supplied_fee: u64::MAX,
         ..fresh()
@@ -148,7 +150,7 @@ fn with_lender_withdrawal_matches_sdk() {
 
 #[test]
 fn with_lender_withdrawal_rejects_overflow() {
-    let storage = tuple(&LenderPrincipalVaultStorage {
+    let storage = LenderPrincipalVaultStorageTuple::from(&LenderPrincipalVaultStorage {
         withdrawn_amount: u64::MAX,
         ..fresh()
     });
@@ -180,7 +182,7 @@ fn with_protocol_fee_withdrawal_matches_sdk() {
 
 #[test]
 fn with_protocol_fee_withdrawal_rejects_overflow() {
-    let storage = tuple(&LenderPrincipalVaultStorage {
+    let storage = LenderPrincipalVaultStorageTuple::from(&LenderPrincipalVaultStorage {
         withdrawn_protocol_fee: u64::MAX,
         ..fresh()
     });

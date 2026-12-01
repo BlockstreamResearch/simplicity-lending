@@ -2,68 +2,10 @@ use simplex::fuzz::proptest::prelude::{Strategy, any};
 use simplex::simplicityhl::elements::AssetId;
 
 use lending_contracts_v2::lending_offer::{
-    LendingOfferStorage, OfferParties, OfferPartiesTuple, OfferState, OfferStateTuple, OfferTerms,
-    OfferTermsTuple,
+    LendingOfferStorage, LendingOfferStorageTuple, OfferParties, OfferState, OfferTerms,
 };
 
 use crate::support::fuzz;
-
-/// `OfferStorage` as the test programs take it.
-pub type StorageTuple = (OfferStateTuple, OfferTermsTuple, OfferPartiesTuple);
-
-pub fn tuple(storage: &LendingOfferStorage) -> StorageTuple {
-    (
-        (&storage.state).into(),
-        (&storage.terms).into(),
-        (&storage.parties).into(),
-    )
-}
-
-pub fn from_tuple(storage: StorageTuple) -> LendingOfferStorage {
-    let (state, terms, parties) = storage;
-    let (
-        is_active,
-        offer_acceptance_time,
-        last_repayment_time,
-        unlocked_collateral_amount,
-        already_repaid_principal,
-        has_vault,
-        unpaid_interest,
-    ) = state;
-    let (
-        is_borrower_offer,
-        collateral_amount,
-        principal_amount,
-        offer_duration,
-        interest_rate,
-        liquidation_loan_to_value,
-    ) = terms;
-    let (lender_asset_id, borrower_asset_id) = parties;
-
-    LendingOfferStorage {
-        state: OfferState {
-            is_active,
-            offer_acceptance_time,
-            last_repayment_time,
-            unlocked_collateral_amount,
-            already_repaid_principal,
-            has_vault,
-            unpaid_interest,
-        },
-        terms: OfferTerms {
-            is_borrower_offer,
-            collateral_amount,
-            principal_amount,
-            offer_duration,
-            interest_rate,
-            liquidation_loan_to_value,
-        },
-        parties: OfferParties {
-            lender_asset_id: asset(lender_asset_id),
-            borrower_asset_id: asset(borrower_asset_id),
-        },
-    }
-}
 
 fn asset(bytes: [u8; 32]) -> AssetId {
     AssetId::from_byte_array(bytes)
@@ -184,7 +126,7 @@ fn flip(asset_id: AssetId) -> AssetId {
 }
 
 /// A storage with every amount and time near the edges, for fuzz cases.
-pub fn storages() -> impl Strategy<Value = StorageTuple> {
+pub fn storages() -> impl Strategy<Value = LendingOfferStorageTuple> {
     let state = (
         any::<bool>(),
         fuzz::amounts(),

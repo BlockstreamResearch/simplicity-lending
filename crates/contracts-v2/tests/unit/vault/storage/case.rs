@@ -2,10 +2,11 @@ use lending_contracts_v2::artifacts::tests::vault::storage::StorageProgram;
 use lending_contracts_v2::artifacts::tests::vault::storage::derived_storage::{
     StorageArguments, StorageWitness,
 };
-use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultStorage;
+use lending_contracts_v2::lender_principal_vault::{
+    LenderPrincipalVaultStorage, LenderPrincipalVaultStorageTuple,
+};
 
 use crate::support::case::DispatchCase;
-use crate::vault::samples::{StorageTuple, from_tuple, tuple};
 
 /// The functions of the test program.
 #[derive(Clone, Copy)]
@@ -28,7 +29,7 @@ pub(super) struct Case {
 }
 
 impl Case {
-    fn new(function: Function, storage: StorageTuple) -> Self {
+    fn new(function: Function, storage: LenderPrincipalVaultStorageTuple) -> Self {
         Self {
             witness: StorageWitness {
                 function_index: function as u8,
@@ -50,7 +51,7 @@ impl Case {
     }
 
     /// The same case with `storage` as the storage the function takes.
-    pub(super) fn with_storage(mut self, storage: StorageTuple) -> Self {
+    pub(super) fn with_storage(mut self, storage: LenderPrincipalVaultStorageTuple) -> Self {
         self.witness.storage = storage;
         self
     }
@@ -60,12 +61,15 @@ impl Case {
         self
     }
 
-    pub(super) fn expect_storage(mut self, expected_storage: StorageTuple) -> Self {
+    pub(super) fn expect_storage(
+        mut self,
+        expected_storage: LenderPrincipalVaultStorageTuple,
+    ) -> Self {
         self.witness.expected_storage = expected_storage;
         self
     }
 
-    pub(super) fn expected_storage(&self) -> StorageTuple {
+    pub(super) fn expected_storage(&self) -> LenderPrincipalVaultStorageTuple {
         self.witness.expected_storage
     }
 
@@ -103,7 +107,7 @@ impl DispatchCase for Case {
 /// Writes the SDK's result into the expected values of `witness`, and says whether the SDK computes
 /// one. The functions without an expected value always do.
 pub(super) fn reference(witness: &mut StorageWitness) -> bool {
-    let storage = from_tuple(witness.storage);
+    let storage = LenderPrincipalVaultStorage::from(witness.storage);
 
     let next = match witness.function_index {
         index if index == Function::StorageHash as u8 => {
@@ -124,7 +128,7 @@ pub(super) fn reference(witness: &mut StorageWitness) -> bool {
     };
 
     if let Ok(next) = next {
-        witness.expected_storage = tuple(&next);
+        witness.expected_storage = LenderPrincipalVaultStorageTuple::from(&next);
     }
 
     next.is_ok()
@@ -138,12 +142,18 @@ fn referenced(mut case: Case) -> Case {
 }
 
 // 0. storage_hash
-pub(super) fn storage_hash(storage: StorageTuple, expected_hash: [u8; 32]) -> Case {
+pub(super) fn storage_hash(
+    storage: LenderPrincipalVaultStorageTuple,
+    expected_hash: [u8; 32],
+) -> Case {
     Case::new(Function::StorageHash, storage).expect_hash(expected_hash)
 }
 
 pub(super) fn storage_hash_reference(storage: &LenderPrincipalVaultStorage) -> Case {
-    referenced(storage_hash(tuple(storage), [0; 32]))
+    referenced(storage_hash(
+        LenderPrincipalVaultStorageTuple::from(storage),
+        [0; 32],
+    ))
 }
 
 // 1. assert_storage_with_current
@@ -151,18 +161,24 @@ pub(super) fn storage_hash_reference(storage: &LenderPrincipalVaultStorage) -> C
 pub(super) fn current_storage(held: &LenderPrincipalVaultStorage) -> Case {
     Case {
         held: Some(*held),
-        ..Case::new(Function::CurrentStorage, tuple(held))
+        ..Case::new(
+            Function::CurrentStorage,
+            LenderPrincipalVaultStorageTuple::from(held),
+        )
     }
 }
 
 // 2. getters
 pub(super) fn getters(storage: &LenderPrincipalVaultStorage) -> Case {
-    Case::new(Function::Getters, tuple(storage))
+    Case::new(
+        Function::Getters,
+        LenderPrincipalVaultStorageTuple::from(storage),
+    )
 }
 
 // 3. with_supply
 pub(super) fn with_supply(
-    storage: StorageTuple,
+    storage: LenderPrincipalVaultStorageTuple,
     amount_to_supply: u64,
     fee_to_supply: u64,
     finalize: bool,
@@ -182,7 +198,7 @@ pub(super) fn with_supply_reference(
     finalize: bool,
 ) -> Case {
     referenced(with_supply(
-        tuple(storage),
+        LenderPrincipalVaultStorageTuple::from(storage),
         amount_to_supply,
         fee_to_supply,
         finalize,
@@ -191,7 +207,7 @@ pub(super) fn with_supply_reference(
 
 // 4. with_lender_withdrawal
 pub(super) fn with_lender_withdrawal(
-    storage: StorageTuple,
+    storage: LenderPrincipalVaultStorageTuple,
     amount_to_withdraw: u64,
     finalize: bool,
 ) -> Case {
@@ -208,7 +224,7 @@ pub(super) fn with_lender_withdrawal_reference(
     finalize: bool,
 ) -> Case {
     referenced(with_lender_withdrawal(
-        tuple(storage),
+        LenderPrincipalVaultStorageTuple::from(storage),
         amount_to_withdraw,
         finalize,
     ))
@@ -216,7 +232,7 @@ pub(super) fn with_lender_withdrawal_reference(
 
 // 5. with_protocol_fee_withdrawal
 pub(super) fn with_protocol_fee_withdrawal(
-    storage: StorageTuple,
+    storage: LenderPrincipalVaultStorageTuple,
     protocol_fee_to_withdraw: u64,
 ) -> Case {
     let mut case = Case::new(Function::WithProtocolFeeWithdrawal, storage);
@@ -230,7 +246,7 @@ pub(super) fn with_protocol_fee_withdrawal_reference(
     protocol_fee_to_withdraw: u64,
 ) -> Case {
     referenced(with_protocol_fee_withdrawal(
-        tuple(storage),
+        LenderPrincipalVaultStorageTuple::from(storage),
         protocol_fee_to_withdraw,
     ))
 }

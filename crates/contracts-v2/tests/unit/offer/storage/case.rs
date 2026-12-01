@@ -2,9 +2,8 @@ use lending_contracts_v2::artifacts::tests::offer::storage::StorageProgram;
 use lending_contracts_v2::artifacts::tests::offer::storage::derived_storage::{
     StorageArguments, StorageWitness,
 };
-use lending_contracts_v2::lending_offer::LendingOfferStorage;
+use lending_contracts_v2::lending_offer::{LendingOfferStorage, LendingOfferStorageTuple};
 
-use crate::offer::samples::{StorageTuple, from_tuple, tuple};
 use crate::support::case::DispatchCase;
 
 /// The functions of the test program.
@@ -30,7 +29,7 @@ pub(super) struct Case {
 }
 
 impl Case {
-    fn new(function: Function, storage: StorageTuple) -> Self {
+    fn new(function: Function, storage: LendingOfferStorageTuple) -> Self {
         Self {
             witness: StorageWitness {
                 function_index: function as u8,
@@ -54,7 +53,7 @@ impl Case {
     }
 
     /// The same case with `storage` as the storage the function takes.
-    pub(super) fn with_storage(mut self, storage: StorageTuple) -> Self {
+    pub(super) fn with_storage(mut self, storage: LendingOfferStorageTuple) -> Self {
         self.witness.storage = storage;
         self
     }
@@ -69,7 +68,7 @@ impl Case {
         self
     }
 
-    pub(super) fn expect_storage(mut self, expected_storage: StorageTuple) -> Self {
+    pub(super) fn expect_storage(mut self, expected_storage: LendingOfferStorageTuple) -> Self {
         self.witness.expected_storage = expected_storage;
         self
     }
@@ -78,7 +77,7 @@ impl Case {
         self.witness.expected_amount
     }
 
-    pub(super) fn expected_storage(&self) -> StorageTuple {
+    pub(super) fn expected_storage(&self) -> LendingOfferStorageTuple {
         self.witness.expected_storage
     }
 
@@ -116,7 +115,7 @@ impl DispatchCase for Case {
 /// Writes the SDK's result into the expected values of `witness`, and says whether the SDK computes
 /// one. The functions without an expected value always do.
 pub(super) fn reference(witness: &mut StorageWitness) -> bool {
-    let storage = from_tuple(witness.storage);
+    let storage = LendingOfferStorage::from(witness.storage);
 
     let amount = match witness.function_index {
         index if index == Function::StorageHash as u8 => {
@@ -125,7 +124,8 @@ pub(super) fn reference(witness: &mut StorageWitness) -> bool {
             return true;
         }
         index if index == Function::WithAcceptance as u8 => {
-            witness.expected_storage = tuple(&storage.with_acceptance(witness.time));
+            witness.expected_storage =
+                LendingOfferStorageTuple::from(&storage.with_acceptance(witness.time));
 
             return true;
         }
@@ -138,7 +138,7 @@ pub(super) fn reference(witness: &mut StorageWitness) -> bool {
             );
 
             if let Ok(next) = next {
-                witness.expected_storage = tuple(&next);
+                witness.expected_storage = LendingOfferStorageTuple::from(&next);
             }
 
             return next.is_ok();
@@ -164,12 +164,15 @@ fn referenced(mut case: Case) -> Case {
 }
 
 // 0. storage_hash
-pub(super) fn storage_hash(storage: StorageTuple, expected_hash: [u8; 32]) -> Case {
+pub(super) fn storage_hash(storage: LendingOfferStorageTuple, expected_hash: [u8; 32]) -> Case {
     Case::new(Function::StorageHash, storage).expect_hash(expected_hash)
 }
 
 pub(super) fn storage_hash_reference(storage: &LendingOfferStorage) -> Case {
-    referenced(storage_hash(tuple(storage), [0; 32]))
+    referenced(storage_hash(
+        LendingOfferStorageTuple::from(storage),
+        [0; 32],
+    ))
 }
 
 // 1. assert_storage_with_current
@@ -177,44 +180,53 @@ pub(super) fn storage_hash_reference(storage: &LendingOfferStorage) -> Case {
 pub(super) fn current_storage(held: &LendingOfferStorage) -> Case {
     Case {
         held: Some(*held),
-        ..Case::new(Function::CurrentStorage, tuple(held))
+        ..Case::new(
+            Function::CurrentStorage,
+            LendingOfferStorageTuple::from(held),
+        )
     }
 }
 
 // 2. getters
 pub(super) fn getters(storage: &LendingOfferStorage) -> Case {
-    Case::new(Function::Getters, tuple(storage))
+    Case::new(Function::Getters, LendingOfferStorageTuple::from(storage))
 }
 
 // 3. get_locked_collateral
-pub(super) fn locked_collateral(storage: StorageTuple, expected_amount: u64) -> Case {
+pub(super) fn locked_collateral(storage: LendingOfferStorageTuple, expected_amount: u64) -> Case {
     Case::new(Function::LockedCollateral, storage).expect_amount(expected_amount)
 }
 
 pub(super) fn locked_collateral_reference(storage: &LendingOfferStorage) -> Case {
-    referenced(locked_collateral(tuple(storage), 0))
+    referenced(locked_collateral(
+        LendingOfferStorageTuple::from(storage),
+        0,
+    ))
 }
 
 // 4. get_remaining_principal
-pub(super) fn remaining_principal(storage: StorageTuple, expected_amount: u64) -> Case {
+pub(super) fn remaining_principal(storage: LendingOfferStorageTuple, expected_amount: u64) -> Case {
     Case::new(Function::RemainingPrincipal, storage).expect_amount(expected_amount)
 }
 
 pub(super) fn remaining_principal_reference(storage: &LendingOfferStorage) -> Case {
-    referenced(remaining_principal(tuple(storage), 0))
+    referenced(remaining_principal(
+        LendingOfferStorageTuple::from(storage),
+        0,
+    ))
 }
 
 // 5. get_offer_end_time
-pub(super) fn offer_end_time(storage: StorageTuple, expected_amount: u64) -> Case {
+pub(super) fn offer_end_time(storage: LendingOfferStorageTuple, expected_amount: u64) -> Case {
     Case::new(Function::OfferEndTime, storage).expect_amount(expected_amount)
 }
 
 pub(super) fn offer_end_time_reference(storage: &LendingOfferStorage) -> Case {
-    referenced(offer_end_time(tuple(storage), 0))
+    referenced(offer_end_time(LendingOfferStorageTuple::from(storage), 0))
 }
 
 // 6. with_acceptance
-pub(super) fn with_acceptance(storage: StorageTuple, acceptance_time: u64) -> Case {
+pub(super) fn with_acceptance(storage: LendingOfferStorageTuple, acceptance_time: u64) -> Case {
     let mut case = Case::new(Function::WithAcceptance, storage);
     case.witness.time = acceptance_time;
 
@@ -225,12 +237,15 @@ pub(super) fn with_acceptance_reference(
     storage: &LendingOfferStorage,
     acceptance_time: u64,
 ) -> Case {
-    referenced(with_acceptance(tuple(storage), acceptance_time))
+    referenced(with_acceptance(
+        LendingOfferStorageTuple::from(storage),
+        acceptance_time,
+    ))
 }
 
 // 7. with_repayment
 pub(super) fn with_repayment(
-    storage: StorageTuple,
+    storage: LendingOfferStorageTuple,
     repayment_time: u64,
     repaid_principal: u64,
     collateral_to_unlock: u64,
@@ -253,7 +268,7 @@ pub(super) fn with_repayment_reference(
     unpaid_interest: u64,
 ) -> Case {
     referenced(with_repayment(
-        tuple(storage),
+        LendingOfferStorageTuple::from(storage),
         repayment_time,
         repaid_principal,
         collateral_to_unlock,

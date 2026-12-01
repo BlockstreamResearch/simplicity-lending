@@ -178,6 +178,30 @@ impl From<&LenderPrincipalVaultStorage> for LenderPrincipalVaultStorageTuple {
     }
 }
 
+impl From<LenderPrincipalVaultStorageTuple> for LenderPrincipalVaultStorage {
+    fn from(storage: LenderPrincipalVaultStorageTuple) -> Self {
+        let (
+            is_finalized,
+            supplied_amount,
+            supplied_fee,
+            withdrawn_amount,
+            withdrawn_protocol_fee,
+            lender_asset_id,
+            lending_offer_asset_id,
+        ) = storage;
+
+        Self {
+            is_finalized,
+            supplied_amount,
+            supplied_fee,
+            withdrawn_amount,
+            withdrawn_protocol_fee,
+            lender_asset_id: AssetId::from_byte_array(lender_asset_id),
+            lending_offer_asset_id: AssetId::from_byte_array(lending_offer_asset_id),
+        }
+    }
+}
+
 fn checked_add(a: u64, b: u64) -> Result<u64, LenderPrincipalVaultError> {
     a.checked_add(b)
         .ok_or(LenderPrincipalVaultError::AccountingOverflow)
