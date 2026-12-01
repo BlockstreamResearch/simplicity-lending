@@ -38,16 +38,16 @@ pub type ThirdPartyLiquidationParams = (PriceWitness, Option<VaultStorage>);
 // |   |                       | if the liquidation fee is not zero              |
 
 // (offer, collateral, tick, verifier, vault)
-type ThirdPartyLiquidationInputs = (u32, u32, u32, u32, u32);
+pub type ThirdPartyLiquidationInputs = (u32, u32, u32, u32, u32);
 
-fn third_party_liquidation_inputs() -> ThirdPartyLiquidationInputs {
+pub fn third_party_liquidation_inputs() -> ThirdPartyLiquidationInputs {
     (0, 1, 2, 3, 4)
 }
 
 // (offer, tick, verifier, vault, protocol_collateral)
-type ThirdPartyLiquidationOutputs = (u32, u32, u32, u32, u32);
+pub type ThirdPartyLiquidationOutputs = (u32, u32, u32, u32, u32);
 
-fn third_party_liquidation_outputs() -> ThirdPartyLiquidationOutputs {
+pub fn third_party_liquidation_outputs() -> ThirdPartyLiquidationOutputs {
     (0, 1, 2, 3, 4)
 }
 

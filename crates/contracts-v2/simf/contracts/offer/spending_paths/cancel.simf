@@ -22,16 +22,16 @@ pub type CancelParams = ();
 // | 3 | locked asset under SA     |                                |
 
 // (creator_nft, offer, counterparty_nft, locked_asset)
-type CancelInputs = (u32, u32, u32, u32);
+pub type CancelInputs = (u32, u32, u32, u32);
 
-fn cancel_inputs() -> CancelInputs {
+pub fn cancel_inputs() -> CancelInputs {
     (0, 1, 2, 3)
 }
 
 // (offer, creator_nft, counterparty_nft)
-type CancelOutputs = (u32, u32, u32);
+pub type CancelOutputs = (u32, u32, u32);
 
-fn cancel_outputs() -> CancelOutputs {
+pub fn cancel_outputs() -> CancelOutputs {
     (0, 1, 2)
 }
 

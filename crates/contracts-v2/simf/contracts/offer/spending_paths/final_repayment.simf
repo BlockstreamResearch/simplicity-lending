@@ -29,16 +29,16 @@ pub type FinalRepaymentParams = Option<VaultStorage>;
 // | 4 | vault, if has_vault   |                     |
 
 // (borrower_nft, offer, collateral, tick, vault)
-type FinalRepaymentInputs = (u32, u32, u32, u32, u32);
+pub type FinalRepaymentInputs = (u32, u32, u32, u32, u32);
 
-fn final_repayment_inputs() -> FinalRepaymentInputs {
+pub fn final_repayment_inputs() -> FinalRepaymentInputs {
     (0, 1, 2, 3, 4)
 }
 
 // (borrower_nft, offer, tick, vault)
-type FinalRepaymentOutputs = (u32, u32, u32, u32);
+pub type FinalRepaymentOutputs = (u32, u32, u32, u32);
 
-fn final_repayment_outputs() -> FinalRepaymentOutputs {
+pub fn final_repayment_outputs() -> FinalRepaymentOutputs {
     (0, 1, 2, 3)
 }
 

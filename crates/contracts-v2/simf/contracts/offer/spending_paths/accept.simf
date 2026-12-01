@@ -41,30 +41,30 @@ pub type AcceptParams = PriceWitness;
 // | 5 |                           | Verifier burned                    |                      |
 
 // (offer, counterparty_nft, locked_asset, tick, verifier)
-type AcceptInputs = (u32, u32, u32, u32, u32);
+pub type AcceptInputs = (u32, u32, u32, u32, u32);
 
-fn accept_inputs() -> AcceptInputs {
+pub fn accept_inputs() -> AcceptInputs {
     (0, 1, 2, 3, 4)
 }
 
 // Outputs of both offer types: (counterparty_nft, offer, collateral)
-type AcceptOutputs = (u32, u32, u32);
+pub type AcceptOutputs = (u32, u32, u32);
 
-fn accept_outputs() -> AcceptOutputs {
+pub fn accept_outputs() -> AcceptOutputs {
     (0, 1, 2)
 }
 
 // (borrower_principal, tick, verifier)
-type BorrowerOfferAcceptOutputs = (u32, u32, u32);
+pub type BorrowerOfferAcceptOutputs = (u32, u32, u32);
 
-fn borrower_offer_accept_outputs() -> BorrowerOfferAcceptOutputs {
+pub fn borrower_offer_accept_outputs() -> BorrowerOfferAcceptOutputs {
     (3, 4, 5)
 }
 
 // (tick, verifier)
-type LenderOfferAcceptOutputs = (u32, u32);
+pub type LenderOfferAcceptOutputs = (u32, u32);
 
-fn lender_offer_accept_outputs() -> LenderOfferAcceptOutputs {
+pub fn lender_offer_accept_outputs() -> LenderOfferAcceptOutputs {
     (3, 4)
 }
 

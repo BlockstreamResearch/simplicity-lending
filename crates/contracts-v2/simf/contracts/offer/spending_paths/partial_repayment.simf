@@ -37,16 +37,16 @@ pub type PartialRepaymentParams = (PriceWitness, u64, u64, Option<VaultStorage>)
 // | 5 | vault, if has_vault   | vault               |
 
 // (borrower_nft, offer, collateral, tick, verifier, vault)
-type PartialRepaymentInputs = (u32, u32, u32, u32, u32, u32);
+pub type PartialRepaymentInputs = (u32, u32, u32, u32, u32, u32);
 
-fn partial_repayment_inputs() -> PartialRepaymentInputs {
+pub fn partial_repayment_inputs() -> PartialRepaymentInputs {
     (0, 1, 2, 3, 4, 5)
 }
 
 // (borrower_nft, offer, collateral, tick, verifier, vault)
-type PartialRepaymentOutputs = (u32, u32, u32, u32, u32, u32);
+pub type PartialRepaymentOutputs = (u32, u32, u32, u32, u32, u32);
 
-fn partial_repayment_outputs() -> PartialRepaymentOutputs {
+pub fn partial_repayment_outputs() -> PartialRepaymentOutputs {
     (0, 1, 2, 3, 4, 5)
 }
 

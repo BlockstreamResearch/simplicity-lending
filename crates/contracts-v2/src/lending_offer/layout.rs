@@ -248,3 +248,59 @@ positions! {
         Vault,
     }
 }
+
+// The `attach_*` methods of the offer add the inputs under its ScriptAuth right after the offer
+// input, and `attach_creation` adds the collateral output right after the offer output. The build
+// fails when a layout breaks that.
+const _: () = {
+    assert!(is_right_after(
+        AcceptInput::Offer.index(),
+        AcceptInput::CounterpartyNft.index()
+    ));
+    assert!(is_right_after(
+        AcceptInput::CounterpartyNft.index(),
+        AcceptInput::LockedAsset.index()
+    ));
+    assert!(is_right_after(
+        CancelInput::Offer.index(),
+        CancelInput::CounterpartyNft.index()
+    ));
+    assert!(is_right_after(
+        CancelInput::CounterpartyNft.index(),
+        CancelInput::LockedAsset.index()
+    ));
+
+    assert!(is_right_after(
+        LenderLiquidationInput::Offer.index(),
+        LenderLiquidationInput::Collateral.index()
+    ));
+    assert!(is_right_after(
+        ThirdPartyLiquidationInput::Offer.index(),
+        ThirdPartyLiquidationInput::Collateral.index()
+    ));
+    assert!(is_right_after(
+        PartialRepaymentInput::Offer.index(),
+        PartialRepaymentInput::Collateral.index()
+    ));
+    assert!(is_right_after(
+        FinalRepaymentInput::Offer.index(),
+        FinalRepaymentInput::Collateral.index()
+    ));
+
+    assert!(is_right_after(
+        BorrowerOfferAcceptOutput::Offer.index(),
+        BorrowerOfferAcceptOutput::Collateral.index()
+    ));
+    assert!(is_right_after(
+        LenderOfferAcceptOutput::Offer.index(),
+        LenderOfferAcceptOutput::Collateral.index()
+    ));
+    assert!(is_right_after(
+        PartialRepaymentOutput::Offer.index(),
+        PartialRepaymentOutput::Collateral.index()
+    ));
+};
+
+const fn is_right_after(position: u32, next: u32) -> bool {
+    next == position + 1
+}

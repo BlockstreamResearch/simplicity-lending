@@ -31,16 +31,16 @@ pub type LenderLiquidationParams = Option<VaultStorage>;
 // The vault places its own output.
 
 // (lender_nft, offer, collateral, tick, vault)
-type LenderLiquidationInputs = (u32, u32, u32, u32, u32);
+pub type LenderLiquidationInputs = (u32, u32, u32, u32, u32);
 
-fn lender_liquidation_inputs() -> LenderLiquidationInputs {
+pub fn lender_liquidation_inputs() -> LenderLiquidationInputs {
     (0, 1, 2, 3, 4)
 }
 
 // (lender_nft, offer, tick)
-type LenderLiquidationOutputs = (u32, u32, u32);
+pub type LenderLiquidationOutputs = (u32, u32, u32);
 
-fn lender_liquidation_outputs() -> LenderLiquidationOutputs {
+pub fn lender_liquidation_outputs() -> LenderLiquidationOutputs {
     (0, 1, 2)
 }
 
