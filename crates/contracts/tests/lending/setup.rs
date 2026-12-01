@@ -330,6 +330,63 @@ pub(super) fn partial_repay_offer(
     Ok(())
 }
 
+pub(super) fn full_repay_offer(
+    context: &simplex::TestContext,
+    offer: &mut LendingOffer,
+    borrower: &Signer,
+) -> anyhow::Result<()> {
+    let provider = context.get_default_provider();
+    let params = *offer.get_parameters();
+    let debt = offer.get_current_debt();
+
+    let offer_utxo = provider.fetch_scripthash_utxos(&offer.get_script_pubkey())?[0].clone();
+    let collateral_left = offer_utxo.explicit_amount();
+    let borrower_nft = borrower.get_utxos_asset(params.borrower_nft_asset_id)?[0].clone();
+    let principal_utxo = borrower
+        .get_utxos_asset(params.principal_asset_id)?
+        .into_iter()
+        .max_by_key(|utxo| utxo.explicit_amount())
+        .unwrap();
+    let principal_amount = principal_utxo.explicit_amount();
+    let (lender_vault, fee_vault) = get_active_offer_vaults_utxos(context, offer)?;
+
+    let mut ft = FinalTransaction::new();
+
+    ft.add_input(
+        PartialInput::new(borrower_nft),
+        Some(NativeSignature::Ecdsa),
+    );
+    offer.attach_full_repayment(&mut ft, offer_utxo, lender_vault, fee_vault);
+    ft.add_input(
+        PartialInput::new(principal_utxo),
+        Some(NativeSignature::Ecdsa),
+    );
+    // The unlocked collateral from partial repayments is confidential, and the signer may pick
+    // it to pay the fee, so at least one output has to stay confidential as well.
+    ft.add_output(
+        PartialOutput::new(
+            borrower.get_address().script_pubkey(),
+            collateral_left,
+            params.collateral_asset_id,
+        )
+        .with_blinding_key(borrower.get_blinding_public_key()),
+    );
+
+    if principal_amount > debt {
+        ft.add_output(PartialOutput::new(
+            borrower.get_address().script_pubkey(),
+            principal_amount - debt,
+            params.principal_asset_id,
+        ));
+    }
+
+    borrower.broadcast(&ft)?.wait()?;
+
+    assert_eq!(offer.get_current_debt(), 0);
+
+    Ok(())
+}
+
 pub(super) fn get_pending_offer_utxos(
     context: &simplex::TestContext,
     pending_offer: &LendingOffer,

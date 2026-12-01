@@ -6,7 +6,7 @@ use lending_contracts::programs::program::SimplexProgram;
 
 use super::common::wallet::split_first_signer_utxo;
 use super::setup::{
-    accept_pending_offer, fund_lender, get_active_offer_vaults_utxos, get_pending_offer_utxos,
+    accept_pending_offer, full_repay_offer, fund_lender, get_pending_offer_utxos,
     partial_repay_offer, setup_issuance_factory, setup_pending_offer,
 };
 
@@ -47,6 +47,7 @@ fn setup_pending(
             principal_amount,
             loan_expiration_time: current_height + 60,
             principal_interest_rate,
+            protocol_fee_rate: 1_000,
         },
         issuance_factory,
         issued_principal,
@@ -64,60 +65,6 @@ fn setup_active(
     accept_pending_offer(context, &mut offer, txid, lender)?;
 
     Ok((offer, params))
-}
-
-fn full_repay(context: &simplex::TestContext, offer: &mut LendingOffer) -> anyhow::Result<()> {
-    let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let params = *offer.get_parameters();
-    let debt = offer.get_current_debt();
-
-    let offer_utxo = provider.fetch_scripthash_utxos(&offer.get_script_pubkey())?[0].clone();
-    let collateral_left = offer_utxo.explicit_amount();
-    let borrower_nft = borrower.get_utxos_asset(params.borrower_nft_asset_id)?[0].clone();
-    let principal_utxo = borrower
-        .get_utxos_asset(params.principal_asset_id)?
-        .into_iter()
-        .max_by_key(|utxo| utxo.explicit_amount())
-        .unwrap();
-    let principal_amount = principal_utxo.explicit_amount();
-    let (lender_vault, fee_vault) = get_active_offer_vaults_utxos(context, offer)?;
-
-    let mut ft = FinalTransaction::new();
-
-    ft.add_input(
-        PartialInput::new(borrower_nft),
-        Some(NativeSignature::Ecdsa),
-    );
-    offer.attach_full_repayment(&mut ft, offer_utxo, lender_vault, fee_vault);
-    ft.add_input(
-        PartialInput::new(principal_utxo),
-        Some(NativeSignature::Ecdsa),
-    );
-    // The unlocked collateral from partial repayments is confidential, and the signer may pick
-    // it to pay the fee, so at least one output has to stay confidential as well.
-    ft.add_output(
-        PartialOutput::new(
-            borrower.get_address().script_pubkey(),
-            collateral_left,
-            params.collateral_asset_id,
-        )
-        .with_blinding_key(borrower.get_blinding_public_key()),
-    );
-
-    if principal_amount > debt {
-        ft.add_output(PartialOutput::new(
-            borrower.get_address().script_pubkey(),
-            principal_amount - debt,
-            params.principal_asset_id,
-        ));
-    }
-
-    borrower.broadcast(&ft)?.wait()?;
-
-    assert_eq!(offer.get_current_debt(), 0);
-
-    Ok(())
 }
 
 fn liquidate(
@@ -202,7 +149,7 @@ fn wide_partial_repayments_then_full_repayment_succeed(
     partial_repay_offer(&context, &mut offer, borrower, 10_000_000_000_000)?;
     partial_repay_offer(&context, &mut offer, borrower, 50_000_000_000_000)?;
 
-    full_repay(&context, &mut offer)
+    full_repay_offer(&context, &mut offer, context.get_default_signer())
 }
 
 #[simplex::test]
@@ -230,7 +177,7 @@ fn small_partial_then_full_repayment_on_large_offer_succeed(
 
     partial_repay_offer(&context, &mut offer, borrower, 1_000_000_000_000)?;
 
-    full_repay(&context, &mut offer)
+    full_repay_offer(&context, &mut offer, context.get_default_signer())
 }
 
 #[simplex::test]
@@ -318,7 +265,7 @@ fn repeated_wide_partial_repayments_then_full_repayment_succeed(
     partial_repay_offer(&context, &mut offer, borrower, 20_000_000_000_000)?;
     partial_repay_offer(&context, &mut offer, borrower, 10_000_000_000_000)?;
 
-    full_repay(&context, &mut offer)
+    full_repay_offer(&context, &mut offer, context.get_default_signer())
 }
 
 // Both the interest and the collateral products are wide.

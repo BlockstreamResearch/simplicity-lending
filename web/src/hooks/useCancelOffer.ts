@@ -134,6 +134,7 @@ export function useCancelOffer() {
         principalAmount: metadata.principalAmount,
         principalInterestRate: metadata.principalInterestRate,
         loanExpirationTime: metadata.loanExpirationTime,
+        protocolFeeRate: metadata.protocolFeeRate,
       },
     })
     const lendingProgram = loadLendingProgram(derivedLendingParams)

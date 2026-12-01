@@ -13,6 +13,7 @@ import {
 import { fetchFeeRateSatPerKvbAbovePending } from '@/api/esplora/fee'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import { NETWORK_CONFIG } from '@/constants/network-config'
+import { PROTOCOL_FEE_BPS } from '@/constants/offers'
 import { AssetKind, buildAssetContract, contractHashOrEmpty } from '@/lwk/assetContract'
 import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
 import {
@@ -186,6 +187,7 @@ export function useCreateOffer() {
       principalAmount: toUint64(params.principalAmount, 'principalAmount'),
       principalInterestRate: toUint16(params.principalInterestRate, 'principalInterestRate'),
       loanExpirationTime: toUint32(currentBlockHeight + loanDurationBlocks, 'loanExpirationTime'),
+      protocolFeeRate: toUint16(PROTOCOL_FEE_BPS, 'protocolFeeRate'),
     }
     const collateralAssetId = toBytes32(
       AssetId.fromString(policyAssetString).toBytes(),
@@ -231,6 +233,7 @@ export function useCreateOffer() {
       principalAmount: offerParameters.principalAmount,
       loanExpirationTime: offerParameters.loanExpirationTime,
       principalInterestRate: offerParameters.principalInterestRate,
+      protocolFeeRate: offerParameters.protocolFeeRate,
     })
     const pendingOfferMetadataScript = Script.newOpReturn(pendingOfferMetadataPayload)
 
