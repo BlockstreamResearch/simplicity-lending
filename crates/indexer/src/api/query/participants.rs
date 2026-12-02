@@ -33,7 +33,6 @@ pub fn attach_exclude_participant_script_scope<'a>(
     );
 }
 
-/// Offers whose latest participant of `participant_type` (highest `id`) holds `script_pubkey`.
 fn attach_participant_script_scope<'a>(
     query_builder: &mut QueryBuilder<'a, Postgres>,
     mode: ParticipantScopeMode,
@@ -48,21 +47,9 @@ fn attach_participant_script_scope<'a>(
             query_builder.push(" AND id NOT IN (");
         }
     }
-    query_builder.push(
-        "SELECT participant.offer_id
-        FROM offer_participants participant
-        WHERE participant.participant_type = ",
-    );
+    query_builder.push("SELECT offer_id FROM latest_offer_participants WHERE participant_type = ");
     query_builder.push_bind(participant_type);
-    query_builder.push(" AND participant.script_pubkey = ");
+    query_builder.push(" AND script_pubkey = ");
     query_builder.push_bind(script_pubkey);
-    query_builder.push(
-        " AND NOT EXISTS (
-            SELECT 1
-            FROM offer_participants newer
-            WHERE newer.offer_id = participant.offer_id
-              AND newer.participant_type = participant.participant_type
-              AND newer.id > participant.id
-        ))",
-    );
+    query_builder.push(")");
 }

@@ -121,18 +121,18 @@ async fn fetch_latest_participants(
     let rows = sqlx::query_as!(
         OfferParticipantModel,
         r#"
-        SELECT DISTINCT ON (participant_type)
-            offer_id,
-            participant_type AS "participant_type: ParticipantType",
-            script_pubkey,
-            txid,
-            vout,
-            created_at_height,
+        SELECT
+            offer_id AS "offer_id!",
+            participant_type AS "participant_type!: ParticipantType",
+            script_pubkey AS "script_pubkey!",
+            txid AS "txid!",
+            vout AS "vout!",
+            created_at_height AS "created_at_height!",
             spent_txid,
             spent_at_height
-        FROM offer_participants
+        FROM latest_offer_participants
         WHERE offer_id = $1
-        ORDER BY participant_type, id DESC
+        ORDER BY participant_type
         "#,
         offer_id,
     )

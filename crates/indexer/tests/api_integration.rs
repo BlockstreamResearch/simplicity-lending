@@ -180,7 +180,7 @@ async fn seed_offer_graph(
         seed_offer_utxo_row(pool, &borrower_principal).await?;
     }
 
-    let old_borrower = spent_participant(
+    let mut old_borrower = spent_participant(
         offer_id,
         ParticipantType::Borrower,
         OutPoint {
@@ -202,6 +202,8 @@ async fn seed_offer_graph(
         vec![0x52, 0xac],
         created_at_height + 4,
     );
+    // The NFT moved in the tx that created the current row.
+    old_borrower.spent_txid = Some(current_borrower.txid.clone());
     seed_participant_utxo_row(pool, &old_borrower).await?;
     seed_participant_utxo_row(pool, &current_borrower).await?;
 
@@ -209,7 +211,7 @@ async fn seed_offer_graph(
         OfferStatus::Pending => vec![0x50, 0xac],
         _ => vec![0x53, 0xac],
     };
-    let old_lender = spent_participant(
+    let mut old_lender = spent_participant(
         offer_id,
         ParticipantType::Lender,
         OutPoint {
@@ -231,6 +233,7 @@ async fn seed_offer_graph(
         current_lender_script,
         created_at_height + 4,
     );
+    old_lender.spent_txid = Some(current_lender.txid.clone());
     seed_participant_utxo_row(pool, &old_lender).await?;
     seed_participant_utxo_row(pool, &current_lender).await?;
 
@@ -770,9 +773,7 @@ async fn participant_scope_separates_roles_moved_by_one_tx() -> anyhow::Result<(
 
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
 
-    let mut offer = offer_model(30, factory_id, 100);
-    offer.current_status = OfferStatus::Active;
-    let offer_id = seed_offer_row(&pool, &mut offer).await?;
+    let offer_id = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
     // Tx 0x63 moves both NFTs; 61ac goes from borrower to lender.
     seed_participant_moves(
         &pool,
