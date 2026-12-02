@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT DISTINCT ON (participant_type)\n            offer_id,\n            participant_type AS \"participant_type: ParticipantType\",\n            script_pubkey,\n            txid,\n            vout,\n            created_at_height,\n            spent_txid,\n            spent_at_height\n        FROM offer_participants\n        WHERE offer_id = $1\n        ORDER BY participant_type, created_at_height DESC\n        ",
+  "query": "\n        SELECT\n            offer_id AS \"offer_id!\",\n            participant_type AS \"participant_type!: ParticipantType\",\n            script_pubkey AS \"script_pubkey!\",\n            txid AS \"txid!\",\n            vout AS \"vout!\",\n            created_at_height AS \"created_at_height!\",\n            spent_txid,\n            spent_at_height\n        FROM latest_offer_participants\n        WHERE offer_id = $1\n        ORDER BY participant_type\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "offer_id",
+        "name": "offer_id!",
         "type_info": "Int8"
       },
       {
         "ordinal": 1,
-        "name": "participant_type: ParticipantType",
+        "name": "participant_type!: ParticipantType",
         "type_info": {
           "Custom": {
             "name": "participant_type",
@@ -25,22 +25,22 @@
       },
       {
         "ordinal": 2,
-        "name": "script_pubkey",
+        "name": "script_pubkey!",
         "type_info": "Bytea"
       },
       {
         "ordinal": 3,
-        "name": "txid",
+        "name": "txid!",
         "type_info": "Bytea"
       },
       {
         "ordinal": 4,
-        "name": "vout",
+        "name": "vout!",
         "type_info": "Int4"
       },
       {
         "ordinal": 5,
-        "name": "created_at_height",
+        "name": "created_at_height!",
         "type_info": "Int8"
       },
       {
@@ -60,15 +60,15 @@
       ]
     },
     "nullable": [
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true,
       true
     ]
   },
-  "hash": "929cf2d6bfe7cb5a40c60cbe4429ca6888fb588444638f942b03afc9138e023d"
+  "hash": "9344c659dbffa18ec1bb0adff10eab18415cac842a111461214ab8466d4820ff"
 }

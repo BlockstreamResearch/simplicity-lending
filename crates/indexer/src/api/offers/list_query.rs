@@ -142,13 +142,9 @@ async fn enrich_offer_list_items(
 
     let participant_rows = sqlx::query_as::<_, ParticipantListRow>(
         r#"
-        SELECT DISTINCT ON (offer_id, participant_type)
-            offer_id,
-            participant_type,
-            script_pubkey
-        FROM offer_participants
+        SELECT offer_id, participant_type, script_pubkey
+        FROM latest_offer_participants
         WHERE offer_id = ANY($1)
-        ORDER BY offer_id, participant_type, created_at_height DESC
         "#,
     )
     .bind(&offer_ids)
