@@ -111,7 +111,7 @@ export default function LoanRisk({ offer, role }: LoanRiskProps) {
           </p>
         )}
 
-        {ltv !== null && ltv >= 1 && (
+        {ltv !== null && ltv > 1 && (
           <CardAlert
             variant='danger'
             isFilled
