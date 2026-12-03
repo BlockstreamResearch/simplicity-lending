@@ -1,0 +1,42 @@
+use std::lib::asserts::assert_eq_bool;
+
+use crate::contracts::offer::health::{is_healthy, is_liquidatable};
+use crate::contracts::offer::oracle::CollateralPrice;
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+// FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
+// 0: is_healthy(LIQUIDATION_LOAN_TO_VALUE, REMAINING_DEBT, LOCKED_COLLATERAL, PRICE) == EXPECTED
+// 1: is_liquidatable(LIQUIDATION_LOAN_TO_VALUE, REMAINING_DEBT, LOCKED_COLLATERAL, PRICE)
+//    == EXPECTED
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let liquidation_loan_to_value: u64 = witness::LIQUIDATION_LOAN_TO_VALUE;
+    let remaining_debt: u64 = witness::REMAINING_DEBT;
+    let locked_collateral: u64 = witness::LOCKED_COLLATERAL;
+    let price: CollateralPrice = witness::PRICE;
+
+    let expected: bool = witness::EXPECTED;
+
+    assert_selects_one_of(fn_idx, 2);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_bool(
+                is_healthy(liquidation_loan_to_value, remaining_debt, locked_collateral, price),
+                expected
+            )
+        }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_bool(
+                is_liquidatable(liquidation_loan_to_value, remaining_debt, locked_collateral, price),
+                expected
+            )
+        }
+    };
+}

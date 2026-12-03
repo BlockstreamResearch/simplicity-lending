@@ -4,6 +4,10 @@
 #[rustfmt::skip]
 pub mod debt;
 #[rustfmt::skip]
+pub mod health;
+#[rustfmt::skip]
 pub mod layout;
+#[rustfmt::skip]
+pub mod oracle;
 #[rustfmt::skip]
 pub mod storage;
