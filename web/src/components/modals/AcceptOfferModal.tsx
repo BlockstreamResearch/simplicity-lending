@@ -24,7 +24,7 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useWallet } from '@/providers/wallet/useWallet'
 import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
 import { SCRIPT_AUTH_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/script-auth/program'
-import { calcInterest, computeApr } from '@/utils/offers'
+import { computeAprAfterFees, getLenderNetInterest } from '@/utils/offers'
 
 const ACCEPT_WEIGHT_UNITS =
   LENDING_MAX_WEIGHT_TO_SATISFY.OfferAcceptance + SCRIPT_AUTH_MAX_WEIGHT_TO_SATISFY
@@ -118,13 +118,10 @@ export default function AcceptOfferModal({
     () => [
       { label: 'Collateral', value: formatCollateralDisplay(offer.collateral_amount) },
       { label: 'Principal Supplied', value: formatPrincipalAmount(offer.principal_amount) },
+      { label: 'Earn', value: formatPrincipalAmount(getLenderNetInterest(offer)) },
       {
-        label: 'Earn',
-        value: formatPrincipalAmount(calcInterest(offer.principal_amount, offer.interest_rate)),
-      },
-      {
-        label: 'APR',
-        value: `${computeApr(offer.interest_rate, offer.loan_expiration_height - offer.created_at_height).toFixed(2)}%`,
+        label: offer.protocol_fee_rate > 0 ? 'APR After Fees' : 'APR',
+        value: `${computeAprAfterFees(offer.interest_rate, offer.loan_expiration_height - offer.created_at_height, offer.protocol_fee_rate).toFixed(2)}%`,
       },
     ],
     [offer, formatCollateralDisplay, formatPrincipalAmount],

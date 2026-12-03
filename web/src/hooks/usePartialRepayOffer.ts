@@ -192,13 +192,6 @@ export function usePartialRepayOffer() {
     if (needsLenderVaultInput && !lenderVaultOutpoint) {
       throw new Error('This offer already has an active lender vault — pass its outpoint')
     }
-    const needsProtocolFeeVaultInput = phase === 'RepayingOfferFee'
-    if (needsProtocolFeeVaultInput && !protocolFeeVaultOutpoint) {
-      throw new Error(
-        'This offer still has an unpaid fee balance and an active protocol-fee vault — pass its outpoint',
-      )
-    }
-
     const amountToRepay = toUint64(BigInt(params.amountToRepay.trim()), 'amountToRepay')
     if (amountToRepay <= 0n) throw new Error('Amount to repay must be greater than zero')
     if (amountToRepay > currentDebt) {
@@ -271,8 +264,19 @@ export function usePartialRepayOffer() {
       alreadyRepaidProtocolFee + protocolFeeRepaidNow,
       'totalRepaidProtocolFee',
     )
-    const isProtocolFeeVaultTouchedNow =
-      phase === 'NoRepayments' || alreadyRepaidProtocolFee < totalProtocolFee
+    if (additionalLenderVaultAmount === 0n) {
+      throw new Error(
+        'Amount to repay is too small: all of it would go to the protocol fee, ' +
+          'and each payment must leave something for the lender. Increase the amount to repay.',
+      )
+    }
+    const isProtocolFeeVaultTouchedNow = protocolFeeRepaidNow > 0n
+    const needsProtocolFeeVaultInput = isProtocolFeeVaultTouchedNow && alreadyRepaidProtocolFee > 0n
+    if (needsProtocolFeeVaultInput && !protocolFeeVaultOutpoint) {
+      throw new Error(
+        'This offer still has an unpaid fee balance and an active protocol-fee vault — pass its outpoint',
+      )
+    }
     const isProtocolFeeVaultFinalized = totalRepaidProtocolFee >= totalProtocolFee
 
     let lenderVaultTx: Transaction | null = null
@@ -349,12 +353,6 @@ export function usePartialRepayOffer() {
       protocolFeeVaultInputAmount + protocolFeeRepaidNow,
       'protocolFeeVaultOutputAmount',
     )
-    if (isProtocolFeeVaultTouchedNow && protocolFeeVaultOutputAmount === 0n) {
-      throw new Error(
-        'Amount to repay is too small: it would create a zero-satoshi protocol-fee vault output, ' +
-          'which the network rejects at broadcast. Increase the amount to repay.',
-      )
-    }
     const protocolFeeVaultOutputSpendInfo = isProtocolFeeVaultTouchedNow
       ? buildAssetAuthVaultSpendInfo(protocolFeeVaultProgram, {
           isActive: !isProtocolFeeVaultFinalized,

@@ -9,6 +9,7 @@ import InfoTooltip from '@/components/InfoTooltip'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useBlockDate } from '@/hooks/useBlockDate'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
+import { getTotalAmountToRepay, getTotalFee, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import {
   DISPLAY_LOCALE,
   formatAmount,
@@ -17,9 +18,8 @@ import {
   truncateAddress,
 } from '@/utils/format'
 import type { ActorRole } from '@/utils/offerActions'
-import { bpsToPercent, calcInterest, computeProtocolFee } from '@/utils/offers'
+import { bpsToPercent, getLenderNetInterest, getOfferFeeParams } from '@/utils/offers'
 
-import { getLenderNetInterest } from '../../helpers'
 import { ACTIVITY_EVENT_CONFIG, ACTOR_LABEL } from './constants'
 import type { OfferActivityEvent } from './helpers'
 
@@ -61,8 +61,9 @@ export default function ActivityEventDetailsBody({
   const { collateralAsset, principalAsset } = NETWORK_CONFIG
 
   const formatPrincipal = (amount: bigint) => formatAmount(amount, principalAsset.decimals)
-  const interest = calcInterest(offer.principal_amount, offer.interest_rate)
-  const totalDebt = offer.principal_amount + interest
+  const feeParams = getOfferFeeParams(offer)
+  const interest = getTotalFee(feeParams)
+  const totalDebt = getTotalAmountToRepay(feeParams)
   const deadlineRow: DetailRow = {
     label: 'Repayment Deadline',
     value: deadlineDate ? formatDateTime(deadlineDate) : '–',
@@ -94,7 +95,9 @@ export default function ActivityEventDetailsBody({
               label: 'Interest',
               value: renderWithCaption(
                 `${formatPrincipalAmount(interest)} (${bpsToPercent(offer.interest_rate)} of ${formatPrincipalAmount(offer.principal_amount)})`,
-                `${formatPrincipalAmount(getLenderNetInterest(offer))} to the lender, ${formatPrincipalAmount(computeProtocolFee(interest))} protocol fee`,
+                offer.protocol_fee_rate > 0
+                  ? `${formatPrincipalAmount(getLenderNetInterest(offer))} to the lender, ${formatPrincipalAmount(getTotalProtocolFee(feeParams))} protocol fee`
+                  : 'All to the lender, no protocol fee',
               ),
             },
           ],

@@ -8,9 +8,11 @@ import {
   MEDIUM_RISK_LTV,
   PROTOCOL_FEE_BPS,
 } from '@/constants/offers'
+import { getTotalFee, getTotalProtocolFee } from '@/simplicity/lending/utils'
 
-import { formatTermLeft } from './format'
+import { DISPLAY_LOCALE, formatTermLeft } from './format'
 import { normalizeHex } from './hex'
+import { toUint16, toUint64 } from './uint'
 
 export function calcInterest(principal: bigint, bps: number): bigint {
   return (principal * BigInt(Math.round(bps))) / BPS_DIVISOR
@@ -18,6 +20,37 @@ export function calcInterest(principal: bigint, bps: number): bigint {
 
 export function computeProtocolFee(feeBaseUnits: bigint): bigint {
   return (feeBaseUnits * BigInt(PROTOCOL_FEE_BPS)) / BPS_DIVISOR
+}
+
+export function getOfferFeeParams(offer: OfferShort) {
+  return {
+    principalAmount: toUint64(offer.principal_amount, 'principalAmount'),
+    principalInterestRate: toUint16(offer.interest_rate, 'principalInterestRate'),
+    protocolFeeRate: toUint16(offer.protocol_fee_rate, 'protocolFeeRate'),
+  }
+}
+
+export function formatProtocolFeeRate(protocolFeeRate: number): string {
+  return `${(protocolFeeRate / 100).toLocaleString(DISPLAY_LOCALE, { maximumFractionDigits: 2 })}%`
+}
+
+export function getProtocolFeeLabel(protocolFeeRate: number): string {
+  return `Protocol Fee (${formatProtocolFeeRate(protocolFeeRate)})`
+}
+
+export function getProtocolFeeTooltip(protocolFeeRate: number): string {
+  return `${formatProtocolFeeRate(protocolFeeRate)} of the lender fee\ngoes to the protocol.`
+}
+
+export function getProtocolFeeNote(protocolFeeRate: number): string {
+  return protocolFeeRate > 0
+    ? `after the ${formatProtocolFeeRate(protocolFeeRate)} protocol fee`
+    : 'with no protocol fee'
+}
+
+export function getLenderNetInterest(offer: OfferShort): bigint {
+  const feeParams = getOfferFeeParams(offer)
+  return getTotalFee(feeParams) - getTotalProtocolFee(feeParams)
 }
 
 export function bpsToPercent(bps: number): string {
@@ -38,8 +71,12 @@ export function computeApr(bps: number, loanDurationBlocks: number): number {
   return (bps / Number(BPS_DIVISOR)) * (BLOCKS_PER_YEAR / loanDurationBlocks) * 100
 }
 
-export function computeAprAfterFees(bps: number, loanDurationBlocks: number): number {
-  const lenderShareBps = Number(BPS_DIVISOR) - PROTOCOL_FEE_BPS
+export function computeAprAfterFees(
+  bps: number,
+  loanDurationBlocks: number,
+  protocolFeeRate: number,
+): number {
+  const lenderShareBps = Number(BPS_DIVISOR) - protocolFeeRate
   return computeApr((bps * lenderShareBps) / Number(BPS_DIVISOR), loanDurationBlocks)
 }
 

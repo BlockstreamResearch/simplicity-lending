@@ -21,7 +21,6 @@ import OfferActionShell from '@/components/modals/OfferActionShell'
 import { UiFieldLabel } from '@/components/ui/UiFieldLabel'
 import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { BPS_DIVISOR, PROTOCOL_FEE_BPS } from '@/constants/offers'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { usePartialRepayOffer } from '@/hooks/usePartialRepayOffer'
 import { useStandardTransactionFlow } from '@/hooks/useStandardTransactionFlow'
@@ -36,19 +35,14 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
-import {
-  getAlreadyUnlockedCollateral,
-  getRepaymentPhase,
-  getRepaymentSplit,
-} from '@/simplicity/lending/utils'
+import { getAlreadyUnlockedCollateral, getRepaymentSplit } from '@/simplicity/lending/utils'
 import { toBigintAmount } from '@/utils/bigint'
 import { DECIMAL_AMOUNT_RE, formatAmount, formatAmountInput } from '@/utils/format'
-import { toUint16, toUint64 } from '@/utils/uint'
+import { getOfferFeeParams } from '@/utils/offers'
+import { toUint64 } from '@/utils/uint'
 
 const REPAY_WEIGHT_UNITS =
   LENDING_MAX_WEIGHT_TO_SATISFY.FullRepayment + EXPLICIT_SIGNATURE_MAX_WEIGHT_TO_SATISFY
-
-const MIN_FIRST_REPAYMENT = (BPS_DIVISOR + BigInt(PROTOCOL_FEE_BPS) - 1n) / BigInt(PROTOCOL_FEE_BPS)
 
 const PRINCIPAL_AMOUNT_RE = new RegExp(
   `^\\d+(\\.\\d{1,${NETWORK_CONFIG.principalAsset.decimals}})?$`,
@@ -70,7 +64,6 @@ function createRepaySchema(
   const { decimals, symbol } = NETWORK_CONFIG.principalAsset
   const formatPrincipal = (amount: bigint) => `${formatAmount(amount, decimals)} ${symbol}`
   const debt = toUint64(currentDebt, 'currentDebt')
-  const isFirstRepayment = getRepaymentPhase(terms, debt) === 'NoRepayments'
 
   return zod.object({
     amount: principalAmountSchema.pipe(
@@ -81,10 +74,10 @@ function createRepaySchema(
         .max(spendable, `Insufficient ${symbol} balance (${formatPrincipal(spendable)} available)`)
         .refine(
           amount =>
-            !isFirstRepayment ||
             amount > currentDebt ||
-            getRepaymentSplit(terms, debt, toUint64(amount, 'amountToRepay')).protocolFee > 0n,
-          `The first payment must be at least ${formatPrincipal(MIN_FIRST_REPAYMENT)}`,
+            getRepaymentSplit(terms, debt, toUint64(amount, 'amountToRepay')).lenderVaultAmount >
+              0n,
+          'Too small – the whole payment would go to the protocol fee',
         ),
     ),
   })
@@ -188,12 +181,10 @@ export default function RepayOfferModal({
 
   const offerParameters = useMemo(
     () => ({
+      ...getOfferFeeParams(offer),
       collateralAmount: toUint64(offer.collateral_amount, 'collateralAmount'),
-      principalAmount: toUint64(offer.principal_amount, 'principalAmount'),
-      principalInterestRate: toUint16(offer.interest_rate, 'principalInterestRate'),
-      protocolFeeRate: toUint16(offer.protocol_fee_rate, 'protocolFeeRate'),
     }),
-    [offer.collateral_amount, offer.principal_amount, offer.interest_rate, offer.protocol_fee_rate],
+    [offer],
   )
   const getCollateralReturned = (remainingDebt: bigint) =>
     getAlreadyUnlockedCollateral(offerParameters, toUint64(remainingDebt, 'remainingDebt')) -
