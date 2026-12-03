@@ -11,8 +11,8 @@ use lending_contracts_v2::lending_offer::{
 };
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, CREATORS, Creator, DAY, DECIMALS, PRICE, PRICE_VALIDITY,
-    ThirdPartyLiquidation, offer_branch,
+    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, CREATORS, Creator, DAY, DECIMALS, PRICE,
+    PRICE_VALIDITY, Rates, ThirdPartyLiquidation, offer_branch,
 };
 use crate::support::oracle::Oracle;
 use crate::support::{chain, expect, tamper};
@@ -133,6 +133,33 @@ fn unlocks_when_third_party_liquidates_with_vault(context: TestContext) -> anyho
 
         assert_liquidated(&context, &fixture, price, LIQUIDATION_TIME)?;
     }
+
+    Ok(())
+}
+
+/// Without a liquidation fee the liquidator takes all the collateral and the protocol harvester
+/// nothing.
+#[simplex::test]
+fn unlocks_without_liquidation_fee(context: TestContext) -> anyhow::Result<()> {
+    let rates = Rates {
+        liquidation_collateral_fee: 0,
+        ..Rates::default()
+    };
+    let fixture = ActiveFixture::deploy_with_rates(&context, Creator::Borrower, rates)?;
+    assert_eq!(fixture.offer.liquidation_collateral_fee()?, 0);
+
+    let txid = chain::broadcast(&context, &liquidation(&context, &fixture)?.tx)?;
+
+    chain::output_of(&context, txid, &chain::signer_script(&context), |utxo| {
+        utxo.explicit_asset() == fixture.assets.collateral
+            && utxo.explicit_amount() == COLLATERAL_AMOUNT
+    })?;
+    assert!(
+        context
+            .get_default_provider()
+            .fetch_scripthash_utxos(&fixture.offer.harvester_auth().get_script_pubkey())?
+            .is_empty()
+    );
 
     Ok(())
 }

@@ -8,7 +8,7 @@ use lending_contracts_v2::lending_offer::layout::{
 
 use crate::lending_offer::fixture::{
     ACCEPTANCE_TIME, ActiveFixture, CREATORS, Creator, DAY, LenderLiquidation, OFFER_DURATION,
-    offer_branch,
+    Rates, offer_branch,
 };
 use crate::support::{chain, expect, tamper};
 
@@ -70,9 +70,25 @@ fn assert_liquidated(
         utxo.explicit_asset() == fixture.assets.principal && utxo.explicit_amount() == shares
     })?;
 
-    let vault = liquidation
-        .vault
-        .expect("the protocol fee stays in the vault");
+    let Some(vault) = liquidation.vault else {
+        // The lender's share was all the vault held
+        assert_eq!(shares, balance);
+        assert!(
+            context
+                .get_default_provider()
+                .fetch_scripthash_utxos(
+                    &fixture
+                        .vault
+                        .as_ref()
+                        .expect("the offer has a vault")
+                        .0
+                        .get_script_pubkey()
+                )?
+                .is_empty()
+        );
+
+        return Ok(());
+    };
     let vault_utxo = chain::output_of(context, txid, &vault.get_script_pubkey(), |_| true)?;
     assert_eq!(vault_utxo.explicit_amount(), balance - shares);
     assert_eq!(
@@ -109,6 +125,23 @@ fn unlocks_when_lender_liquidates_with_vault(context: TestContext) -> anyhow::Re
     }
 
     Ok(())
+}
+
+/// Without a protocol fee the lender's share is all the vault holds, and the vault closes.
+#[simplex::test]
+fn unlocks_when_lender_liquidation_closes_vault(context: TestContext) -> anyhow::Result<()> {
+    let rates = Rates {
+        protocol_fee: 0,
+        ..Rates::default()
+    };
+    let fixture = ActiveFixture::deploy_with_rates(&context, Creator::Borrower, rates)?
+        .with_vault(&context, 0)?;
+    assert_eq!(
+        fixture.current_vault().map(|vault| vault.supplied_fee > 0),
+        Some(true)
+    );
+
+    assert_liquidated(&context, &fixture, LIQUIDATION_TIME)
 }
 
 /// The lender liquidates only once the term is over: not at its last moment, right after it.
@@ -202,6 +235,29 @@ fn rejects_vault_of_other_state(context: TestContext) -> anyhow::Result<()> {
             ..vault
         })
     })
+}
+
+/// The witness names the vault of the offer, but the transaction leaves the vault unspent and
+/// pays the lender nothing from it.
+#[simplex::test]
+fn rejects_vault_not_spent(context: TestContext) -> anyhow::Result<()> {
+    let mut fixture = ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?;
+    let current_vault = fixture.current_vault();
+
+    // A liquidation built as if the offer had no vault
+    fixture.vault = None;
+    let mut liquidation = liquidation(&context, &fixture)?;
+
+    offer_branch(
+        &mut liquidation.tx,
+        LenderLiquidation::OFFER_INPUT,
+        &fixture.offer,
+        LendingOfferWitnessBranch::LenderLiquidation { current_vault },
+    );
+
+    expect::rejects(&context, &liquidation.tx, LenderLiquidation::OFFER_INPUT);
+
+    Ok(())
 }
 
 /// A valid liquidation of an offer with a vault, whose offer witness names the vault state

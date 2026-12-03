@@ -42,11 +42,26 @@ pub const PRICE: u64 = 1_500;
 /// How long a price stays valid after the time it is used at.
 pub const PRICE_VALIDITY: u64 = 60;
 
-/// 10% of the supplied fee goes to the protocol.
-const PROTOCOL_FEE_RATE: u64 = 10_000;
 const MIN_VAULT_BALANCE: u64 = 1_000;
-/// 5% of the locked collateral goes to the protocol on a third-party liquidation.
-const LIQUIDATION_COLLATERAL_FEE_RATE: u64 = 5_000;
+
+/// The shares the protocol takes.
+#[derive(Debug, Clone, Copy)]
+pub struct Rates {
+    /// The share of the interest paid into the vault.
+    pub protocol_fee: u64,
+    /// The share of the locked collateral on a third-party liquidation.
+    pub liquidation_collateral_fee: u64,
+}
+
+impl Default for Rates {
+    /// 10% of the interest and 5% of the liquidated collateral.
+    fn default() -> Self {
+        Self {
+            protocol_fee: 10_000,
+            liquidation_collateral_fee: 5_000,
+        }
+    }
+}
 
 /// The principal and the collateral the signer holds to play every party with.
 const ASSET_SUPPLY: u64 = 1_000_000_000_000;
@@ -199,7 +214,16 @@ pub struct PendingFixture {
 impl PendingFixture {
     /// Issues the assets and creates a pending offer of `creator`.
     pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
-        Self::deploy_with_state(context, creator, |_| {})
+        Self::deploy_with(context, creator, Rates::default(), |_| {})
+    }
+
+    /// Like [`Self::deploy`], with the protocol taking `rates`.
+    pub fn deploy_with_rates(
+        context: &TestContext,
+        creator: Creator,
+        rates: Rates,
+    ) -> anyhow::Result<Self> {
+        Self::deploy_with(context, creator, rates, |_| {})
     }
 
     /// Like [`Self::deploy`], but with the state of the offer edited, the UTXOs staying those of
@@ -209,6 +233,15 @@ impl PendingFixture {
         creator: Creator,
         edit: impl FnOnce(&mut OfferState),
     ) -> anyhow::Result<Self> {
+        Self::deploy_with(context, creator, Rates::default(), edit)
+    }
+
+    fn deploy_with(
+        context: &TestContext,
+        creator: Creator,
+        rates: Rates,
+        edit: impl FnOnce(&mut OfferState),
+    ) -> anyhow::Result<Self> {
         let oracle = Oracle::deploy(context)?;
         let assets = Assets::issue(context)?;
 
@@ -216,14 +249,14 @@ impl PendingFixture {
             vault_parameters: LenderPrincipalVaultParameters {
                 principal_asset_id: assets.principal,
                 protocol_harvester_asset_id: assets.harvester,
-                protocol_fee_rate: PROTOCOL_FEE_RATE,
+                protocol_fee_rate: rates.protocol_fee,
                 min_vault_balance: MIN_VAULT_BALANCE,
             },
             collateral_asset_id: assets.collateral,
             tick_utxo_asset_id: oracle.tick_asset(),
             verifier_utxo_asset_id: oracle.verifier_asset(),
             price_feed_id: PRICE_FEED_ID,
-            liquidation_collateral_fee_rate: LIQUIDATION_COLLATERAL_FEE_RATE,
+            liquidation_collateral_fee_rate: rates.liquidation_collateral_fee,
         };
         let mut storage = LendingOfferStorage::pending(
             OfferTerms {
@@ -527,13 +560,31 @@ pub struct ActiveFixture {
 impl ActiveFixture {
     /// Creates an offer of `creator` and accepts it at the acceptance time.
     pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
-        let pending = PendingFixture::deploy(context, creator)?;
+        Self::deploy_with_rates(context, creator, Rates::default())
+    }
+
+    /// Like [`Self::deploy`], with the protocol taking `rates`.
+    pub fn deploy_with_rates(
+        context: &TestContext,
+        creator: Creator,
+        rates: Rates,
+    ) -> anyhow::Result<Self> {
+        let pending = PendingFixture::deploy_with_rates(context, creator, rates)?;
         let accept = pending.accept(
             context,
             valid_price(&pending.oracle, ACCEPTANCE_TIME),
             ACCEPTANCE_TIME,
         )?;
 
+        Self::accepted(context, pending, accept)
+    }
+
+    /// Broadcasts `accept` of the `pending` offer and moves to the active offer.
+    pub fn accepted(
+        context: &TestContext,
+        pending: PendingFixture,
+        accept: Accept,
+    ) -> anyhow::Result<Self> {
         let txid = chain::broadcast(context, &accept.tx)?;
 
         Ok(Self {
@@ -552,21 +603,30 @@ impl ActiveFixture {
         creator: Creator,
         collateral_to_unlock: u64,
     ) -> anyhow::Result<Self> {
-        let mut fixture = Self::deploy(context, creator)?;
+        Self::deploy(context, creator)?.with_vault(context, collateral_to_unlock)
+    }
+
+    /// The same offer with a vault that a partial repayment of half the principal, unlocking
+    /// `collateral_to_unlock`, created 5 days after the acceptance.
+    pub fn with_vault(
+        mut self,
+        context: &TestContext,
+        collateral_to_unlock: u64,
+    ) -> anyhow::Result<Self> {
         let time = ACCEPTANCE_TIME + 5 * DAY;
 
-        let repayment = fixture.partial_repayment(
+        let repayment = self.partial_repayment(
             context,
-            valid_price(&fixture.oracle, time),
+            valid_price(&self.oracle, time),
             time,
             PartialRepaymentAmounts {
                 principal_to_repay: PRINCIPAL_AMOUNT / 2,
                 collateral_to_unlock,
             },
         )?;
-        fixture.apply(context, repayment)?;
+        self.apply(context, repayment)?;
 
-        Ok(fixture)
+        Ok(self)
     }
 
     /// The storage of the vault the transaction spends, `None` while the offer has no vault.
