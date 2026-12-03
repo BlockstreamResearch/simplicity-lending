@@ -9,14 +9,11 @@ use lending_contracts_v2::lending_offer::{
 };
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, Creator, DECIMALS, PRICE, Repayment,
-    offer_branch, valid_price,
+    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, CREATORS, Creator, DAY, DECIMALS, PRICE,
+    Repayment, offer_branch, valid_price,
 };
 use crate::support::{chain, expect, tamper};
 
-const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
-
-const DAY: u64 = 24 * 60 * 60;
 /// Half a month after the acceptance, when some interest has accrued.
 const REPAYMENT_TIME: u64 = ACCEPTANCE_TIME + 15 * DAY;
 /// Half the principal, well above the interest due.

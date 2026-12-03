@@ -2,10 +2,8 @@ use simplex::TestContext;
 
 use lending_contracts_v2::lending_offer::layout::{CancelInput, CancelOutput};
 
-use crate::lending_offer::fixture::{Cancel, Creator, PendingFixture};
+use crate::lending_offer::fixture::{CREATORS, Cancel, PendingFixture};
 use crate::support::{chain, expect, tamper};
-
-const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
 
 #[simplex::test]
 fn unlocks_when_offer_cancelled(context: TestContext) -> anyhow::Result<()> {

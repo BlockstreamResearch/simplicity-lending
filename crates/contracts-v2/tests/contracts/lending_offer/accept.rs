@@ -5,13 +5,11 @@ use lending_contracts_v2::lending_offer::layout::AcceptInput;
 use lending_contracts_v2::price_oracle::SignedPrice;
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, Creator, DECIMALS, PRICE,
+    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, CREATORS, Creator, DECIMALS, PRICE,
     PRICE_VALIDITY, PRINCIPAL_AMOUNT, PendingFixture, valid_price,
 };
 use crate::support::oracle::{PRICE_FEED_ID, other_key};
 use crate::support::{chain, expect, tamper};
-
-const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
 
 /// The price at which the debt at acceptance is exactly the liquidation share of the collateral
 /// value: `1_000_000 * 100_000 * 1_000 == 80_000 * 2_000_000 * 625`.

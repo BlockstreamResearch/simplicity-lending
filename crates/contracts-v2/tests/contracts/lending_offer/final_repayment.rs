@@ -6,19 +6,14 @@ use lending_contracts_v2::lender_principal_vault::{
     LenderPrincipalVault, LenderPrincipalVaultStorage,
 };
 use lending_contracts_v2::lending_offer::layout::{FinalRepaymentInput, FinalRepaymentOutput};
-use lending_contracts_v2::lending_offer::{
-    LendingOfferWitnessBranch, PartialRepaymentAmounts, SECONDS_PER_YEAR,
-};
+use lending_contracts_v2::lending_offer::{LendingOfferWitnessBranch, SECONDS_PER_YEAR};
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, Creator, FinalRepayment, OFFER_DURATION,
-    offer_branch, valid_price,
+    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, CREATORS, Creator, DAY, FinalRepayment,
+    OFFER_DURATION, offer_branch,
 };
 use crate::support::{chain, expect, tamper};
 
-const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
-
-const DAY: u64 = 24 * 60 * 60;
 /// Half a month after the acceptance, when some interest has accrued.
 const REPAYMENT_TIME: u64 = ACCEPTANCE_TIME + 15 * DAY;
 
@@ -28,30 +23,6 @@ fn final_repayment(
     fixture: &ActiveFixture,
 ) -> anyhow::Result<FinalRepayment> {
     fixture.final_repayment(context, REPAYMENT_TIME)
-}
-
-/// An offer of `creator` with a vault that a partial repayment of half the principal, unlocking
-/// `collateral_to_unlock`, created 5 days after the acceptance.
-fn with_vault(
-    context: &TestContext,
-    creator: Creator,
-    collateral_to_unlock: u64,
-) -> anyhow::Result<ActiveFixture> {
-    let mut fixture = ActiveFixture::deploy(context, creator)?;
-    let time = ACCEPTANCE_TIME + 5 * DAY;
-
-    let repayment = fixture.partial_repayment(
-        context,
-        valid_price(&fixture.oracle, time),
-        time,
-        PartialRepaymentAmounts {
-            principal_to_repay: 500_000,
-            collateral_to_unlock,
-        },
-    )?;
-    fixture.apply(context, repayment)?;
-
-    Ok(fixture)
 }
 
 /// Broadcasts the final repayment of `fixture` at `now` and checks what it leaves on the chain:
@@ -126,7 +97,7 @@ fn unlocks_when_debt_repaid_without_vault(context: TestContext) -> anyhow::Resul
 #[simplex::test]
 fn unlocks_when_debt_repaid_into_vault(context: TestContext) -> anyhow::Result<()> {
     for creator in CREATORS {
-        let fixture = with_vault(&context, creator, 100_000)?;
+        let fixture = ActiveFixture::deploy_with_vault(&context, creator, 100_000)?;
         assert!(fixture.offer.get_storage().locked_collateral()? < COLLATERAL_AMOUNT);
 
         assert_repaid(&context, &fixture, REPAYMENT_TIME)?;
@@ -240,7 +211,7 @@ fn rejects_debt_of_earlier_time(context: TestContext) -> anyhow::Result<()> {
 fn rejects_short_vault_payment(context: TestContext) -> anyhow::Result<()> {
     for fixture in [
         ActiveFixture::deploy(&context, Creator::Borrower)?,
-        with_vault(&context, Creator::Borrower, 0)?,
+        ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?,
     ] {
         let mut repayment = final_repayment(&context, &fixture)?;
 
@@ -285,7 +256,7 @@ fn rejects_vault_not_finalized(context: TestContext) -> anyhow::Result<()> {
 /// The offer has a vault, and the witness claims it has none to pay the debt into a new one.
 #[simplex::test]
 fn rejects_second_vault(context: TestContext) -> anyhow::Result<()> {
-    let fixture = with_vault(&context, Creator::Borrower, 0)?;
+    let fixture = ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?;
     let mut repayment = final_repayment(&context, &fixture)?;
 
     offer_branch(
