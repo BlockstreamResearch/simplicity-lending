@@ -1,0 +1,4 @@
+// Stands in for the oracle Verifier in contract tests. A consumer checks only that the Verifier is
+// locked to the signer with the tapleaf hash the witness names, so any program will do; this one
+// lets anyone spend it.
+fn main() {}

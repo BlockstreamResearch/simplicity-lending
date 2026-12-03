@@ -68,6 +68,34 @@ pub fn create(
         .ok_or_else(|| anyhow::anyhow!("{txid} created no output locked to {script}"))
 }
 
+/// Broadcasts `ft` and returns its output locked to `script` that `is_wanted` picks, for a
+/// transaction with several outputs at the same script.
+pub fn created(
+    context: &TestContext,
+    ft: &FinalTransaction,
+    script: &Script,
+    is_wanted: impl Fn(&UTXO) -> bool,
+) -> anyhow::Result<UTXO> {
+    let txid = broadcast(context, ft)?;
+
+    output_of(context, txid, script, is_wanted)
+}
+
+/// The output of the confirmed `txid` locked to `script` that `is_wanted` picks.
+pub fn output_of(
+    context: &TestContext,
+    txid: Txid,
+    script: &Script,
+    is_wanted: impl Fn(&UTXO) -> bool,
+) -> anyhow::Result<UTXO> {
+    context
+        .get_default_provider()
+        .fetch_scripthash_utxos(script)?
+        .into_iter()
+        .find(|utxo| utxo.outpoint.txid == txid && is_wanted(utxo))
+        .ok_or_else(|| anyhow::anyhow!("{txid} created no such output locked to {script}"))
+}
+
 /// Issues `amount` of a new asset to the default signer.
 pub fn issue_asset(context: &TestContext, amount: u64) -> anyhow::Result<AssetId> {
     let funding = signer_utxo(context, context.get_network().policy_asset())?;

@@ -36,3 +36,8 @@ pub fn input_utxo(ft: &mut FinalTransaction, input: usize, utxo: UTXO) {
 pub fn output(ft: &mut FinalTransaction, output: usize, edit: impl FnOnce(&mut PartialOutput)) {
     edit(&mut ft.outputs_mut()[output]);
 }
+
+/// Swaps outputs `a` and `b`.
+pub fn swap_outputs(ft: &mut FinalTransaction, a: usize, b: usize) {
+    ft.outputs_mut().swap(a, b);
+}
