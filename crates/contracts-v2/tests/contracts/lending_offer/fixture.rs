@@ -4,11 +4,11 @@ use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, Part
 
 use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultParameters;
 use lending_contracts_v2::lending_offer::layout::{
-    AcceptInput, BorrowerOfferAcceptOutput, LenderOfferAcceptOutput,
+    AcceptInput, BorrowerOfferAcceptOutput, CancelInput, CancelOutput, LenderOfferAcceptOutput,
 };
 use lending_contracts_v2::lending_offer::{
-    LendingOffer, LendingOfferParameters, LendingOfferStorage, OfferParties, OfferTerms,
-    PendingOfferUtxos, PriceWitness,
+    LendingOffer, LendingOfferParameters, LendingOfferStorage, OfferParties, OfferState,
+    OfferTerms, PendingOfferUtxos, PriceWitness,
 };
 
 use crate::support::chain;
@@ -41,6 +41,33 @@ pub enum Creator {
     Borrower,
     /// The lender locks the principal and waits for a borrower.
     Lender,
+}
+
+impl Creator {
+    /// The NFT of the creator.
+    fn nft(self, assets: &Assets) -> AssetId {
+        match self {
+            Self::Borrower => assets.borrower_nft,
+            Self::Lender => assets.lender_nft,
+        }
+    }
+
+    /// The NFT of the party that takes the other side.
+    fn counterparty_nft(self, assets: &Assets) -> AssetId {
+        match self {
+            Self::Borrower => assets.lender_nft,
+            Self::Lender => assets.borrower_nft,
+        }
+    }
+
+    /// The asset the creator locks and its amount: the collateral of a borrower offer or the
+    /// principal of a lender offer.
+    fn locked(self, assets: &Assets) -> (AssetId, u64) {
+        match self {
+            Self::Borrower => (assets.collateral, COLLATERAL_AMOUNT),
+            Self::Lender => (assets.principal, PRINCIPAL_AMOUNT),
+        }
+    }
 }
 
 /// The assets of an offer, all issued to the default signer, which plays every party.
@@ -121,6 +148,23 @@ impl Accept {
     }
 }
 
+/// A cancel transaction.
+pub struct Cancel {
+    pub tx: FinalTransaction,
+}
+
+impl Cancel {
+    pub const OFFER_INPUT: usize = Self::input(CancelInput::Offer);
+
+    pub const fn input(input: CancelInput) -> usize {
+        input.index() as usize
+    }
+
+    pub const fn output(output: CancelOutput) -> usize {
+        output.index() as usize
+    }
+}
+
 /// A pending offer on the chain: the offer UTXO with the counterparty NFT and the locked asset under
 /// its ScriptAuth, and the oracle that prices it.
 pub struct PendingFixture {
@@ -134,6 +178,16 @@ pub struct PendingFixture {
 impl PendingFixture {
     /// Issues the assets and creates a pending offer of `creator`.
     pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
+        Self::deploy_with_state(context, creator, |_| {})
+    }
+
+    /// Like [`Self::deploy`], but with the state of the offer edited, the UTXOs staying those of
+    /// a pending offer. Creating an offer runs no program, so any state can be put on the chain.
+    pub fn deploy_with_state(
+        context: &TestContext,
+        creator: Creator,
+        edit: impl FnOnce(&mut OfferState),
+    ) -> anyhow::Result<Self> {
         let oracle = Oracle::deploy(context)?;
         let assets = Assets::issue(context)?;
 
@@ -150,7 +204,7 @@ impl PendingFixture {
             price_feed_id: PRICE_FEED_ID,
             liquidation_collateral_fee_rate: LIQUIDATION_COLLATERAL_FEE_RATE,
         };
-        let storage = LendingOfferStorage::pending(
+        let mut storage = LendingOfferStorage::pending(
             OfferTerms {
                 is_borrower_offer: creator == Creator::Borrower,
                 collateral_amount: COLLATERAL_AMOUNT,
@@ -164,6 +218,8 @@ impl PendingFixture {
                 borrower_asset_id: assets.borrower_nft,
             },
         );
+        edit(&mut storage.state);
+
         let offer = LendingOffer::new(
             parameters,
             storage,
@@ -171,14 +227,17 @@ impl PendingFixture {
             *context.get_network(),
         );
 
-        let (counterparty_nft, locked_asset, locked_amount) = match creator {
-            Creator::Borrower => (assets.lender_nft, assets.collateral, COLLATERAL_AMOUNT),
-            Creator::Lender => (assets.borrower_nft, assets.principal, PRINCIPAL_AMOUNT),
-        };
+        let counterparty_nft = creator.counterparty_nft(&assets);
+        let (locked_asset, locked_amount) = creator.locked(&assets);
         let script_auth = offer.script_auth();
 
+        // The outputs of a pending offer, whatever its state says
         let mut ft = FinalTransaction::new();
-        offer.attach_creation(&mut ft)?;
+        ft.add_output(PartialOutput::new(
+            offer.get_script_pubkey(),
+            NFT_AMOUNT,
+            assets.lending_offer,
+        ));
         script_auth.attach_creation(&mut ft, NFT_AMOUNT, counterparty_nft);
         script_auth.attach_creation(&mut ft, locked_amount, locked_asset);
 
@@ -210,6 +269,72 @@ impl PendingFixture {
             offer,
             utxos,
         })
+    }
+
+    /// The NFT of the party that created the offer.
+    pub fn creator_nft(&self) -> AssetId {
+        self.creator.nft(&self.assets)
+    }
+
+    /// The NFT of the party that takes the other side of the offer.
+    pub fn counterparty_nft(&self) -> AssetId {
+        self.creator.counterparty_nft(&self.assets)
+    }
+
+    /// The asset the creator locked and its amount.
+    pub fn locked(&self) -> (AssetId, u64) {
+        self.creator.locked(&self.assets)
+    }
+
+    /// Locks `amount` of the signer's `asset` under the ScriptAuth of the offer, next to the UTXOs
+    /// the offer holds there.
+    pub fn script_auth_utxo(
+        &self,
+        context: &TestContext,
+        amount: u64,
+        asset: AssetId,
+    ) -> anyhow::Result<UTXO> {
+        let script = self.offer.script_auth().get_script_pubkey();
+
+        let mut ft = FinalTransaction::new();
+        ft.add_output(PartialOutput::new(script.clone(), amount, asset));
+        pay_in(
+            &mut ft,
+            &chain::largest_signer_utxo(context, asset)?,
+            amount,
+        );
+
+        chain::created(context, &ft, &script, |utxo| {
+            utxo.explicit_asset() == asset && utxo.explicit_amount() == amount
+        })
+    }
+
+    /// The creator cancels the offer: it burns the offer, its NFT and the counterparty NFT, and
+    /// takes the locked asset back.
+    pub fn cancel(&self, context: &TestContext) -> anyhow::Result<Cancel> {
+        let (locked_asset, locked_amount) = self.locked();
+
+        let mut tx = FinalTransaction::new();
+
+        // Inputs: the creator NFT, then the offer, the counterparty NFT and the locked asset
+        spend_signer_utxo(&mut tx, &chain::signer_utxo(context, self.creator_nft())?);
+        self.offer.attach_cancel(&mut tx, self.utxos.clone());
+
+        // Outputs: the offer and both NFTs burned, then the locked asset back to the creator
+        for asset in [
+            self.assets.lending_offer,
+            self.creator_nft(),
+            self.counterparty_nft(),
+        ] {
+            tx.add_output(PartialOutput::new(chain::burn_script(), NFT_AMOUNT, asset));
+        }
+        tx.add_output(PartialOutput::new(
+            chain::signer_script(context),
+            locked_amount,
+            locked_asset,
+        ));
+
+        Ok(Cancel { tx })
     }
 
     /// The signer accepts the offer at `now` with `price`, spending a new Tick and Verifier.

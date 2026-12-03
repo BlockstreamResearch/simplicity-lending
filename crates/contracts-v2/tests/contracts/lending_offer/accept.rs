@@ -162,6 +162,21 @@ fn unlocks_when_price_just_above_liquidation(context: TestContext) -> anyhow::Re
     Ok(())
 }
 
+/// Only a pending offer can be accepted.
+#[simplex::test]
+fn rejects_accept_of_active_offer(context: TestContext) -> anyhow::Result<()> {
+    for creator in CREATORS {
+        let fixture =
+            PendingFixture::deploy_with_state(&context, creator, |state| state.is_active = true)?;
+
+        let accept = fixture.accept(&context, price(&fixture), ACCEPTANCE_TIME)?;
+
+        expect::rejects(&context, &accept.tx, Accept::OFFER_INPUT);
+    }
+
+    Ok(())
+}
+
 // Price
 
 #[simplex::test]
