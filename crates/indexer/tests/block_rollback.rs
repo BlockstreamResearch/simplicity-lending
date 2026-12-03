@@ -197,10 +197,10 @@ async fn second_partial_repayment_rolls_back() -> anyhow::Result<()> {
             txid: first_txid,
             vout: 2,
         },
-        OutPoint {
+        Some(OutPoint {
             txid: first_txid,
             vout: 3,
-        },
+        }),
         &offer,
         debt_after_first,
         SECOND_PARTIAL_AMOUNT,

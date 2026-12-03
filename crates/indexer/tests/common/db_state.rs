@@ -15,7 +15,7 @@ const DUMPED_TABLES: &[(&str, &str, Option<&str>)] = &[
     ("factory_auths", "txid, vout", None),
     ("offers", "id", None),
     ("offer_utxos", "txid, vout", None),
-    ("offer_participants", "txid, vout", Some("id")),
+    ("offer_participants", "txid, vout", None),
     ("offer_repayments", "txid", Some("id")),
     ("offer_vaults", "txid, vout", Some("id")),
     (

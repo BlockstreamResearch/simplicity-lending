@@ -106,7 +106,7 @@ async fn reindexing_after_rollback_and_reload_reproduces_the_block() -> anyhow::
     let second = build_second_partial_repayment_tx(
         OutPoint::new(first_txid, 1),
         OutPoint::new(first_txid, 2),
-        OutPoint::new(first_txid, 3),
+        Some(OutPoint::new(first_txid, 3)),
         &offer,
         debt_after_first,
         SECOND_PARTIAL_AMOUNT,

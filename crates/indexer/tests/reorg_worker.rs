@@ -75,6 +75,7 @@ async fn start_worker(pool: &PgPool, chain: &FakeChain) -> anyhow::Result<Worker
     Worker::new(
         IndexerSettings {
             protocol_fee_keeper_asset_id: AssetId::from_byte_array([5; 32]),
+            allowed_protocol_fee_rates: Default::default(),
             interval: 1,
             last_indexed_height: BASE,
             asset_registry: Default::default(),
