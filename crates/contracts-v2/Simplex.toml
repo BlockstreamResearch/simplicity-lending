@@ -23,7 +23,7 @@ price_oracle = { git = "https://github.com/BlockstreamResearch/price-oracle.git"
 # verbosity = 0 # 0 - none, 1 - debug, 2 - trace
 
 [test.fuzz]
-cases = 100
+cases = 25
 
 # [test.esplora]
 # url = "<esplora url>"

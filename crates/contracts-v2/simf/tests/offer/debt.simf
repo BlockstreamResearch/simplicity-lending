@@ -1,0 +1,100 @@
+use std::lib::asserts::assert_eq_64;
+
+use crate::contracts::offer::debt::{
+    Debt,
+    seconds_per_year,
+    get_accumulated_fees,
+    interest_start_time,
+    accrued_interest,
+    interest_due,
+    current_debt,
+    debt_at
+};
+use crate::contracts::offer::storage::OfferStorage;
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+fn assert_debt_eq(actual: Debt, expected: Debt) {
+    let (actual_interest_due, actual_current_debt): Debt = actual;
+    let (expected_interest_due, expected_current_debt): Debt = expected;
+
+    assert_eq_64(actual_interest_due, expected_interest_due);
+    assert_eq_64(actual_current_debt, expected_current_debt);
+}
+
+// FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
+// 0: seconds_per_year() == EXPECTED_AMOUNT
+// 1: get_accumulated_fees(REMAINING_PRINCIPAL, INTEREST_RATE, START_TIME, END_TIME)
+//    == EXPECTED_AMOUNT
+// 2: interest_start_time(STORAGE) == EXPECTED_AMOUNT
+// 3: accrued_interest(STORAGE, NOW) == EXPECTED_AMOUNT
+// 4: interest_due(STORAGE, NOW) == EXPECTED_AMOUNT
+// 5: current_debt(STORAGE, INTEREST_DUE) == EXPECTED_AMOUNT
+// 6: debt_at(STORAGE, NOW) == EXPECTED_DEBT
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let storage: OfferStorage = witness::STORAGE;
+    let remaining_principal: u64 = witness::REMAINING_PRINCIPAL;
+    let interest_rate: u64 = witness::INTEREST_RATE;
+    let start_time: u64 = witness::START_TIME;
+    let end_time: u64 = witness::END_TIME;
+    let now: u64 = witness::NOW;
+    let interest_due_value: u64 = witness::INTEREST_DUE;
+
+    let expected_amount: u64 = witness::EXPECTED_AMOUNT;
+    let expected_debt: Debt = witness::EXPECTED_DEBT;
+
+    assert_selects_one_of(fn_idx, 7);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(seconds_per_year(), expected_amount)
+        }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(
+                get_accumulated_fees(remaining_principal, interest_rate, start_time, end_time),
+                expected_amount
+            )
+        }
+    };
+
+    match is_selected(2, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(interest_start_time(storage), expected_amount)
+        }
+    };
+
+    match is_selected(3, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(accrued_interest(storage, now), expected_amount)
+        }
+    };
+
+    match is_selected(4, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(interest_due(storage, now), expected_amount)
+        }
+    };
+
+    match is_selected(5, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(current_debt(storage, interest_due_value), expected_amount)
+        }
+    };
+
+    match is_selected(6, fn_idx) {
+        false => {},
+        true => {
+            assert_debt_eq(debt_at(storage, now), expected_debt)
+        }
+    };
+}

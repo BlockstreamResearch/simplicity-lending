@@ -2,6 +2,8 @@
 
 #![allow(clippy::all)]
 #[rustfmt::skip]
+pub mod debt;
+#[rustfmt::skip]
 pub mod layout;
 #[rustfmt::skip]
 pub mod storage;

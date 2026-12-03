@@ -1,8 +1,8 @@
-use lending_contracts_v2::lending_offer::{
-    LendingOfferStorage, LendingOfferStorageTuple, OfferState, OfferTerms,
-};
+use lending_contracts_v2::lending_offer::{LendingOfferStorage, LendingOfferStorageTuple};
 
-use crate::offer::samples::{distinct, each_field_changed, pending, repaid, saturated};
+use crate::offer::samples::{
+    accepted, distinct, each_field_changed, pending, repaid, saturated, with_state, with_terms,
+};
 use crate::support::case::DispatchCase;
 use crate::support::expect::Rejection::{Assertion, PrunedBranch};
 
@@ -46,28 +46,6 @@ fn assert_overflows(case: Case) {
     assert!(!case.sdk_accepts());
 
     case.rejects(PrunedBranch);
-}
-
-/// `storage` with `state` changed by `edit`.
-fn with_state(
-    storage: LendingOfferStorage,
-    edit: impl FnOnce(&mut OfferState),
-) -> LendingOfferStorage {
-    let mut storage = storage;
-    edit(&mut storage.state);
-
-    storage
-}
-
-/// `storage` with `terms` changed by `edit`.
-fn with_terms(
-    storage: LendingOfferStorage,
-    edit: impl FnOnce(&mut OfferTerms),
-) -> LendingOfferStorage {
-    let mut storage = storage;
-    edit(&mut storage.terms);
-
-    storage
 }
 
 #[test]
@@ -223,7 +201,7 @@ fn with_acceptance_matches_sdk() {
 // 7. with_repayment
 #[test]
 fn with_repayment_matches_sdk() {
-    let accepted = pending().with_acceptance(1_700_000_000);
+    let accepted = accepted();
 
     for (storage, repayment_time, repaid_principal, collateral_to_unlock, unpaid_interest) in [
         // The first repayment creates the vault
