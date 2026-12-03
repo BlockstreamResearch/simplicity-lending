@@ -6,16 +6,20 @@ import { useAssetPriceUsd } from '@/api/prices/hooks'
 import BalanceCard from '@/components/BalanceCard'
 import DetailsPanel, { type DetailRow } from '@/components/DetailsPanel'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { APR_TOOLTIP, PROTOCOL_FEE_LABEL, PROTOCOL_FEE_TOOLTIP } from '@/constants/offers'
+import { APR_TOOLTIP } from '@/constants/offers'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { useWallet } from '@/providers/wallet/useWallet'
+import { getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { truncateAddress } from '@/utils/format'
 import {
-  calcInterest,
   computeApr,
   computeLtv,
-  computeProtocolFee,
   formatOfferTermLeft,
+  getLenderNetInterest,
+  getOfferFeeParams,
+  getProtocolFeeLabel,
+  getProtocolFeeNote,
+  getProtocolFeeTooltip,
 } from '@/utils/offers'
 
 interface OfferDetailsBodyProps {
@@ -36,7 +40,6 @@ export default function OfferDetailsBody({
   const collateralUsd = useAssetPriceUsd(collateralAsset.id)
 
   const loanInfoRows = useMemo<DetailRow[]>(() => {
-    const interest = calcInterest(offer.principal_amount, offer.interest_rate)
     const loanDurationBlocks = offer.loan_expiration_height - offer.created_at_height
     const borrower = offer.participants.find(p => p.participant_type === 'borrower')
     const ltv = computeLtv({
@@ -66,15 +69,19 @@ export default function OfferDetailsBody({
       },
       {
         label: 'Expected Earning',
-        value: formatPrincipalAmount(interest),
-        tooltip: 'The interest you earn when the borrower repays this loan.',
+        value: formatPrincipalAmount(getLenderNetInterest(offer)),
+        tooltip: `The interest you earn when the borrower repays this loan, ${getProtocolFeeNote(offer.protocol_fee_rate)}.`,
       },
-      {
-        label: PROTOCOL_FEE_LABEL,
-        value: formatPrincipalAmount(computeProtocolFee(interest)),
-        tooltip: PROTOCOL_FEE_TOOLTIP,
-        multilineTooltip: true,
-      },
+      ...(offer.protocol_fee_rate > 0
+        ? [
+            {
+              label: getProtocolFeeLabel(offer.protocol_fee_rate),
+              value: formatPrincipalAmount(getTotalProtocolFee(getOfferFeeParams(offer))),
+              tooltip: getProtocolFeeTooltip(offer.protocol_fee_rate),
+              multilineTooltip: true,
+            },
+          ]
+        : []),
       {
         label: 'APR',
         value: `${computeApr(offer.interest_rate, loanDurationBlocks).toFixed(2)}%`,

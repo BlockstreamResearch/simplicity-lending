@@ -1,6 +1,7 @@
 import InfoTooltip from '@/components/InfoTooltip'
 import { UiFieldLabel } from '@/components/ui/UiFieldLabel'
-import { APR_TOOLTIP, MAX_LTV, PROTOCOL_FEE_LABEL, PROTOCOL_FEE_TOOLTIP } from '@/constants/offers'
+import { APR_TOOLTIP, MAX_LTV, PROTOCOL_FEE_BPS } from '@/constants/offers'
+import { getProtocolFeeLabel, getProtocolFeeTooltip } from '@/utils/offers'
 
 interface LoanMetricsSummaryProps {
   protocolFee: string
@@ -30,15 +31,25 @@ export default function LoanMetricsSummary({ protocolFee, apr, ltv }: LoanMetric
           exceedsMaxLtv ? 'border-danger border' : ''
         }`}
       >
-        <div className='flex items-center justify-between pb-3 text-sm font-medium'>
-          <span className='inline-flex items-center gap-2'>
-            {PROTOCOL_FEE_LABEL}
-            <InfoTooltip content={PROTOCOL_FEE_TOOLTIP} className='text-muted' isMultiline />
-          </span>
-          <span>{protocolFee}</span>
-        </div>
-        <div className='border-separator border-t' />
-        <div className='flex items-center justify-between py-3 text-sm font-medium'>
+        {PROTOCOL_FEE_BPS > 0 && (
+          <>
+            <div className='flex items-center justify-between pb-3 text-sm font-medium'>
+              <span className='inline-flex items-center gap-2'>
+                {getProtocolFeeLabel(PROTOCOL_FEE_BPS)}
+                <InfoTooltip
+                  content={getProtocolFeeTooltip(PROTOCOL_FEE_BPS)}
+                  className='text-muted'
+                  isMultiline
+                />
+              </span>
+              <span>{protocolFee}</span>
+            </div>
+            <div className='border-separator border-t' />
+          </>
+        )}
+        <div
+          className={`flex items-center justify-between pb-3 text-sm font-medium ${PROTOCOL_FEE_BPS > 0 ? 'pt-3' : ''}`}
+        >
           <span className='inline-flex items-center gap-2'>
             APR
             <InfoTooltip content={APR_TOOLTIP} className='text-muted' />

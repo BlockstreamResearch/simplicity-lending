@@ -2,7 +2,7 @@ import type { OfferDetails, OfferStatus } from '@/api/indexer/schemas'
 import { useAssetPriceUsd } from '@/api/prices/hooks'
 import { AssetAmount } from '@/components/AssetAmount'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { APR_TOOLTIP, PROTOCOL_FEE_BPS } from '@/constants/offers'
+import { APR_TOOLTIP } from '@/constants/offers'
 import { useBlockDate } from '@/hooks/useBlockDate'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import {
@@ -13,11 +13,16 @@ import {
   formatUsd,
 } from '@/utils/format'
 import type { ActorRole } from '@/utils/offerActions'
-import { calcInterest, computeApr, computeAprAfterFees } from '@/utils/offers'
+import {
+  calcInterest,
+  computeApr,
+  computeAprAfterFees,
+  getLenderNetInterest,
+  getProtocolFeeNote,
+} from '@/utils/offers'
 
 import {
   formatLoanTerm,
-  getLenderNetInterest,
   getLenderPayout,
   getLiquidatedCollateral,
   getLoanDurationBlocks,
@@ -56,6 +61,7 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
   const loanTerm = formatLoanTerm(loanDurationBlocks)
   const lenderPayout = getLenderPayout(offer)
   const lenderNetInterest = getLenderNetInterest(offer)
+  const protocolFeeNote = getProtocolFeeNote(offer.protocol_fee_rate)
   const returnedCollateral = getReturnedCollateral(offer)
 
   const formatPrincipal = (amount: bigint) => formatAmount(amount, principalAsset.decimals)
@@ -179,12 +185,12 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
       ),
       tooltip: isClosed
         ? undefined
-        : `The interest ${role === 'lender' ? 'you get' : 'the lender gets'} on top of the principal, after the ${PROTOCOL_FEE_BPS / 100}% protocol fee.`,
+        : `The interest ${role === 'lender' ? 'you get' : 'the lender gets'} on top of the principal, ${protocolFeeNote}.`,
     }
   })()
   const apr = isBorrowerView
     ? computeApr(offer.interest_rate, loanDurationBlocks)
-    : computeAprAfterFees(offer.interest_rate, loanDurationBlocks)
+    : computeAprAfterFees(offer.interest_rate, loanDurationBlocks, offer.protocol_fee_rate)
 
   return (
     <section className='bg-surface-secondary flex min-w-0 flex-col gap-4 rounded-3xl p-4 sm:gap-6 sm:p-6 lg:col-span-2'>
@@ -223,12 +229,12 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
       <div className='bg-surface grid gap-4 rounded-sm px-4 py-3 sm:grid-cols-3'>
         <OfferMetric {...earningsMetric} />
         <OfferMetric
-          label={isBorrowerView ? 'APR' : 'APR After Fees'}
+          label={isBorrowerView || offer.protocol_fee_rate === 0 ? 'APR' : 'APR After Fees'}
           value={`${apr.toLocaleString(DISPLAY_LOCALE, { maximumFractionDigits: 2 })}%`}
           tooltip={
             isBorrowerView
               ? APR_TOOLTIP
-              : `The annualized rate ${role === 'lender' ? 'you earn' : 'the lender earns'} after the ${PROTOCOL_FEE_BPS / 100}% protocol fee.`
+              : `The annualized rate ${role === 'lender' ? 'you earn' : 'the lender earns'} ${protocolFeeNote}.`
           }
         />
         <OfferMetric
