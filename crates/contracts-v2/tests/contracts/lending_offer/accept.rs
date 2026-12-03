@@ -1,35 +1,25 @@
 use simplex::TestContext;
-use simplex::transaction::{FinalTransaction, PartialOutput};
 
 use lending_contracts_v2::lending_offer::PriceWitness;
 use lending_contracts_v2::lending_offer::layout::AcceptInput;
 use lending_contracts_v2::price_oracle::SignedPrice;
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, Creator, PRINCIPAL_AMOUNT,
-    PendingFixture,
+    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, Creator, DECIMALS, PRICE,
+    PRICE_VALIDITY, PRINCIPAL_AMOUNT, PendingFixture, valid_price,
 };
 use crate::support::oracle::{PRICE_FEED_ID, other_key};
 use crate::support::{chain, expect, tamper};
 
 const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
 
-/// Prices carry 3 decimals.
-const DECIMALS: u32 = 3;
-/// One unit of the collateral is worth 1.5 of the principal. A price other than 1 tells the price
-/// from its scale.
-const PRICE: u64 = 1_500;
 /// The price at which the debt at acceptance is exactly the liquidation share of the collateral
 /// value: `1_000_000 * 100_000 * 1_000 == 80_000 * 2_000_000 * 625`.
 const LIQUIDATION_PRICE: u64 = 625;
-/// How long a price stays valid after the acceptance.
-const PRICE_VALIDITY: u64 = 60;
 
 /// A valid price at the acceptance time.
 fn price(fixture: &PendingFixture) -> PriceWitness {
-    fixture
-        .oracle
-        .price(PRICE, DECIMALS, ACCEPTANCE_TIME + PRICE_VALIDITY)
+    valid_price(&fixture.oracle, ACCEPTANCE_TIME)
 }
 
 /// The accept of a pending offer of `creator` at the acceptance time with a valid price.
@@ -41,23 +31,6 @@ fn deploy_and_accept(
     let accept = fixture.accept(context, price(&fixture), ACCEPTANCE_TIME)?;
 
     Ok((fixture, accept))
-}
-
-/// Moves 1 of what output `output` holds to a new output of the signer, keeping the transaction
-/// balanced.
-fn shorten_output(context: &TestContext, tx: &mut FinalTransaction, output: usize) {
-    let mut moved = None;
-
-    tamper::output(tx, output, |output| {
-        output.amount -= 1;
-        moved = Some(output.asset);
-    });
-
-    tx.add_output(PartialOutput::new(
-        chain::signer_script(context),
-        1,
-        moved.expect("the output was edited"),
-    ));
 }
 
 #[simplex::test]
@@ -415,7 +388,7 @@ fn rejects_short_collateral(context: TestContext) -> anyhow::Result<()> {
         let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
         let output = accept.output(AcceptOutput::Collateral);
 
-        shorten_output(&context, &mut accept.tx, output);
+        tamper::shorten_output(&mut accept.tx, output, chain::signer_script(&context));
 
         expect::rejects(&context, &accept.tx, Accept::OFFER_INPUT);
     }
@@ -477,7 +450,7 @@ fn rejects_short_principal(context: TestContext) -> anyhow::Result<()> {
     let (_fixture, mut accept) = deploy_and_accept(&context, Creator::Borrower)?;
     let output = accept.output(AcceptOutput::BorrowerPrincipal);
 
-    shorten_output(&context, &mut accept.tx, output);
+    tamper::shorten_output(&mut accept.tx, output, chain::signer_script(&context));
 
     expect::rejects(&context, &accept.tx, Accept::OFFER_INPUT);
 

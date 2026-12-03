@@ -2,14 +2,21 @@ use simplex::TestContext;
 use simplex::simplicityhl::elements::AssetId;
 use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
-use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultParameters;
+use simplex::simplicityhl::elements::Txid;
+
+use lending_contracts_v2::lender_principal_vault::{
+    LenderPrincipalVault, LenderPrincipalVaultParameters, LenderPrincipalVaultStorage,
+};
 use lending_contracts_v2::lending_offer::layout::{
     AcceptInput, BorrowerOfferAcceptOutput, CancelInput, CancelOutput, LenderOfferAcceptOutput,
+    PartialRepaymentInput, PartialRepaymentOutput,
 };
 use lending_contracts_v2::lending_offer::{
-    LendingOffer, LendingOfferParameters, LendingOfferStorage, OfferParties, OfferState,
-    OfferTerms, PendingOfferUtxos, PriceWitness,
+    ActiveOfferUtxos, LendingOffer, LendingOfferParameters, LendingOfferStorage,
+    LendingOfferWitnessBranch, OfferParties, OfferState, OfferTerms, PartialRepaymentAmounts,
+    PendingOfferUtxos, PriceWitness,
 };
+use lending_contracts_v2::utils::auth_transfer::AuthTransfer;
 
 use crate::support::chain;
 use crate::support::oracle::{Oracle, PRICE_FEED_ID};
@@ -23,6 +30,14 @@ pub const INTEREST_RATE: u64 = 5_000;
 pub const LIQUIDATION_LOAN_TO_VALUE: u64 = 80_000;
 /// The time the offers are accepted at.
 pub const ACCEPTANCE_TIME: u64 = 1_700_000_000;
+
+/// Prices carry 3 decimals.
+pub const DECIMALS: u32 = 3;
+/// One unit of the collateral is worth 1.5 of the principal. A price other than 1 tells the price
+/// from its scale.
+pub const PRICE: u64 = 1_500;
+/// How long a price stays valid after the time it is used at.
+pub const PRICE_VALIDITY: u64 = 60;
 
 /// 10% of the supplied fee goes to the protocol.
 const PROTOCOL_FEE_RATE: u64 = 10_000;
@@ -417,6 +432,213 @@ impl PendingFixture {
             creator: self.creator,
         })
     }
+}
+
+/// A partial repayment transaction, the offer after it and the vault it pays into.
+pub struct Repayment {
+    pub tx: FinalTransaction,
+    pub next: LendingOffer,
+    pub vault: LenderPrincipalVault,
+}
+
+impl Repayment {
+    pub const OFFER_INPUT: usize = Self::input(PartialRepaymentInput::Offer);
+
+    pub const fn input(input: PartialRepaymentInput) -> usize {
+        input.index() as usize
+    }
+
+    pub const fn output(output: PartialRepaymentOutput) -> usize {
+        output.index() as usize
+    }
+}
+
+/// An accepted offer on the chain: the offer UTXO with the collateral under its ScriptAuth and,
+/// once a repayment created it, the vault the repayments go into.
+pub struct ActiveFixture {
+    pub oracle: Oracle,
+    pub assets: Assets,
+    pub offer: LendingOffer,
+    pub utxos: ActiveOfferUtxos,
+    pub vault: Option<(LenderPrincipalVault, UTXO)>,
+}
+
+impl ActiveFixture {
+    /// Creates an offer of `creator` and accepts it at the acceptance time.
+    pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
+        let pending = PendingFixture::deploy(context, creator)?;
+        let accept = pending.accept(
+            context,
+            valid_price(&pending.oracle, ACCEPTANCE_TIME),
+            ACCEPTANCE_TIME,
+        )?;
+
+        let txid = chain::broadcast(context, &accept.tx)?;
+
+        Ok(Self {
+            utxos: active_utxos(context, txid, &accept.next)?,
+            oracle: pending.oracle,
+            assets: pending.assets,
+            offer: accept.next,
+            vault: None,
+        })
+    }
+
+    /// The storage of the vault the transaction spends, `None` while the offer has no vault.
+    pub fn current_vault(&self) -> Option<LenderPrincipalVaultStorage> {
+        self.vault.as_ref().map(|(vault, _)| vault.get_storage())
+    }
+
+    /// The borrower repays `amounts` at `now` with `price`, spending a new Tick and Verifier.
+    ///
+    /// The payment creates the vault when the offer has none, and is supplied to the vault
+    /// otherwise. The unlocked collateral goes to the borrower.
+    pub fn partial_repayment(
+        &self,
+        context: &TestContext,
+        price: PriceWitness,
+        now: u64,
+        amounts: PartialRepaymentAmounts,
+    ) -> anyhow::Result<Repayment> {
+        let tick = self.oracle.tick(context, now)?;
+        let verifier = self.oracle.verifier(context)?;
+        let signer_script = chain::signer_script(context);
+
+        let mut tx = FinalTransaction::new();
+
+        // Inputs: the borrower NFT, the offer and its collateral, the Tick and the Verifier
+        spend_signer_utxo(
+            &mut tx,
+            &chain::signer_utxo(context, self.assets.borrower_nft)?,
+        );
+        let (next, payment) = self.offer.attach_partial_repayment(
+            &mut tx,
+            self.utxos.clone(),
+            price,
+            now,
+            amounts,
+            self.current_vault(),
+        )?;
+        spend_signer_utxo(&mut tx, &tick);
+        self.oracle.attach_verifier(&mut tx, verifier);
+
+        // Outputs: the borrower NFT kept, the offer and its collateral, the Tick and the Verifier
+        // burned
+        tx.add_output(PartialOutput::new(
+            signer_script.clone(),
+            NFT_AMOUNT,
+            self.assets.borrower_nft,
+        ));
+        next.attach_creation(&mut tx)?;
+        tx.add_output(PartialOutput::new(
+            chain::burn_script(),
+            now,
+            self.oracle.tick_asset(),
+        ));
+        tx.add_output(PartialOutput::new(
+            chain::burn_script(),
+            1,
+            self.oracle.verifier_asset(),
+        ));
+
+        // The vault, the last input and output of the path
+        let vault = match &self.vault {
+            None => {
+                let vault = LenderPrincipalVault::new(
+                    self.offer.get_parameters().vault_parameters,
+                    payment.funded_vault(
+                        None,
+                        self.assets.lender_nft,
+                        self.assets.lending_offer,
+                    )?,
+                    *self.offer.get_network(),
+                );
+                vault.attach_creation(&mut tx, payment.payment_amount);
+
+                vault
+            }
+            Some((vault, utxo)) => vault.attach_supply(
+                &mut tx,
+                utxo.clone(),
+                AuthTransfer {
+                    input_index: PartialRepaymentInput::Offer.index(),
+                    output_index: PartialRepaymentOutput::Offer.index(),
+                },
+                payment.payment_amount,
+                payment.interest_paid,
+                false,
+            )?,
+        };
+
+        // The unlocked collateral to the borrower, then the payment
+        if amounts.collateral_to_unlock > 0 {
+            tx.add_output(PartialOutput::new(
+                signer_script,
+                amounts.collateral_to_unlock,
+                self.assets.collateral,
+            ));
+        }
+        pay_in(
+            &mut tx,
+            &chain::largest_signer_utxo(context, self.assets.principal)?,
+            payment.payment_amount,
+        );
+
+        Ok(Repayment { tx, next, vault })
+    }
+
+    /// Broadcasts `repayment` and moves to the offer and the vault after it.
+    pub fn apply(&mut self, context: &TestContext, repayment: Repayment) -> anyhow::Result<()> {
+        let txid = chain::broadcast(context, &repayment.tx)?;
+
+        let vault_utxo =
+            chain::output_of(context, txid, &repayment.vault.get_script_pubkey(), |_| {
+                true
+            })?;
+
+        self.utxos = active_utxos(context, txid, &repayment.next)?;
+        self.vault = Some((repayment.vault, vault_utxo));
+        self.offer = repayment.next;
+
+        Ok(())
+    }
+}
+
+/// A valid price at `now`.
+pub fn valid_price(oracle: &Oracle, now: u64) -> PriceWitness {
+    oracle.price(PRICE, DECIMALS, now + PRICE_VALIDITY)
+}
+
+/// Replaces the witness of the offer `offer` spent at `input` with one that takes `branch`.
+pub fn offer_branch(
+    tx: &mut FinalTransaction,
+    input: usize,
+    offer: &LendingOffer,
+    branch: LendingOfferWitnessBranch,
+) {
+    let program_input = tx.inputs_mut()[input]
+        .program_input
+        .as_mut()
+        .unwrap_or_else(|| panic!("input {input} runs no program"));
+
+    program_input.witness = branch.build_witness(&offer.get_storage()).into();
+}
+
+/// The UTXOs of `offer` that `txid` created.
+fn active_utxos(
+    context: &TestContext,
+    txid: Txid,
+    offer: &LendingOffer,
+) -> anyhow::Result<ActiveOfferUtxos> {
+    Ok(ActiveOfferUtxos {
+        offer: chain::output_of(context, txid, &offer.get_script_pubkey(), |_| true)?,
+        collateral: chain::output_of(
+            context,
+            txid,
+            &offer.script_auth().get_script_pubkey(),
+            |_| true,
+        )?,
+    })
 }
 
 /// Spends a UTXO of the default signer.
