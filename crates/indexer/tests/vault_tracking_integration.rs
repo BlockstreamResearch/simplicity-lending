@@ -9,11 +9,12 @@ use common::vault_tracking::{
     build_principal_phase_partial_repayment_tx, build_protocol_vault_withdraw_all_tx,
     build_second_partial_repayment_tx, build_vault_withdraw_part_tx, count_offer_repayments,
     count_offer_vault_withdrawals, count_unspent_utxos_of_type, count_vault_rows_of_type,
-    fetch_active_vault_rows, fetch_offer_balances, fetch_offer_status,
+    explicit_output, fetch_active_vault_rows, fetch_offer_balances, fetch_offer_status,
     fetch_offer_vault_withdrawals, load_registry, offer_lending_params,
     process_tx_through_registry, seed_minimal_factory, seed_trackable_active_offer,
     seed_trackable_active_offer_with_fee_rate,
 };
+use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::models::{OfferStatus, UtxoType, VaultType};
 use serial_test::serial;
 use simplex::simplicityhl::elements::OutPoint;
@@ -355,6 +356,97 @@ async fn lender_vault_withdrawal_on_liquidation_without_offer_spend_keeps_offer_
     assert_eq!(withdrawals[0].vault_amount_after, 0);
 
     Ok(())
+}
+
+/// A second partial repayment with an extra principal output at the pre-repayment script of
+/// `junk_vault_type`. The covenants only pin their own positions, so the extra output is valid
+/// and must not be read as a withdrawal of the spent vault.
+async fn second_partial_repayment_with_junk_at_old_vault_script(
+    junk_vault_type: VaultType,
+) -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let factory_id = seed_minimal_factory(&pool).await?;
+    let (offer_id, active_outpoint, mut offer) =
+        seed_trackable_active_offer(&pool, factory_id, 2, 100).await?;
+
+    let (first_tx, debt_after_first) =
+        build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
+    let first_txid = first_tx.txid();
+
+    let mut registry = load_registry(&pool).await?;
+    process_tx_through_registry(&pool, &mut registry, &first_tx, TRACKABLE_REPAYMENT_HEIGHT)
+        .await?;
+
+    offer.current_debt = debt_after_first as i64;
+    let params = offer_lending_params(&offer)?;
+    offer.collateral_remaining -= params
+        .offer_parameters
+        .get_collateral_for_principal(FIRST_PARTIAL_AMOUNT)
+        as i64;
+
+    let mut second_tx = build_second_partial_repayment_tx(
+        OutPoint {
+            txid: first_txid,
+            vout: 1,
+        },
+        OutPoint {
+            txid: first_txid,
+            vout: 2,
+        },
+        Some(OutPoint {
+            txid: first_txid,
+            vout: 3,
+        }),
+        &offer,
+        debt_after_first,
+        SECOND_PARTIAL_AMOUNT,
+    )?;
+    let old_vault = junk_vault_type.get_vault(&params, debt_after_first);
+    second_tx.output.push(explicit_output(
+        params.principal_asset_id,
+        1,
+        old_vault.get_script_pubkey(),
+    ));
+    let second_txid = second_tx.txid();
+
+    process_tx_through_registry(
+        &pool,
+        &mut registry,
+        &second_tx,
+        TRACKABLE_REPAYMENT_HEIGHT + 1,
+    )
+    .await?;
+
+    let vaults = fetch_active_vault_rows(&pool, offer_id).await?;
+    assert_eq!(vaults.len(), 2);
+    assert!(
+        vaults
+            .iter()
+            .all(|vault| vault.txid == second_txid.to_byte_array().to_vec())
+    );
+    assert_eq!(vault_of_type(&vaults, VaultType::Lender).vout, 2);
+    assert_eq!(vault_of_type(&vaults, VaultType::ProtocolFee).vout, 3);
+    assert_eq!(
+        count_offer_vault_withdrawals(&pool, offer_id, None).await?,
+        0
+    );
+    assert_eq!(count_offer_repayments(&pool, offer_id, None).await?, 2);
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn second_partial_repayment_ignores_output_at_old_lender_vault_script() -> anyhow::Result<()>
+{
+    second_partial_repayment_with_junk_at_old_vault_script(VaultType::Lender).await
+}
+
+#[tokio::test]
+#[serial]
+async fn second_partial_repayment_ignores_output_at_old_protocol_vault_script() -> anyhow::Result<()>
+{
+    second_partial_repayment_with_junk_at_old_vault_script(VaultType::ProtocolFee).await
 }
 
 fn vault_of_type(
