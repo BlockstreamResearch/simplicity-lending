@@ -720,7 +720,7 @@ fn script(bytes: &[u8]) -> Script {
     Script::from(bytes.to_vec())
 }
 
-fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) -> TxOut {
+pub fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) -> TxOut {
     let mut output = TxOut {
         script_pubkey,
         ..Default::default()

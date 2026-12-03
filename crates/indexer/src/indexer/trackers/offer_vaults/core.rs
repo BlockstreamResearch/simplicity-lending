@@ -19,7 +19,7 @@ use crate::{
 };
 use lending_contracts::programs::{
     asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters, AssetAuthVaultTxKind},
-    lending::{LendingOfferParameters, LendingOfferRepaymentScan},
+    lending::{LendingOffer, LendingOfferParameters, LendingOfferRepaymentScan},
 };
 
 /// Pre-spend vault UTXO amounts: `(lender_amount, protocol_fee_amount)`.
@@ -69,14 +69,35 @@ impl VaultsTracker {
     /// continuing vault outputs (`index_repayment_vaults`) so the unique active-vault index
     /// is satisfied. Pre-spend amounts for classification are taken from a snapshot
     /// captured earlier in `TrackerRegistry::process_tx`.
+    ///
+    /// `repaying_offer_id` is the active offer spent at the repayment offer input, if any.
+    /// Its vaults spent at the repayment vault inputs are supplied by that repayment, so they
+    /// are only marked spent here: `OffersTracker` indexes their continuing outputs at the
+    /// positions the covenant pins.
     pub async fn process_tx_spends(
         &mut self,
         sql_tx: &mut DbTx<'_>,
         tx: &Transaction,
         block_height: u64,
+        repaying_offer_id: Option<i64>,
     ) -> anyhow::Result<()> {
-        for input in &tx.input {
-            if let Some(entry) = self.cache.get(&input.previous_output).copied() {
+        for (input_index, input) in (0u32..).zip(&tx.input) {
+            let Some(entry) = self.cache.get(&input.previous_output).copied() else {
+                continue;
+            };
+
+            if repaying_offer_id == Some(entry.offer_id)
+                && is_repayment_vault_input(&entry, input_index)
+            {
+                self.on_repayment_vault_spend(
+                    sql_tx,
+                    tx,
+                    &input.previous_output,
+                    entry,
+                    block_height,
+                )
+                .await?;
+            } else {
                 self.on_vault_spend(sql_tx, tx, &input.previous_output, entry, block_height)
                     .await?;
             }
@@ -187,6 +208,26 @@ impl VaultsTracker {
             block_height,
         )
         .await
+    }
+
+    async fn on_repayment_vault_spend(
+        &mut self,
+        sql_tx: &mut DbTx<'_>,
+        tx: &Transaction,
+        old_outpoint: &OutPoint,
+        entry: VaultWatchEntry,
+        block_height: u64,
+    ) -> anyhow::Result<()> {
+        spend_offer_vault(sql_tx, old_outpoint, block_height, tx.txid()).await?;
+        self.cache.remove(old_outpoint);
+
+        tracing::debug!(
+            offer_id = %entry.offer_id,
+            vault_type = ?entry.vault_type,
+            "Vault UTXO supplied by a repayment; new output will be indexed by OffersTracker"
+        );
+
+        Ok(())
     }
 
     async fn on_vault_spend(
@@ -347,6 +388,20 @@ impl VaultsTracker {
         );
 
         Ok(())
+    }
+}
+
+fn is_repayment_vault_input(entry: &VaultWatchEntry, input_index: u32) -> bool {
+    let layout = LendingOffer::partial_repayment_layout(
+        LendingOffer::REPAYMENT_BORROWER_NFT_INPUT_INDEX,
+        LendingOffer::REPAYMENT_BORROWER_NFT_OUTPUT_INDEX,
+    );
+
+    match entry.vault_type {
+        VaultType::Lender => layout.lender_vault_input == Some(input_index),
+        VaultType::ProtocolFee => {
+            !entry.is_finalized && layout.protocol_fee_vault_input == Some(input_index)
+        }
     }
 }
 

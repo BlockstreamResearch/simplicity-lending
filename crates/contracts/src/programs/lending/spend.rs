@@ -96,7 +96,9 @@ impl LendingOffer {
 mod tests {
     use super::LendingOfferSpend;
     use crate::programs::asset_auth_vault::AssetAuthVault;
-    use crate::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
+    use crate::programs::lending::{
+        LendingOffer, LendingOfferParameters, OfferParameters, OfferRepaymentPhase,
+    };
     use crate::programs::program::SimplexProgram;
     use crate::programs::script_auth::ScriptAuth;
     use simplex::{
@@ -160,10 +162,24 @@ mod tests {
     }
 
     /// Outputs a spender may add at positions the covenant leaves free: a junk OP_RETURN and
-    /// dust at every program script involved in the offer.
+    /// dust at every program script involved in the offer, vaults included.
     fn junk_outputs(params: &LendingOfferParameters, debt_after: Option<u64>) -> Vec<TxOut> {
+        let total = total_debt(params);
         let pending = LendingOffer::new_pending(*params);
-        let active = LendingOffer::new_active(*params, total_debt(params));
+        let active = LendingOffer::new_active(*params, total);
+        let vaults = [Some(total), debt_after]
+            .into_iter()
+            .flatten()
+            .flat_map(|debt| {
+                [
+                    params.get_lender_vault(debt),
+                    params.get_protocol_fee_vault(debt),
+                ]
+            })
+            .chain([
+                AssetAuthVault::new_finalized(params.get_lender_vault_parameters()),
+                AssetAuthVault::new_finalized(params.get_protocol_fee_vault_parameters()),
+            ]);
         let mut outputs = vec![
             op_return(params.collateral_asset_id, 0),
             explicit_output(params.collateral_asset_id, 1, pending.get_script_pubkey()),
@@ -187,6 +203,11 @@ mod tests {
                 continuing.get_script_pubkey(),
             ));
         }
+        outputs.extend(
+            vaults.map(|vault| {
+                explicit_output(params.principal_asset_id, 1, vault.get_script_pubkey())
+            }),
+        );
         outputs
     }
 
@@ -531,6 +552,62 @@ mod tests {
         };
         assert_eq!(scan.amount_to_repay, amount_to_repay);
         assert_eq!(scan.debt_after, debt_after);
+        assert!(scan.protocol_fee_vault_vout.is_none());
+    }
+
+    #[test]
+    fn classifies_fee_phase_supply_after_protocol_fee_vault_is_finalized() {
+        let mut params = test_params();
+        params.offer_parameters.principal_amount = 10_050;
+        let offer_parameters = params.offer_parameters;
+        assert_eq!(offer_parameters.get_total_fee(), 1_005);
+        assert_eq!(offer_parameters.get_total_protocol_fee(), 100);
+
+        let debt_before = total_debt(&params) - 1_000;
+        assert_eq!(
+            offer_parameters.get_already_repaid_protocol_fee(debt_before),
+            offer_parameters.get_total_protocol_fee()
+        );
+        assert_eq!(
+            offer_parameters.get_repayment_phase(debt_before),
+            OfferRepaymentPhase::RepayingOfferFee
+        );
+
+        let active = LendingOffer::new_active(params, debt_before);
+        let amount_to_repay = 3_u64;
+        let debt_after = debt_before - amount_to_repay;
+        let continuing = LendingOffer::new_active(params, debt_after);
+        let lender_before = params
+            .get_lender_vault(debt_before)
+            .get_already_supplied_amount();
+        let protocol_before = offer_parameters.get_total_protocol_fee();
+
+        let mut outputs = vec![
+            explicit_output(params.borrower_nft_asset_id, 1, script(&[0x51])),
+            explicit_output(
+                params.collateral_asset_id,
+                params.offer_parameters.collateral_amount,
+                continuing.get_script_pubkey(),
+            ),
+            explicit_output(
+                params.principal_asset_id,
+                lender_before + amount_to_repay,
+                params.get_lender_vault(debt_after).get_script_pubkey(),
+            ),
+        ];
+        outputs.extend(junk_outputs(&params, Some(debt_after)));
+        let tx = tx_with_outputs(outputs);
+
+        let spend = active
+            .classify_spend(&tx, 1, Some((lender_before, Some(protocol_before))))
+            .unwrap();
+
+        let LendingOfferSpend::PartialRepayment(scan) = spend else {
+            panic!("expected partial repayment, got {spend:?}");
+        };
+        assert_eq!(scan.amount_to_repay, amount_to_repay);
+        assert_eq!(scan.debt_after, debt_after);
+        assert_eq!(scan.lender_vault_vout, 2);
         assert!(scan.protocol_fee_vault_vout.is_none());
     }
 

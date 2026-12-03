@@ -71,6 +71,18 @@ impl OffersTracker {
         Ok(offer_spent)
     }
 
+    /// The active offer spent at the input the repayment covenant pins for the offer, if any.
+    pub fn repaying_offer_id(&self, tx: &Transaction) -> Option<i64> {
+        let input = tx
+            .input
+            .get(LendingOffer::REPAYMENT_OFFER_INPUT_INDEX as usize)?;
+
+        self.cache
+            .get(&input.previous_output)
+            .filter(|entry| entry.utxo_type == UtxoType::ActiveOffer)
+            .map(|entry| entry.offer_id)
+    }
+
     pub fn vault_snapshots_for_tx(
         &self,
         tx: &Transaction,
