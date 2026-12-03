@@ -1,5 +1,5 @@
 name: build-contracts
-description: "Install simplex-cli and generate contract artifacts"
+description: "Install simplex-cli and generate the artifacts of both contract crates"
 
 inputs:
   simplex-version:
@@ -17,8 +17,14 @@ runs:
 
     - name: Generate contract artifacts
       shell: bash
-      working-directory: crates/contracts
       run: |
-        simplex install
-        simplex build
-        test -f src/artifacts/mod.rs
+        set -euo pipefail
+
+        for crate in crates/contracts crates/contracts-v2; do
+          (
+            cd "$crate"
+            simplex install
+            simplex build
+            test -f src/artifacts/mod.rs
+          )
+        done
