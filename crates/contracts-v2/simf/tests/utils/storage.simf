@@ -4,7 +4,8 @@ use crate::contracts::utils::storage::{
     get_bool_slot_leaf,
     get_u64_slot_leaf,
     get_u256_slot_leaf,
-    get_script_hash_for_tap_node
+    get_script_hash_for_tap_node,
+    get_script_hash_with_single_slot
 };
 use crate::tests::support::dispatch::{
     assert_selects_one_of,
@@ -25,14 +26,19 @@ fn assert_current_slot_leaf(
 // 0: get_u256_slot_leaf(U256_VALUE)
 // 1: get_bool_slot_leaf(BOOL_VALUE)
 // 2: get_u64_slot_leaf(U64_VALUE)
+// The last one takes a slot of another program instead:
+// 3: get_script_hash_with_single_slot(TAPLEAF_HASH, U256_VALUE) == EXPECTED_HASH
 fn main() {
     let fn_idx: u8 = witness::FUNCTION_INDEX;
 
     let u256_value: u256 = witness::U256_VALUE;
     let bool_value: bool = witness::BOOL_VALUE;
     let u64_value: u64 = witness::U64_VALUE;
+    let tapleaf_hash: u256 = witness::TAPLEAF_HASH;
 
-    assert_selects_one_of(fn_idx, 3);
+    let expected_hash: u256 = witness::EXPECTED_HASH;
+
+    assert_selects_one_of(fn_idx, 4);
 
     match is_selected(0, fn_idx) {
         false => {},
@@ -52,6 +58,13 @@ fn main() {
         false => {},
         true => {
             assert_current_slot_leaf(get_u64_slot_leaf(u64_value))
+        }
+    };
+
+    match is_selected(3, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_256(get_script_hash_with_single_slot(tapleaf_hash, u256_value), expected_hash)
         }
     };
 }

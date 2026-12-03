@@ -2,6 +2,8 @@
 
 #![allow(clippy::all)]
 #[rustfmt::skip]
+pub mod auth;
+#[rustfmt::skip]
 pub mod rate;
 #[rustfmt::skip]
 pub mod storage;
