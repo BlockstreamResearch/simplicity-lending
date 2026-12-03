@@ -8,13 +8,13 @@ use lending_contracts_v2::lender_principal_vault::{
     LenderPrincipalVault, LenderPrincipalVaultParameters, LenderPrincipalVaultStorage,
 };
 use lending_contracts_v2::lending_offer::layout::{
-    AcceptInput, BorrowerOfferAcceptOutput, CancelInput, CancelOutput, LenderOfferAcceptOutput,
-    PartialRepaymentInput, PartialRepaymentOutput,
+    AcceptInput, BorrowerOfferAcceptOutput, CancelInput, CancelOutput, FinalRepaymentInput,
+    FinalRepaymentOutput, LenderOfferAcceptOutput, PartialRepaymentInput, PartialRepaymentOutput,
 };
 use lending_contracts_v2::lending_offer::{
     ActiveOfferUtxos, LendingOffer, LendingOfferParameters, LendingOfferStorage,
     LendingOfferWitnessBranch, OfferParties, OfferState, OfferTerms, PartialRepaymentAmounts,
-    PendingOfferUtxos, PriceWitness,
+    PendingOfferUtxos, PriceWitness, VaultPayment,
 };
 use lending_contracts_v2::utils::auth_transfer::AuthTransfer;
 
@@ -453,6 +453,24 @@ impl Repayment {
     }
 }
 
+/// A final repayment transaction and the finalized vault it pays into.
+pub struct FinalRepayment {
+    pub tx: FinalTransaction,
+    pub vault: LenderPrincipalVault,
+}
+
+impl FinalRepayment {
+    pub const OFFER_INPUT: usize = Self::input(FinalRepaymentInput::Offer);
+
+    pub const fn input(input: FinalRepaymentInput) -> usize {
+        input.index() as usize
+    }
+
+    pub const fn output(output: FinalRepaymentOutput) -> usize {
+        output.index() as usize
+    }
+}
+
 /// An accepted offer on the chain: the offer UTXO with the collateral under its ScriptAuth and,
 /// once a repayment created it, the vault the repayments go into.
 pub struct ActiveFixture {
@@ -542,33 +560,14 @@ impl ActiveFixture {
         ));
 
         // The vault, the last input and output of the path
-        let vault = match &self.vault {
-            None => {
-                let vault = LenderPrincipalVault::new(
-                    self.offer.get_parameters().vault_parameters,
-                    payment.funded_vault(
-                        None,
-                        self.assets.lender_nft,
-                        self.assets.lending_offer,
-                    )?,
-                    *self.offer.get_network(),
-                );
-                vault.attach_creation(&mut tx, payment.payment_amount);
-
-                vault
-            }
-            Some((vault, utxo)) => vault.attach_supply(
-                &mut tx,
-                utxo.clone(),
-                AuthTransfer {
-                    input_index: PartialRepaymentInput::Offer.index(),
-                    output_index: PartialRepaymentOutput::Offer.index(),
-                },
-                payment.payment_amount,
-                payment.interest_paid,
-                false,
-            )?,
-        };
+        let vault = self.attach_vault_payment(
+            &mut tx,
+            payment,
+            AuthTransfer {
+                input_index: PartialRepaymentInput::Offer.index(),
+                output_index: PartialRepaymentOutput::Offer.index(),
+            },
+        )?;
 
         // The unlocked collateral to the borrower, then the payment
         if amounts.collateral_to_unlock > 0 {
@@ -585,6 +584,95 @@ impl ActiveFixture {
         );
 
         Ok(Repayment { tx, next, vault })
+    }
+
+    /// The borrower repays the whole debt at `now`, spending a new Tick, and takes the collateral
+    /// back. The payment creates the vault finalized when the offer has none, and is supplied to
+    /// the vault, which it finalizes, otherwise.
+    pub fn final_repayment(
+        &self,
+        context: &TestContext,
+        now: u64,
+    ) -> anyhow::Result<FinalRepayment> {
+        let tick = self.oracle.tick(context, now)?;
+
+        let mut tx = FinalTransaction::new();
+
+        // Inputs: the borrower NFT, the offer and its collateral, the Tick
+        spend_signer_utxo(
+            &mut tx,
+            &chain::signer_utxo(context, self.assets.borrower_nft)?,
+        );
+        let payment = self.offer.attach_final_repayment(
+            &mut tx,
+            self.utxos.clone(),
+            now,
+            self.current_vault(),
+        )?;
+        spend_signer_utxo(&mut tx, &tick);
+
+        // Outputs: the borrower NFT, the offer and the Tick burned
+        for (amount, asset) in [
+            (NFT_AMOUNT, self.assets.borrower_nft),
+            (NFT_AMOUNT, self.assets.lending_offer),
+            (now, self.oracle.tick_asset()),
+        ] {
+            tx.add_output(PartialOutput::new(chain::burn_script(), amount, asset));
+        }
+
+        // The vault, the last input and output of the path
+        let vault = self.attach_vault_payment(
+            &mut tx,
+            payment,
+            AuthTransfer {
+                input_index: FinalRepaymentInput::Offer.index(),
+                output_index: FinalRepaymentOutput::Offer.index(),
+            },
+        )?;
+
+        // The collateral back to the borrower, then the payment
+        tx.add_output(PartialOutput::new(
+            chain::signer_script(context),
+            self.utxos.collateral.explicit_amount(),
+            self.assets.collateral,
+        ));
+        pay_in(
+            &mut tx,
+            &chain::largest_signer_utxo(context, self.assets.principal)?,
+            payment.payment_amount,
+        );
+
+        Ok(FinalRepayment { tx, vault })
+    }
+
+    /// Adds the vault that `payment` goes into: a new one when the offer has no vault, created
+    /// holding the payment, or the current one, spent to supply it while `offer` moves the offer
+    /// NFT.
+    fn attach_vault_payment(
+        &self,
+        tx: &mut FinalTransaction,
+        payment: VaultPayment,
+        offer: AuthTransfer,
+    ) -> anyhow::Result<LenderPrincipalVault> {
+        let Some((vault, utxo)) = &self.vault else {
+            let vault = LenderPrincipalVault::new(
+                self.offer.get_parameters().vault_parameters,
+                payment.funded_vault(None, self.assets.lender_nft, self.assets.lending_offer)?,
+                *self.offer.get_network(),
+            );
+            vault.attach_creation(tx, payment.payment_amount);
+
+            return Ok(vault);
+        };
+
+        Ok(vault.attach_supply(
+            tx,
+            utxo.clone(),
+            offer,
+            payment.payment_amount,
+            payment.interest_paid,
+            payment.is_finalized_after,
+        )?)
     }
 
     /// Broadcasts `repayment` and moves to the offer and the vault after it.
