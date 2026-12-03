@@ -12,7 +12,7 @@ mod witness;
 pub use core::{ActiveOfferUtxos, LendingOffer, PartialRepaymentAmounts, PendingOfferUtxos};
 pub use debt::{Debt, Repayment, SECONDS_PER_YEAR, accumulated_fees};
 pub use error::LendingOfferError;
-pub use health::{is_healthy, is_liquidatable};
+pub use health::{is_healthy, is_liquidatable, least_healthy_collateral};
 pub use oracle::{CollateralPrice, PriceWitness, PriceWitnessTuple, price_scale};
 pub use params::LendingOfferParameters;
 pub use storage::{

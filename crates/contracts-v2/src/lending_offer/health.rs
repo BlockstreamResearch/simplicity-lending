@@ -32,6 +32,41 @@ pub fn is_liquidatable(
     )
 }
 
+/// The least collateral that keeps `remaining_debt` healthy at `price`, or `None` when no amount
+/// does: when `liquidation_loan_to_value` or the price is 0, or the amount exceeds u64.
+///
+/// The offer stays healthy with any collateral from this amount up, so the borrower can unlock
+/// what is locked above it.
+#[must_use]
+pub fn least_healthy_collateral(
+    liquidation_loan_to_value: u64,
+    remaining_debt: u64,
+    price: CollateralPrice,
+) -> Option<u64> {
+    let is_healthy_with =
+        |collateral| is_healthy(liquidation_loan_to_value, remaining_debt, collateral, price);
+
+    if !is_healthy_with(u64::MAX) {
+        return None;
+    }
+
+    // More collateral keeps the offer healthy, so the healthy amounts run from the least one up to
+    // u64::MAX. The least one stays in low..=high.
+    let (mut low, mut high) = (0, u64::MAX);
+
+    while low < high {
+        let middle = low + (high - low) / 2;
+
+        if is_healthy_with(middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+
+    Some(low)
+}
+
 fn debt_side(remaining_debt: u64, price: CollateralPrice) -> Wide {
     Wide::product(remaining_debt, RATE_SCALE, price.scale)
 }

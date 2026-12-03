@@ -5,9 +5,8 @@ use lending_contracts_v2::lender_principal_vault::{
 };
 use lending_contracts_v2::lending_offer::layout::{PartialRepaymentInput, PartialRepaymentOutput};
 use lending_contracts_v2::lending_offer::{
-    CollateralPrice, LendingOfferWitnessBranch, PartialRepaymentAmounts, is_healthy,
+    CollateralPrice, LendingOfferWitnessBranch, PartialRepaymentAmounts, least_healthy_collateral,
 };
-use lending_contracts_v2::utils::rate::RATE_SCALE;
 
 use crate::lending_offer::fixture::{
     ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, Creator, DECIMALS, PRICE, Repayment,
@@ -168,20 +167,13 @@ fn unlocks_when_repayment_covers_part_of_interest(context: TestContext) -> anyho
 #[simplex::test]
 fn unlocks_collateral_up_to_health_limit(context: TestContext) -> anyhow::Result<()> {
     let mut fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
-    let storage = fixture.offer.get_storage();
-    let ltv = storage.terms.liquidation_loan_to_value;
-    let price = CollateralPrice::with_decimals(PRICE, DECIMALS)?;
     let remaining_debt = fixture.offer.debt_at(REPAYMENT_TIME)?.current_debt - REPAYMENT;
-
-    // The least collateral that keeps the offer healthy:
-    // remaining_debt * RATE_SCALE * scale < ltv * locked * price
-    let least_locked = u64::try_from(
-        u128::from(remaining_debt) * u128::from(RATE_SCALE) * u128::from(price.scale)
-            / (u128::from(ltv) * u128::from(price.price))
-            + 1,
-    )?;
-    assert!(is_healthy(ltv, remaining_debt, least_locked, price));
-    assert!(!is_healthy(ltv, remaining_debt, least_locked - 1, price));
+    let least_locked = least_healthy_collateral(
+        fixture.offer.get_storage().terms.liquidation_loan_to_value,
+        remaining_debt,
+        CollateralPrice::with_decimals(PRICE, DECIMALS)?,
+    )
+    .expect("some collateral keeps the debt healthy");
 
     let most_unlocked = COLLATERAL_AMOUNT - least_locked;
     let price_witness = valid_price(&fixture.oracle, REPAYMENT_TIME);
