@@ -1,2 +1,3 @@
-mod protocol_fee;
+mod auth;
+mod rate;
 mod storage;

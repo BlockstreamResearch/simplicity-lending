@@ -1,0 +1,154 @@
+use std::lib::asserts::assert_eq_256;
+use std::lib::utxo::asserts::asset_id_with_amount::assert_explicit_output_asset_id_with_amount;
+use std::lib::utxo::getters::script_hash::get_output_script_hash;
+
+use crate::contracts::offer::checks::{
+    offer_parties_by_role,
+    pending_locked_asset,
+    assert_pending_offer_input,
+    current_time,
+    current_collateral_price,
+    current_script_auth_hash,
+    assert_script_auth_input,
+    assert_script_auth_input_with_amount,
+    assert_offer_output,
+    assert_offer_collateral_output
+};
+use crate::contracts::offer::health::is_healthy;
+use crate::contracts::offer::oracle::{CollateralPrice, PriceWitness, assert_oracle_utxo_burned};
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    is_borrower_offer,
+    get_collateral_amount,
+    get_principal_amount,
+    get_liquidation_loan_to_value,
+    get_borrower_asset_id,
+    with_acceptance
+};
+use crate::contracts::utils::auth::{asset_auth_script_hash, assert_auth_transfer};
+
+pub type AcceptParams = PriceWitness;
+
+// Layout
+//
+// | # | Input                     | Output, borrower offer             | Output, lender offer |
+// |---|---------------------------|------------------------------------|----------------------|
+// | 0 | offer                     | counterparty NFT                   | counterparty NFT     |
+// | 1 | counterparty NFT under SA | active offer                       | active offer         |
+// | 2 | locked asset under SA     | collateral under SA                | collateral under SA  |
+// | 3 | Tick                      | principal under borrower AssetAuth | Tick burned          |
+// | 4 | Verifier                  | Tick burned                        | Verifier burned      |
+// | 5 |                           | Verifier burned                    |                      |
+
+// (offer, counterparty_nft, locked_asset, tick, verifier)
+pub type AcceptInputs = (u32, u32, u32, u32, u32);
+
+pub fn accept_inputs() -> AcceptInputs {
+    (0, 1, 2, 3, 4)
+}
+
+// Outputs of both offer types: (counterparty_nft, offer, collateral)
+pub type AcceptOutputs = (u32, u32, u32);
+
+pub fn accept_outputs() -> AcceptOutputs {
+    (0, 1, 2)
+}
+
+// (borrower_principal, tick, verifier)
+pub type BorrowerOfferAcceptOutputs = (u32, u32, u32);
+
+pub fn borrower_offer_accept_outputs() -> BorrowerOfferAcceptOutputs {
+    (3, 4, 5)
+}
+
+// (tick, verifier)
+pub type LenderOfferAcceptOutputs = (u32, u32);
+
+pub fn lender_offer_accept_outputs() -> LenderOfferAcceptOutputs {
+    (3, 4)
+}
+
+/// Anyone accepts a pending offer and becomes its counterparty: the lender of a borrower offer or
+/// the borrower of a lender offer.
+pub fn accept(
+    storage: OfferStorage,
+    price_witness: AcceptParams
+) {
+    let (
+        offer_input,
+        counterparty_nft_input,
+        locked_asset_input,
+        tick_input,
+        verifier_input
+    ): AcceptInputs = accept_inputs();
+    let (
+        counterparty_nft_output,
+        offer_output,
+        collateral_output
+    ): AcceptOutputs = accept_outputs();
+
+    assert_pending_offer_input(offer_input, storage);
+
+    let (_, counterparty_asset_id): (u256, u256) = offer_parties_by_role(storage);
+    let (locked_asset_id, locked_amount): (u256, u64) = pending_locked_asset(storage);
+
+    let script_auth_hash: u256 = current_script_auth_hash();
+
+    assert_script_auth_input(counterparty_nft_input, script_auth_hash, counterparty_asset_id);
+    assert_script_auth_input_with_amount(
+        locked_asset_input,
+        script_auth_hash,
+        locked_asset_id,
+        locked_amount
+    );
+
+    let now: u64 = current_time(tick_input);
+    let price: CollateralPrice = current_collateral_price(verifier_input, price_witness, now);
+
+    assert_auth_transfer(
+        counterparty_nft_input,
+        counterparty_nft_output,
+        counterparty_asset_id,
+        false
+    );
+
+    let new_storage: OfferStorage = with_acceptance(storage, now);
+    let collateral_amount: u64 = get_collateral_amount(storage);
+    let principal_amount: u64 = get_principal_amount(storage);
+
+    assert_offer_output(offer_output, new_storage);
+    assert_offer_collateral_output(collateral_output, new_storage, collateral_amount);
+
+    assert!(is_healthy(
+        get_liquidation_loan_to_value(storage),
+        principal_amount,
+        collateral_amount,
+        price
+    ));
+
+    let (tick_output, verifier_output): (u32, u32) = match is_borrower_offer(storage) {
+        true => {
+            let (
+                borrower_principal_output,
+                tick_output,
+                verifier_output
+            ): BorrowerOfferAcceptOutputs = borrower_offer_accept_outputs();
+
+            assert_explicit_output_asset_id_with_amount(
+                borrower_principal_output,
+                param::PRINCIPAL_ASSET_ID,
+                principal_amount
+            );
+            assert_eq_256(
+                get_output_script_hash(borrower_principal_output),
+                asset_auth_script_hash(param::ASSET_AUTH_TAPLEAF_HASH, get_borrower_asset_id(storage))
+            );
+
+            (tick_output, verifier_output)
+        },
+        false => lender_offer_accept_outputs(),
+    };
+
+    assert_oracle_utxo_burned(tick_input, tick_output);
+    assert_oracle_utxo_burned(verifier_input, verifier_output);
+}

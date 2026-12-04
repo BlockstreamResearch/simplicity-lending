@@ -3,8 +3,13 @@ use simplex::simplicityhl::elements::hashes::sha256;
 
 use crate::artifacts::contracts::vault::lender_principal_vault::LenderPrincipalVaultProgram;
 use crate::lender_principal_vault::LenderPrincipalVaultError;
-use crate::utils::protocol_fee::protocol_fee_part;
+use crate::utils::rate::apply_rate;
 use crate::utils::storage::set_storage_slots;
+
+/// [`LenderPrincipalVaultStorage`] in the `VaultStorage` form other contracts take it in:
+/// (is_finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_protocol_fee,
+/// lender_asset_id, lending_offer_asset_id).
+pub type LenderPrincipalVaultStorageTuple = (bool, u64, u64, u64, u64, [u8; 32], [u8; 32]);
 
 /// The vault state. The contract keeps only its hash in the single storage slot and takes the
 /// fields from the witness.
@@ -150,12 +155,50 @@ impl LenderPrincipalVaultStorage {
         &self,
         protocol_fee_rate: u64,
     ) -> Result<u64, LenderPrincipalVaultError> {
-        protocol_fee_part(self.supplied_fee, protocol_fee_rate)
+        apply_rate(self.supplied_fee, protocol_fee_rate)
             .ok_or(LenderPrincipalVaultError::AccountingOverflow)
     }
 
     pub(crate) fn apply(&self, program: &mut LenderPrincipalVaultProgram) {
         set_storage_slots(program, &self.slots());
+    }
+}
+
+impl From<&LenderPrincipalVaultStorage> for LenderPrincipalVaultStorageTuple {
+    fn from(storage: &LenderPrincipalVaultStorage) -> Self {
+        (
+            storage.is_finalized,
+            storage.supplied_amount,
+            storage.supplied_fee,
+            storage.withdrawn_amount,
+            storage.withdrawn_protocol_fee,
+            storage.lender_asset_id.to_byte_array(),
+            storage.lending_offer_asset_id.to_byte_array(),
+        )
+    }
+}
+
+impl From<LenderPrincipalVaultStorageTuple> for LenderPrincipalVaultStorage {
+    fn from(storage: LenderPrincipalVaultStorageTuple) -> Self {
+        let (
+            is_finalized,
+            supplied_amount,
+            supplied_fee,
+            withdrawn_amount,
+            withdrawn_protocol_fee,
+            lender_asset_id,
+            lending_offer_asset_id,
+        ) = storage;
+
+        Self {
+            is_finalized,
+            supplied_amount,
+            supplied_fee,
+            withdrawn_amount,
+            withdrawn_protocol_fee,
+            lender_asset_id: AssetId::from_byte_array(lender_asset_id),
+            lending_offer_asset_id: AssetId::from_byte_array(lending_offer_asset_id),
+        }
     }
 }
 

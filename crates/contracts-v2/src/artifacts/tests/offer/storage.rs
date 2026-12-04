@@ -7,11 +7,11 @@ use simplex::simplicityhl::elements::Script;
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
 use simplex::simplicityhl::Arguments;
 #[derive(Clone)]
-pub struct ProtocolFeeProgram {
+pub struct StorageProgram {
     program: Program,
 }
-impl ProtocolFeeProgram {
-    pub const SOURCE: &'static str = derived_protocol_fee::PROTOCOL_FEE_CONTRACT_SOURCE;
+impl StorageProgram {
+    pub const SOURCE: &'static str = derived_storage::STORAGE_CONTRACT_SOURCE;
     #[must_use]
     pub fn new(arguments: impl Into<Arguments>) -> Self {
         Self {
@@ -60,14 +60,14 @@ impl ProtocolFeeProgram {
         self.program.get_tapleaf_hash()
     }
 }
-impl AsRef<Program> for ProtocolFeeProgram {
+impl AsRef<Program> for StorageProgram {
     fn as_ref(&self) -> &Program {
         &self.program
     }
 }
-impl AsMut<Program> for ProtocolFeeProgram {
+impl AsMut<Program> for StorageProgram {
     fn as_mut(&mut self) -> &mut Program {
         &mut self.program
     }
 }
-include_simf!("src/artifacts/simf/tests/utils/protocol_fee.simf");
+include_simf!("src/artifacts/simf/tests/offer/storage.simf");

@@ -1,15 +1,14 @@
-use std::lib::asserts::{assert_eq_64, assert_eq_256, assert_eq_bool};
+use std::lib::asserts::{assert_eq_64, assert_eq_256};
 use std::lib::binary::not;
-use std::lib::op_return::is_output_op_return;
 
 use std::lib::u64::math::{add_64, sub_64, gt_64, ge_64};
-use std::lib::utxo::getters::asset_id::{get_explicit_input_asset_id, get_explicit_output_asset_id};
 use std::lib::utxo::getters::asset_id_with_amount::{
     get_explicit_current_asset_id_with_amount,
     get_explicit_output_asset_id_with_amount
 };
 use std::lib::utxo::getters::script_hash::get_output_script_hash;
 
+use crate::contracts::utils::auth::assert_auth_transfer;
 use crate::contracts::vault::accounting::{available_lender_shares, available_protocol_fee};
 use crate::contracts::vault::storage::{
     VaultStorage,
@@ -49,19 +48,6 @@ fn current_vault_balance() -> u64 {
     assert_eq_256(asset_id, param::PRINCIPAL_ASSET_ID);
 
     amount
-}
-
-/// The auth UTXO moves from `input_index` to `output_index`, burned when `burn` is set.
-fn assert_auth_transfer(
-    input_index: u32,
-    output_index: u32,
-    auth_asset_id: u256,
-    burn: bool
-) {
-    assert_eq_256(get_explicit_input_asset_id(input_index), auth_asset_id);
-    assert_eq_256(get_explicit_output_asset_id(output_index), auth_asset_id);
-
-    assert_eq_bool(is_output_op_return(output_index), burn);
 }
 
 /// The output at `vault_output_index` is the vault with `new_storage`, holding `new_balance` of the principal asset.
@@ -164,10 +150,9 @@ fn partial_withdrawal(
     );
 
     assert!(gt_64(amount_to_withdraw, 0));
-    assert!(jet::lt_64(
-        amount_to_withdraw,
-        available_lender_shares(storage, param::PROTOCOL_FEE_RATE)
-    ));
+    assert!(
+        jet::lt_64(amount_to_withdraw, available_lender_shares(storage, param::PROTOCOL_FEE_RATE))
+    );
 
     let new_balance: u64 = sub_64(current_vault_balance(), amount_to_withdraw);
 

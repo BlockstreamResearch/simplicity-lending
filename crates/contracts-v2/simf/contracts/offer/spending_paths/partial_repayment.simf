@@ -1,0 +1,140 @@
+use std::lib::u64::math::{sub_64, gt_64};
+
+use crate::contracts::offer::checks::{
+    assert_active_offer_input,
+    current_time,
+    current_collateral_price,
+    assert_offer_collateral_input,
+    assert_offer_output,
+    assert_offer_collateral_output,
+    assert_vault_payment
+};
+use crate::contracts::offer::debt::{Debt, debt_at};
+use crate::contracts::offer::health::is_healthy;
+use crate::contracts::offer::oracle::{CollateralPrice, PriceWitness, assert_oracle_utxo_burned};
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    get_liquidation_loan_to_value,
+    get_borrower_asset_id,
+    get_locked_collateral,
+    with_repayment
+};
+use crate::contracts::utils::auth::assert_auth_transfer;
+use crate::contracts::vault::storage::VaultStorage;
+
+// (price_witness, collateral_to_unlock, principal_to_repay, current_vault)
+pub type PartialRepaymentParams = (PriceWitness, u64, u64, Option<VaultStorage>);
+
+// Layout
+//
+// | # | Input                 | Output              |
+// |---|-----------------------|---------------------|
+// | 0 | borrower NFT          | borrower NFT        |
+// | 1 | offer                 | active offer        |
+// | 2 | collateral under SA   | collateral under SA |
+// | 3 | Tick                  | Tick burned         |
+// | 4 | Verifier              | Verifier burned     |
+// | 5 | vault, if has_vault   | vault               |
+
+// (borrower_nft, offer, collateral, tick, verifier, vault)
+pub type PartialRepaymentInputs = (u32, u32, u32, u32, u32, u32);
+
+pub fn partial_repayment_inputs() -> PartialRepaymentInputs {
+    (0, 1, 2, 3, 4, 5)
+}
+
+// (borrower_nft, offer, collateral, tick, verifier, vault)
+pub type PartialRepaymentOutputs = (u32, u32, u32, u32, u32, u32);
+
+pub fn partial_repayment_outputs() -> PartialRepaymentOutputs {
+    (0, 1, 2, 3, 4, 5)
+}
+
+/// The borrower repays part of the debt into the vault, interest first, and may unlock part of
+/// the collateral while the offer stays healthy.
+pub fn partial_repayment(
+    storage: OfferStorage,
+    params: PartialRepaymentParams
+) {
+    let (
+        price_witness,
+        collateral_to_unlock,
+        principal_to_repay,
+        current_vault
+    ): PartialRepaymentParams = params;
+    let (
+        borrower_nft_input,
+        offer_input,
+        collateral_input,
+        tick_input,
+        verifier_input,
+        vault_input
+    ): PartialRepaymentInputs = partial_repayment_inputs();
+    let (
+        borrower_nft_output,
+        offer_output,
+        collateral_output,
+        tick_output,
+        verifier_output,
+        vault_output
+    ): PartialRepaymentOutputs = partial_repayment_outputs();
+
+    assert_active_offer_input(offer_input, storage);
+
+    let locked_collateral: u64 = get_locked_collateral(storage);
+
+    assert_auth_transfer(
+        borrower_nft_input,
+        borrower_nft_output,
+        get_borrower_asset_id(storage),
+        false
+    );
+    assert_offer_collateral_input(collateral_input, locked_collateral);
+
+    let now: u64 = current_time(tick_input);
+    let price: CollateralPrice = current_collateral_price(verifier_input, price_witness, now);
+
+    assert!(jet::lt_64(collateral_to_unlock, locked_collateral));
+    let new_locked_collateral: u64 = sub_64(locked_collateral, collateral_to_unlock);
+
+    let (interest_due, current_debt): Debt = debt_at(storage, now);
+
+    assert!(gt_64(principal_to_repay, 0));
+    assert!(jet::lt_64(principal_to_repay, current_debt));
+
+    let repaid_fees: u64 = jet::min_64(principal_to_repay, interest_due);
+    let repaid_principal: u64 = sub_64(principal_to_repay, repaid_fees);
+    let unpaid_interest_after: u64 = sub_64(interest_due, repaid_fees);
+
+    let new_storage: OfferStorage = with_repayment(
+        storage,
+        now,
+        repaid_principal,
+        collateral_to_unlock,
+        unpaid_interest_after
+    );
+
+    assert_offer_output(offer_output, new_storage);
+    assert_offer_collateral_output(collateral_output, new_storage, new_locked_collateral);
+
+    // The remaining principal and the unpaid interest after the payment
+    let remaining_debt_after: u64 = sub_64(current_debt, principal_to_repay);
+
+    assert!(is_healthy(
+        get_liquidation_loan_to_value(storage),
+        remaining_debt_after,
+        new_locked_collateral,
+        price
+    ));
+
+    assert_oracle_utxo_burned(tick_input, tick_output);
+    assert_oracle_utxo_burned(verifier_input, verifier_output);
+
+    assert_vault_payment(
+        storage,
+        current_vault,
+        vault_input,
+        vault_output,
+        (principal_to_repay, repaid_fees, false)
+    );
+}

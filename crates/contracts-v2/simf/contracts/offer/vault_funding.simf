@@ -1,0 +1,122 @@
+use std::lib::asserts::{assert_eq_64, assert_eq_256};
+use std::lib::binary::not;
+use std::lib::u64::math::{add_64, gt_64};
+use std::lib::utxo::getters::asset_id::get_explicit_current_asset_id;
+use std::lib::utxo::getters::asset_id_with_amount::{
+    get_explicit_input_asset_id_with_amount,
+    get_explicit_output_asset_id_with_amount
+};
+use std::lib::utxo::getters::script_hash::{get_input_script_hash, get_output_script_hash};
+
+use crate::contracts::offer::storage::{OfferStorage, has_vault, get_lender_asset_id};
+use crate::contracts::utils::storage::get_script_hash_with_single_slot;
+use crate::contracts::vault::storage::{
+    VaultStorage,
+    storage_hash,
+    is_finalized,
+    get_lender_asset_id as get_vault_lender_asset_id,
+    get_lending_offer_asset_id,
+    with_supply
+};
+
+// A payment into the LenderPrincipalVault: (payment_amount, interest_paid, is_finalized_after)
+pub type VaultPayment = (u64, u64, bool);
+
+// The vault parameters of the LendingOffer contract: (vault_tapleaf_hash, principal_asset_id)
+pub type VaultParams = (u256, u256);
+
+/// The vault of this offer spent at `vault_input_index`: none while the offer has no vault,
+/// otherwise the vault with `current_vault` storage that belongs to the lender and to this offer.
+///
+/// Must run in the LendingOffer program, whose own asset is the LendingOffer asset of the vault.
+pub fn assert_current_vault(
+    vault_tapleaf_hash: u256,
+    offer_storage: OfferStorage,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32
+) {
+    match current_vault {
+        None => {
+            assert!(not(has_vault(offer_storage)));
+        },
+        Some(vault: VaultStorage) => {
+            assert!(has_vault(offer_storage));
+
+            assert_eq_256(get_vault_lender_asset_id(vault), get_lender_asset_id(offer_storage));
+            assert_eq_256(get_lending_offer_asset_id(vault), get_explicit_current_asset_id());
+
+            assert_eq_256(
+                get_input_script_hash(vault_input_index),
+                get_script_hash_with_single_slot(vault_tapleaf_hash, storage_hash(vault))
+            );
+        },
+    };
+}
+
+/// The payment goes into the vault of this offer at `vault_output_index`.
+///
+/// The offer that has no vault yet creates it with the payment as its whole balance. Otherwise
+/// `current_vault` is the storage of the vault spent at `vault_input_index`, and the payment is
+/// added to it.
+///
+/// Must run in the LendingOffer program, whose own asset is the LendingOffer asset of the vault.
+pub fn assert_vault_funding(
+    params: VaultParams,
+    offer_storage: OfferStorage,
+    current_vault: Option<VaultStorage>,
+    vault_input_index: u32,
+    vault_output_index: u32,
+    payment: VaultPayment
+) {
+    let (vault_tapleaf_hash, principal_asset_id): VaultParams = params;
+    let (payment_amount, interest_paid, is_finalized_after): VaultPayment = payment;
+
+    assert!(gt_64(payment_amount, 0));
+    assert!(jet::le_64(interest_paid, payment_amount));
+
+    assert_current_vault(vault_tapleaf_hash, offer_storage, current_vault, vault_input_index);
+
+    let (new_vault, new_balance): (VaultStorage, u64) = match current_vault {
+        None => {
+            let new_vault: VaultStorage = (
+                is_finalized_after,
+                payment_amount,
+                interest_paid,
+                0,
+                0,
+                get_lender_asset_id(offer_storage),
+                get_explicit_current_asset_id()
+            );
+
+            (new_vault, payment_amount)
+        },
+        Some(vault: VaultStorage) => {
+            assert!(not(is_finalized(vault)));
+
+            let (
+                asset_id,
+                balance
+            ): (u256, u64) = get_explicit_input_asset_id_with_amount(vault_input_index);
+
+            assert_eq_256(asset_id, principal_asset_id);
+
+            (
+                with_supply(vault, payment_amount, interest_paid, is_finalized_after),
+                add_64(balance, payment_amount)
+            )
+        },
+    };
+
+    let (
+        asset_id,
+        amount
+    ): (u256, u64) = get_explicit_output_asset_id_with_amount(vault_output_index);
+
+    assert_eq_256(asset_id, principal_asset_id);
+    assert_eq_64(amount, new_balance);
+
+    assert_eq_256(
+        get_output_script_hash(vault_output_index),
+        get_script_hash_with_single_slot(vault_tapleaf_hash, storage_hash(new_vault))
+    );
+}

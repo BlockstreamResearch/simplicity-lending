@@ -1,4 +1,4 @@
 pub mod auth_transfer;
-pub mod protocol_fee;
+pub mod rate;
 pub mod storage;
 pub mod transaction;

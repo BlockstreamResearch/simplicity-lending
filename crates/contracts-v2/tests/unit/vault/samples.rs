@@ -1,39 +1,11 @@
 use simplex::fuzz::proptest::prelude::{Strategy, any};
 use simplex::simplicityhl::elements::AssetId;
 
-use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultStorage;
+use lending_contracts_v2::lender_principal_vault::{
+    LenderPrincipalVaultStorage, LenderPrincipalVaultStorageTuple,
+};
 
 use crate::support::fuzz;
-
-/// `VaultStorage` as the test programs take it.
-pub type StorageTuple = (bool, u64, u64, u64, u64, [u8; 32], [u8; 32]);
-
-pub fn tuple(storage: &LenderPrincipalVaultStorage) -> StorageTuple {
-    (
-        storage.is_finalized,
-        storage.supplied_amount,
-        storage.supplied_fee,
-        storage.withdrawn_amount,
-        storage.withdrawn_protocol_fee,
-        storage.lender_asset_id.to_byte_array(),
-        storage.lending_offer_asset_id.to_byte_array(),
-    )
-}
-
-pub fn from_tuple(storage: StorageTuple) -> LenderPrincipalVaultStorage {
-    let (finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_fee, lender, offer) =
-        storage;
-
-    LenderPrincipalVaultStorage {
-        is_finalized: finalized,
-        supplied_amount,
-        supplied_fee,
-        withdrawn_amount,
-        withdrawn_protocol_fee: withdrawn_fee,
-        lender_asset_id: asset(lender),
-        lending_offer_asset_id: asset(offer),
-    }
-}
 
 fn asset(bytes: [u8; 32]) -> AssetId {
     AssetId::from_byte_array(bytes)
@@ -70,9 +42,11 @@ pub fn fresh() -> LenderPrincipalVaultStorage {
 }
 
 /// `storage` with one field changed, for each field.
-pub fn each_field_changed(storage: &LenderPrincipalVaultStorage) -> [StorageTuple; 7] {
+pub fn each_field_changed(
+    storage: &LenderPrincipalVaultStorage,
+) -> [LenderPrincipalVaultStorageTuple; 7] {
     let (finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_fee, lender, offer) =
-        tuple(storage);
+        LenderPrincipalVaultStorageTuple::from(storage);
     let flip = |mut bytes: [u8; 32]| {
         bytes[31] ^= 1;
         bytes
@@ -146,7 +120,7 @@ pub fn each_field_changed(storage: &LenderPrincipalVaultStorage) -> [StorageTupl
 }
 
 /// A storage with every amount near the edges, for fuzz cases.
-pub fn storages() -> impl Strategy<Value = StorageTuple> {
+pub fn storages() -> impl Strategy<Value = LenderPrincipalVaultStorageTuple> {
     (
         any::<bool>(),
         fuzz::amounts(),

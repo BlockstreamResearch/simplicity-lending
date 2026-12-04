@@ -1,0 +1,95 @@
+use std::lib::u64::convert::u64_to_u128;
+use std::lib::u64::math::{add_64, sub_64, mul_64};
+use std::lib::u128::convert::safe_u128_to_u64;
+use std::lib::u128::mul_div::mul_div_128;
+
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    get_offer_acceptance_time,
+    get_last_repayment_time,
+    get_interest_rate,
+    get_unpaid_interest,
+    get_remaining_principal
+};
+use crate::contracts::utils::rate::rate_scale;
+
+// What the borrower owes at some moment: (interest_due, current_debt)
+pub type Debt = (u64, u64);
+
+pub fn seconds_per_year() -> u64 {
+    31536000
+}
+
+/// Interest on `remaining_principal` at the annual `interest_rate` from `start_time` to `end_time`,
+/// rounded down. An `interest_rate` of `rate_scale()` is 100% a year.
+///
+/// Fails if `end_time` is before `start_time` or the interest does not fit a u64.
+pub fn get_accumulated_fees(
+    remaining_principal: u64,
+    interest_rate: u64,
+    start_time: u64,
+    end_time: u64
+) -> u64 {
+    let elapsed: u64 = sub_64(end_time, start_time);
+
+    let annual_interest_scaled: u128 = jet::multiply_64(remaining_principal, interest_rate);
+    let year_and_rate_scale: u64 = mul_64(seconds_per_year(), rate_scale());
+
+    let interest: u128 = mul_div_128(
+        annual_interest_scaled,
+        u64_to_u128(elapsed),
+        u64_to_u128(year_and_rate_scale)
+    );
+
+    safe_u128_to_u64(interest)
+}
+
+/// Interest accrues from the last repayment, or from the acceptance when nothing has been repaid yet.
+pub fn interest_start_time(storage: OfferStorage) -> u64 {
+    let last_repayment_time: u64 = get_last_repayment_time(storage);
+
+    match jet::eq_64(last_repayment_time, 0) {
+        true => get_offer_acceptance_time(storage),
+        false => last_repayment_time,
+    }
+}
+
+/// The interest accrued on the remaining principal since the interest start time until `now`.
+pub fn accrued_interest(
+    storage: OfferStorage,
+    now: u64
+) -> u64 {
+    get_accumulated_fees(
+        get_remaining_principal(storage),
+        get_interest_rate(storage),
+        interest_start_time(storage),
+        now
+    )
+}
+
+/// The interest the borrower owes at `now`: the unpaid interest of earlier periods plus the
+/// interest accrued since then.
+pub fn interest_due(
+    storage: OfferStorage,
+    now: u64
+) -> u64 {
+    add_64(get_unpaid_interest(storage), accrued_interest(storage, now))
+}
+
+/// The whole debt for the given `interest_due`: the remaining principal plus the interest.
+pub fn current_debt(
+    storage: OfferStorage,
+    interest_due: u64
+) -> u64 {
+    add_64(get_remaining_principal(storage), interest_due)
+}
+
+/// The debt at `now`: the interest due and the whole debt it is part of.
+pub fn debt_at(
+    storage: OfferStorage,
+    now: u64
+) -> Debt {
+    let interest_due: u64 = interest_due(storage, now);
+
+    (interest_due, current_debt(storage, interest_due))
+}

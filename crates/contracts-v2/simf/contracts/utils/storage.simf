@@ -2,7 +2,9 @@ use std::lib::u64::convert::u64_to_u256;
 
 // Storage helpers
 
-pub fn get_bool_slot_leaf(value: bool) -> u256 {
+pub fn get_bool_slot_leaf(
+    value: bool
+) -> u256 {
     let value_num: u256 = u64_to_u256(jet::left_pad_low_1_64(<bool>::into(value)));
 
     let state_ctx1: Ctx8 = jet::tapdata_init();
@@ -38,4 +40,10 @@ pub fn get_script_hash_for_tap_node(tap_node: u256) -> u256 {
     let hash_ctx3: Ctx8 = jet::sha_256_ctx_8_add_32(hash_ctx2, tweaked_key);
 
     jet::sha_256_ctx_8_finalize(hash_ctx3)
+}
+
+pub fn get_script_hash_with_single_slot(tapleaf_hash: u256, slot_value: u256) -> u256 {
+    let tap_node: u256 = jet::build_tapbranch(tapleaf_hash, get_u256_slot_leaf(slot_value));
+
+    get_script_hash_for_tap_node(tap_node)
 }

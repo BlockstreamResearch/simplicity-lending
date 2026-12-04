@@ -13,7 +13,6 @@ categories = ["cryptography::cryptocurrencies"]
 workspace = true
 
 [dependencies]
-ring = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

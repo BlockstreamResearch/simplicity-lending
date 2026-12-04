@@ -109,43 +109,41 @@ jobs:
         run: cargo test -p lending-session
 
       - name: Run simplex tests
-        shell: bash
+        working-directory: crates/contracts
         run: |
-          set -euo pipefail
-          cd crates/contracts
-
-          # `simplex test` wraps `cargo nextest` but always exits 0: it only
-          # prints `Exit Status: <code>` (dropping nextest's output on
-          # failure) or `Process terminated.` when nextest is killed by a
-          # signal. Until that is fixed upstream, guard the step two ways:
-          #   1. Capture the real exit code of `simplex test` via
-          #      ${PIPESTATUS[0]} — `tee` would otherwise mask it, since a
-          #      pipeline's exit status is the last command's.
-          #   2. Grep the captured log for the wrapper's own status lines
-          #      (becomes redundant once the wrapper propagates the exit
-          #      code, but harmless).
-          # `set +e` around the pipeline is required so the script does not
-          # abort before we can read $rc.
-
-          run_simplex_test() {
-            local label="$1"
-            shift
-            local log="simplex-${label}.log"
-
-            set +e
-            simplex test --test-threads 2 "$@" 2>&1 | tee "$log"
-            local rc=${PIPESTATUS[0]}
-            set -e
-
-            if [ "$rc" -ne 0 ] || grep -Eq '^(Exit Status: [1-9]|Process terminated)' "$log"; then
-              echo "::error::simplex test (${label}) failed (rc=$rc)"
-              exit 1
-            fi
-          }
-
-          run_simplex_test default
-          run_simplex_test no-simplex --no-simplex
+          ../../.github/scripts/simplex-test.sh default --test-threads 2
+          ../../.github/scripts/simplex-test.sh no-simplex --test-threads 2 --no-simplex
 
       - name: Check that queries are fresh
         if: matrix.toolchain == 'stable'
         run: cargo sqlx prepare --workspace --check -- --all-targets
+
+  contracts-v2:
+    name: Contracts V2 tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust (stable)
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+
+      - name: Build contracts
+        uses: ./.github/actions/build-contracts
+
+      - name: Run contract tests
+        working-directory: crates/contracts-v2
+        run: ../../.github/scripts/simplex-test.sh contracts --test-threads 4
+
+      - name: Run unit tests
+        working-directory: crates/contracts-v2
+        run: ../../.github/scripts/simplex-test.sh unit --test-threads 4 --no-simplex
+
+      - name: Run fuzz tests
+        working-directory: crates/contracts-v2
+        run: ../../.github/scripts/simplex-test.sh fuzz --test-threads 4 --fuzz

@@ -1,4 +1,4 @@
-use lending_contracts_v2::utils::protocol_fee::FEE_RATE_DENOMINATOR;
+use lending_contracts_v2::utils::rate::RATE_SCALE;
 
 use crate::support::case::DispatchCase;
 use crate::support::expect::Rejection::{Assertion, PrunedBranch};
@@ -6,7 +6,7 @@ use crate::vault::samples::fresh;
 
 use super::case::{self, vault};
 
-const TEN_PERCENT: u64 = FEE_RATE_DENOMINATOR / 10;
+const TEN_PERCENT: u64 = RATE_SCALE / 10;
 
 #[test]
 fn rejects_unknown_function() {
@@ -26,11 +26,11 @@ fn available_lender_shares_matches_sdk() {
         // The protocol's part is taken from all the fee supplied, rounded down once
         (vault(1_000, 15, 0, 0), TEN_PERCENT),
         // All the fee goes to the protocol, or none of it
-        (vault(1_000, 1_000, 0, 0), FEE_RATE_DENOMINATOR),
+        (vault(1_000, 1_000, 0, 0), RATE_SCALE),
         (vault(1_000, 100, 0, 0), 0),
         // The lender withdrew the whole share
         (vault(1_000, 100, 990, 0), TEN_PERCENT),
-        (vault(u64::MAX, u64::MAX, 0, 0), FEE_RATE_DENOMINATOR / 2),
+        (vault(u64::MAX, u64::MAX, 0, 0), RATE_SCALE / 2),
     ] {
         let case = case::available_lender_shares_reference(&storage, protocol_fee_rate);
 
@@ -47,13 +47,9 @@ fn available_lender_shares_rejects_inconsistent_state() {
         // The lender withdrew more than the share
         (vault(1_000, 100, 991, 0), TEN_PERCENT, PrunedBranch),
         // The protocol's part is more than the supplied amount
-        (vault(500, 1_000, 0, 0), FEE_RATE_DENOMINATOR, PrunedBranch),
+        (vault(500, 1_000, 0, 0), RATE_SCALE, PrunedBranch),
         // The protocol's part overflows u64 at a rate above 100%
-        (
-            vault(u64::MAX, u64::MAX, 0, 0),
-            FEE_RATE_DENOMINATOR + 1,
-            Assertion,
-        ),
+        (vault(u64::MAX, u64::MAX, 0, 0), RATE_SCALE + 1, Assertion),
     ] {
         let case = case::available_lender_shares_reference(&storage, protocol_fee_rate);
 
@@ -73,9 +69,9 @@ fn available_protocol_fee_matches_sdk() {
         (vault(1_000, 100, 0, 10), TEN_PERCENT),
         // The protocol's part is taken from all the fee supplied, rounded down once
         (vault(1_000, 15, 0, 0), TEN_PERCENT),
-        (vault(1_000, 100, 0, 0), FEE_RATE_DENOMINATOR),
+        (vault(1_000, 100, 0, 0), RATE_SCALE),
         (vault(1_000, 100, 0, 0), 0),
-        (vault(u64::MAX, u64::MAX, 0, 0), FEE_RATE_DENOMINATOR),
+        (vault(u64::MAX, u64::MAX, 0, 0), RATE_SCALE),
     ] {
         let case = case::available_protocol_fee_reference(&storage, protocol_fee_rate);
 
@@ -92,11 +88,7 @@ fn available_protocol_fee_rejects_inconsistent_state() {
         // The harvester withdrew more than the protocol's part
         (vault(1_000, 100, 0, 11), TEN_PERCENT, PrunedBranch),
         // The protocol's part overflows u64 at a rate above 100%
-        (
-            vault(u64::MAX, u64::MAX, 0, 0),
-            FEE_RATE_DENOMINATOR + 1,
-            Assertion,
-        ),
+        (vault(u64::MAX, u64::MAX, 0, 0), RATE_SCALE + 1, Assertion),
     ] {
         let case = case::available_protocol_fee_reference(&storage, protocol_fee_rate);
 

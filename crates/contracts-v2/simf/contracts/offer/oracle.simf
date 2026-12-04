@@ -1,0 +1,101 @@
+use std::lib::asserts::assert_eq_32;
+use std::lib::op_return::assert_output_is_op_return;
+use std::lib::u64::math::mul_64;
+use std::lib::utxo::asserts::asset_id_with_amount::assert_explicit_output_asset_id_with_amount;
+use std::lib::utxo::getters::asset_id_with_amount::get_explicit_input_asset_id_with_amount;
+
+use price_oracle::sdk::voucher_verifier::{PriceFeedData, verify_tick, verify_price};
+
+// One unit of the collateral asset is worth `price / scale` units of the principal asset:
+// (price, scale)
+pub type CollateralPrice = (u64, u64);
+
+/// The signed price of the collateral asset in the principal asset and the Verifier it is checked
+/// against: (signer, signature, price feed data, Verifier tapleaf hash)
+pub type PriceWitness = (Pubkey, Signature, PriceFeedData, u256);
+
+/// The current time, carried by the Tick at `tick_input_index`.
+pub fn tick_time(
+    tick_input_index: u32,
+    tick_asset_id: u256
+) -> u64 {
+    verify_tick(tick_input_index, tick_asset_id)
+}
+
+/// The largest `decimals` whose `10^decimals` fits a u64.
+pub fn max_price_decimals() -> u32 {
+    19
+}
+
+/// `ten_power` when `decimals` has `bit` set, otherwise 1.
+fn ten_power_if_bit_set(
+    decimals: u32,
+    bit: u32,
+    ten_power: u64
+) -> u64 {
+    match jet::eq_32(jet::and_32(decimals, bit), 0) {
+        true => 1,
+        false => ten_power,
+    }
+}
+
+/// `10^decimals`, the denominator of a price quoted with `decimals`. Fails above
+/// `max_price_decimals()`.
+///
+/// `decimals` is a sum of the bits 1, 2, 4, 8 and 16 it has set, so `10^decimals` is the product of
+/// 10^1, 10^2, 10^4, 10^8 and 10^16 for those bits. For example, 13 = 0b01101 = 1 + 4 + 8, so
+/// 10^13 = 10^1 * 10^4 * 10^8.
+pub fn price_scale(decimals: u32) -> u64 {
+    assert!(jet::le_32(decimals, max_price_decimals()));
+
+    let scale: u64 = ten_power_if_bit_set(decimals, 1, 10);
+    let scale: u64 = mul_64(scale, ten_power_if_bit_set(decimals, 2, 100));
+    let scale: u64 = mul_64(scale, ten_power_if_bit_set(decimals, 4, 10000));
+    let scale: u64 = mul_64(scale, ten_power_if_bit_set(decimals, 8, 100000000));
+
+    mul_64(scale, ten_power_if_bit_set(decimals, 16, 10000000000000000))
+}
+
+/// The collateral price signed for `price_feed_id`, checked against the Verifier at
+/// `verifier_input_index` and still valid at `now`.
+pub fn verified_collateral_price(
+    verifier_input_index: u32,
+    verifier_asset_id: u256,
+    price_feed_id: u32,
+    price_witness: PriceWitness,
+    now: u64
+) -> CollateralPrice {
+    let (signer, signature, data, verifier_tapleaf_hash): PriceWitness = price_witness;
+
+    let (
+        feed_id,
+        price,
+        decimals,
+        _,
+        _
+    ): PriceFeedData = verify_price(
+        verifier_input_index,
+        verifier_asset_id,
+        verifier_tapleaf_hash,
+        signer,
+        signature,
+        data,
+        now
+    );
+
+    assert_eq_32(feed_id, price_feed_id);
+
+    (price, price_scale(decimals))
+}
+
+/// The oracle UTXO at `input_index` is burned into the OP_RETURN at `output_index` whole: the
+/// same asset and the same amount.
+pub fn assert_oracle_utxo_burned(
+    input_index: u32,
+    output_index: u32
+) {
+    let (asset_id, amount): (u256, u64) = get_explicit_input_asset_id_with_amount(input_index);
+
+    assert_explicit_output_asset_id_with_amount(output_index, asset_id, amount);
+    assert_output_is_op_return(output_index);
+}

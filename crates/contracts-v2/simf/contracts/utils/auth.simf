@@ -1,0 +1,36 @@
+use std::lib::asserts::{assert_eq_256, assert_eq_bool};
+use std::lib::op_return::is_output_op_return;
+use std::lib::utxo::getters::asset_id::{get_explicit_input_asset_id, get_explicit_output_asset_id};
+
+use crate::contracts::utils::storage::get_script_hash_with_single_slot;
+
+/// Script hash of the ScriptAuth contract with `tapleaf_hash` that is unlocked by an input
+/// with `auth_script_hash`.
+pub fn script_auth_script_hash(
+    tapleaf_hash: u256,
+    auth_script_hash: u256
+) -> u256 {
+    get_script_hash_with_single_slot(tapleaf_hash, auth_script_hash)
+}
+
+/// Script hash of the AssetAuth contract with `tapleaf_hash` that is unlocked by an input
+/// with `auth_asset_id`.
+pub fn asset_auth_script_hash(
+    tapleaf_hash: u256,
+    auth_asset_id: u256
+) -> u256 {
+    get_script_hash_with_single_slot(tapleaf_hash, auth_asset_id)
+}
+
+/// The auth UTXO moves from `input_index` to `output_index`, burned when `burn` is set.
+pub fn assert_auth_transfer(
+    input_index: u32,
+    output_index: u32,
+    auth_asset_id: u256,
+    burn: bool
+) {
+    assert_eq_256(get_explicit_input_asset_id(input_index), auth_asset_id);
+    assert_eq_256(get_explicit_output_asset_id(output_index), auth_asset_id);
+
+    assert_eq_bool(is_output_op_return(output_index), burn);
+}

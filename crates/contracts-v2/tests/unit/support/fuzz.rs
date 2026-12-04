@@ -7,7 +7,7 @@ use simplex::fuzz::{Expect, FuzzProgramValues, Scenario};
 use simplex::program::ProgramSchema;
 use simplex::{FuzzMode, TestContext};
 
-use lending_contracts_v2::utils::protocol_fee::FEE_RATE_DENOMINATOR;
+use lending_contracts_v2::utils::rate::RATE_SCALE;
 
 use crate::support::case::{DispatchCase, WitnessOf};
 use crate::support::execution;
@@ -92,12 +92,7 @@ pub fn amounts() -> impl Strategy<Value = u64> {
     ]
 }
 
-/// A protocol fee rate up to 100%, or above it where the protocol's part can overflow.
-pub fn protocol_fee_rates() -> impl Strategy<Value = u64> {
-    prop_oneof![
-        Just(0),
-        Just(FEE_RATE_DENOMINATOR),
-        0..=FEE_RATE_DENOMINATOR,
-        any::<u64>(),
-    ]
+/// A rate up to 100%, or above it where the result can overflow.
+pub fn rates() -> impl Strategy<Value = u64> {
+    prop_oneof![Just(0), Just(RATE_SCALE), 0..=RATE_SCALE, any::<u64>(),]
 }

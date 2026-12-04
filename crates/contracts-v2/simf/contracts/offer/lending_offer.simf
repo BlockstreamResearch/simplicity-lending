@@ -1,0 +1,69 @@
+use crate::contracts::offer::spending_paths::accept::{AcceptParams, accept};
+use crate::contracts::offer::spending_paths::cancel::{CancelParams, cancel};
+use crate::contracts::offer::spending_paths::final_repayment::{
+    FinalRepaymentParams,
+    final_repayment
+};
+use crate::contracts::offer::spending_paths::lender_liquidation::{
+    LenderLiquidationParams,
+    lender_liquidation
+};
+use crate::contracts::offer::spending_paths::partial_repayment::{
+    PartialRepaymentParams,
+    partial_repayment
+};
+use crate::contracts::offer::spending_paths::third_party_liquidation::{
+    ThirdPartyLiquidationParams,
+    third_party_liquidation
+};
+use crate::contracts::offer::storage::{OfferStorage, assert_storage_with_current};
+
+type PendingPath = Either<AcceptParams, CancelParams>;
+
+type RepaymentPath = Either<PartialRepaymentParams, FinalRepaymentParams>;
+type LiquidationPath = Either<LenderLiquidationParams, ThirdPartyLiquidationParams>;
+
+type ActivePath = Either<RepaymentPath, LiquidationPath>;
+
+fn main() {
+    let storage: OfferStorage = (witness::STATE, witness::TERMS, witness::PARTIES);
+
+    assert_storage_with_current(storage);
+
+    match witness::PATH {
+        Left(pending_path: PendingPath) => {
+            match pending_path {
+                Left(price_witness: AcceptParams) => {
+                    accept(storage, price_witness)
+                },
+                Right(_: CancelParams) => {
+                    cancel(storage)
+                }
+            }
+        },
+        Right(active_path: ActivePath) => {
+            match active_path {
+                Left(repayment_path: RepaymentPath) => {
+                    match repayment_path {
+                        Left(params: PartialRepaymentParams) => {
+                            partial_repayment(storage, params)
+                        },
+                        Right(current_vault: FinalRepaymentParams) => {
+                            final_repayment(storage, current_vault)
+                        }
+                    }
+                },
+                Right(liquidation_path: LiquidationPath) => {
+                    match liquidation_path {
+                        Left(current_vault: LenderLiquidationParams) => {
+                            lender_liquidation(storage, current_vault)
+                        },
+                        Right(params: ThirdPartyLiquidationParams) => {
+                            third_party_liquidation(storage, params)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
