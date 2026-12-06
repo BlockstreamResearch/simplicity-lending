@@ -447,8 +447,8 @@ pub struct PartialRepayment {
     pub lender_vault_amount: u64,
 }
 
-/// Repays `amount_to_repay` of a never repaid offer. The session only builds full repayments, so
-/// the transaction is assembled here.
+/// Repays `amount_to_repay` of a never repaid offer. The session doesn't build partial repayments
+/// yet, so the transaction is assembled here.
 pub async fn partially_repay_active_offer(
     borrower: &Session,
     pool: &PgPool,
@@ -476,6 +476,7 @@ pub async fn partially_repay_active_offer(
         .into_iter()
         .next()
         .context("borrower NFT UTXO not found")?;
+    let old_borrower_nft_outpoint = borrower_nft_utxo.outpoint;
     let principal_utxos = select_utxos_for_amount(
         signer.get_utxos_asset(parameters.principal_asset_id)?,
         parameters.principal_asset_id,
@@ -580,6 +581,31 @@ pub async fn partially_repay_active_offer(
         &vaults,
     )
     .await?;
+
+    // The Borrower NFT comes back to the borrower @0, as the indexer's participant tracker records.
+    let mut sql_tx = pool.begin().await?;
+    spend_participant_utxo(
+        &mut sql_tx,
+        &old_borrower_nft_outpoint,
+        REPAYMENT_INDEX_HEIGHT,
+        repay_txid,
+    )
+    .await?;
+    insert_participant_utxo(
+        &mut sql_tx,
+        &OfferParticipantModel {
+            offer_id,
+            participant_type: ParticipantType::Borrower,
+            script_pubkey: signer.get_address().script_pubkey().to_bytes(),
+            txid: repay_txid.as_byte_array().to_vec(),
+            vout: 0,
+            created_at_height: REPAYMENT_INDEX_HEIGHT as i64,
+            spent_txid: None,
+            spent_at_height: None,
+        },
+    )
+    .await?;
+    sql_tx.commit().await?;
 
     Ok(PartialRepayment {
         remaining_collateral,

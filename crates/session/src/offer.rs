@@ -9,7 +9,7 @@ use lending_contracts::utils::get_random_seed;
 use simplex::provider::{ProviderTrait, SimplicityNetwork};
 use simplex::simplicityhl::elements::{AssetId, Script, Txid};
 use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
 use crate::error::SessionError;
 use crate::indexer::{
@@ -589,10 +589,30 @@ impl Session {
             return Err(SessionError::OfferNotActive);
         }
 
+        let active_offer = self.verified_active_offer(&offer_details.info)?;
+        let current_debt = active_offer.get_current_debt();
+
+        self.build_repayment(&offer_details, active_offer, current_debt)
+    }
+
+    /// Repays `amount_to_repay` of the active offer's current debt: the whole of it burns the
+    /// Borrower NFT and returns the remaining collateral, a part returns the NFT to the signer and
+    /// unlocks the collateral share of that part.
+    fn build_repayment(
+        &self,
+        offer_details: &OfferDetailsResponse,
+        mut active_offer: LendingOffer,
+        amount_to_repay: u64,
+    ) -> Result<FinalTransaction, SessionError> {
+        let parameters = *active_offer.get_parameters();
+        let terms = parameters.offer_parameters;
+        let current_debt = active_offer.get_current_debt();
+        let is_full_repayment = amount_to_repay == current_debt;
+
         let active_offer_outpoint = offer_details
             .utxos
             .iter()
-            .find(|utxo| utxo.utxo_type == UtxoType::ActiveOffer)
+            .find(|utxo| utxo.utxo_type == UtxoType::ActiveOffer && utxo.spent_txid.is_none())
             .ok_or(SessionError::ActiveOfferUtxoNotFound)?;
         let borrower_nft_outpoint = offer_details
             .participants
@@ -602,10 +622,6 @@ impl Session {
                     && participant.spent_txid.is_none()
             })
             .ok_or(SessionError::BorrowerNftUtxoNotFound)?;
-
-        let parameters = self.verified_offer_parameters(&offer_details.info)?;
-        let total_amount_to_repay = parameters.offer_parameters.get_total_amount_to_repay();
-        let mut active_offer = LendingOffer::new_active(parameters, total_amount_to_repay);
 
         let active_offer_utxo = self
             .provider()
@@ -629,13 +645,46 @@ impl Session {
             })
             .ok_or(SessionError::BorrowerNftUtxoNotFound)?;
 
+        let lender_vault_utxo = if active_offer.has_lender_vault() {
+            Some(self.fetch_active_vault_utxo(
+                offer_details,
+                VaultType::Lender,
+                &active_offer.get_lender_vault().get_script_pubkey(),
+                parameters.principal_asset_id,
+                SessionError::LenderVaultNotFound,
+            )?)
+        } else {
+            None
+        };
+        let protocol_fee_vault_utxo =
+            if terms.get_repaid_protocol_fee(current_debt, amount_to_repay) > 0
+                && active_offer.has_protocol_fee_vault()
+            {
+                Some(self.fetch_active_vault_utxo(
+                    offer_details,
+                    VaultType::ProtocolFee,
+                    &active_offer.get_protocol_fee_vault().get_script_pubkey(),
+                    parameters.principal_asset_id,
+                    SessionError::ProtocolFeeVaultNotFound,
+                )?)
+            } else {
+                None
+            };
+
         let principal_utxos = select_utxos_for_amount(
             self.signer()
                 .get_utxos_asset(parameters.principal_asset_id)?,
             parameters.principal_asset_id,
-            total_amount_to_repay,
+            amount_to_repay,
         )
         .ok_or(SessionError::PrincipalUtxoNotFound)?;
+
+        let collateral_to_return = if is_full_repayment {
+            active_offer_utxo.explicit_amount()
+        } else {
+            terms.get_already_unlocked_collateral(current_debt - amount_to_repay)
+                - terms.get_already_unlocked_collateral(current_debt)
+        };
 
         let mut transaction = FinalTransaction::new();
 
@@ -643,8 +692,22 @@ impl Session {
             PartialInput::new(borrower_nft_utxo),
             Some(NativeSignature::Ecdsa),
         );
+        if !is_full_repayment {
+            // The covenant expects the returned Borrower NFT right before the offer's outputs.
+            transaction.add_output(PartialOutput::new(
+                self.signer().get_address().script_pubkey(),
+                1,
+                parameters.borrower_nft_asset_id,
+            ));
+        }
 
-        active_offer.attach_full_repayment(&mut transaction, active_offer_utxo, None, None);
+        active_offer.attach_partial_repayment(
+            &mut transaction,
+            active_offer_utxo,
+            lender_vault_utxo,
+            protocol_fee_vault_utxo,
+            amount_to_repay,
+        );
 
         for principal_utxo in principal_utxos.utxos() {
             transaction.add_input(
@@ -656,7 +719,7 @@ impl Session {
         transaction.add_output(
             PartialOutput::new(
                 self.signer().get_confidential_address().script_pubkey(),
-                parameters.offer_parameters.collateral_amount,
+                collateral_to_return,
                 parameters.collateral_asset_id,
             )
             .with_blinding_key(self.signer().get_blinding_public_key()),
@@ -677,6 +740,34 @@ impl Session {
         }
 
         Ok(transaction)
+    }
+
+    /// The offer's unfinalized vault of `vault_type`, fetched at `script_pubkey`.
+    fn fetch_active_vault_utxo(
+        &self,
+        offer_details: &OfferDetailsResponse,
+        vault_type: VaultType,
+        script_pubkey: &Script,
+        principal_asset_id: AssetId,
+        not_found: SessionError,
+    ) -> Result<UTXO, SessionError> {
+        let Some(vault_outpoint) = offer_details
+            .vaults
+            .iter()
+            .find(|vault| vault.vault_type == vault_type && !vault.is_finalized)
+        else {
+            return Err(not_found);
+        };
+
+        self.provider()
+            .fetch_scripthash_utxos(script_pubkey)?
+            .into_iter()
+            .find(|utxo| {
+                utxo.outpoint.vout == vault_outpoint.vout
+                    && utxo.outpoint.txid.to_string() == vault_outpoint.txid
+                    && utxo.txout.asset.explicit() == Some(principal_asset_id)
+            })
+            .ok_or(not_found)
     }
 
     pub async fn claim_principal(&self, offer_id: &str) -> Result<FinalTransaction, SessionError> {
