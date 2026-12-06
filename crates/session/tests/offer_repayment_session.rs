@@ -9,11 +9,12 @@ use utils::{
     DEFAULT_LOAN_EXPIRATION_OFFSET, TEST_PRINCIPAL_AMOUNT, accept_pending_offer,
     assert_offer_status, build_session, build_session_with_signer, claim_borrower_principal,
     claim_lender_vault, dummy_principal_asset_id, fund_asset_outputs, issue_asset,
-    liquidate_active_offer, offer_params, repay_active_offer, setup_it_context_pool,
-    setup_pending_offer, start_indexer_api,
+    liquidate_active_offer, offer_params, partially_repay_active_offer, repay_active_offer,
+    setup_it_context_pool, setup_pending_offer, start_indexer_api,
 };
 
 const BORROWER_PRINCIPAL_ASSET_SUPPLY: u64 = 30_000;
+const PARTIAL_REPAYMENT_AMOUNT: u64 = 3_000;
 
 #[tokio::test]
 #[serial]
@@ -167,6 +168,103 @@ async fn repay_offer_burns_borrower_nft_and_returns_collateral_to_borrower() -> 
                 utxo.outpoint.txid == repay_txid && utxo.explicit_amount() == total_protocol_fee
             }),
         "protocol fee vault must be finalized with the repaid protocol fee"
+    );
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn repay_offer_fully_repays_partially_repaid_offer() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let borrower = build_session(&context, &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+
+    let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
+    let (offer_id, offer) = setup_pending_offer(
+        &borrower,
+        &pool,
+        offer_params(
+            &borrower,
+            principal_asset_id,
+            DEFAULT_LOAN_EXPIRATION_OFFSET,
+        )?,
+    )
+    .await?;
+
+    fund_asset_outputs(
+        &borrower,
+        lender.signer(),
+        principal_asset_id,
+        &[TEST_PRINCIPAL_AMOUNT],
+    )?;
+    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+
+    let repayment = partially_repay_active_offer(
+        &borrower,
+        &pool,
+        offer_id,
+        accept_txid,
+        &offer.parameters,
+        PARTIAL_REPAYMENT_AMOUNT,
+    )
+    .await?;
+
+    let terms = offer.parameters.offer_parameters;
+    let expected_lender_vault_amount =
+        terms.get_total_amount_to_repay() - terms.get_total_protocol_fee();
+
+    let repay_tx = borrower.repay_offer(&offer_id.to_string()).await?;
+
+    let outputs = repay_tx.outputs();
+    assert_eq!(outputs[0].asset, offer.parameters.borrower_nft_asset_id);
+    assert!(outputs[0].script_pubkey.is_op_return());
+
+    assert_eq!(
+        outputs[1].script_pubkey,
+        offer.parameters.get_lender_vault(0).get_script_pubkey()
+    );
+    assert_eq!(outputs[1].amount, expected_lender_vault_amount);
+
+    assert_eq!(outputs[2].asset, offer.parameters.collateral_asset_id);
+    assert_eq!(outputs[2].amount, repayment.remaining_collateral);
+
+    let receipt = borrower.signer().broadcast(&repay_tx)?;
+    let repay_txid = receipt.txid();
+    receipt.wait()?;
+
+    assert!(
+        borrower
+            .signer()
+            .get_utxos_asset(offer.parameters.borrower_nft_asset_id)?
+            .is_empty(),
+        "borrower NFT must be burned by the repayment"
+    );
+    assert!(
+        borrower
+            .signer()
+            .get_utxos_asset(offer.parameters.collateral_asset_id)?
+            .iter()
+            .any(|utxo| {
+                utxo.outpoint.txid == repay_txid
+                    && utxo.outpoint.vout == 2
+                    && utxo.amount().unwrap() == repayment.remaining_collateral
+            }),
+        "remaining collateral must be returned to the borrower's wallet"
+    );
+    assert!(
+        borrower
+            .signer()
+            .get_provider()?
+            .fetch_scripthash_utxos(&offer.parameters.get_lender_vault(0).get_script_pubkey())?
+            .iter()
+            .any(|utxo| {
+                utxo.outpoint.txid == repay_txid
+                    && utxo.explicit_amount() == expected_lender_vault_amount
+            }),
+        "lender vault must be finalized with all of the lender's repayment"
     );
 
     server_handle.abort();

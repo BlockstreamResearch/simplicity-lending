@@ -65,6 +65,9 @@ pub enum SessionError {
     #[error("Lender vault not found")]
     LenderVaultNotFound,
 
+    #[error("Protocol fee vault not found")]
+    ProtocolFeeVaultNotFound,
+
     #[error("Offer has an active lender vault: use liquidate_offer_and_claim_lender_vault")]
     LenderVaultNotEmpty,
 
