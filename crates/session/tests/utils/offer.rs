@@ -1,7 +1,9 @@
 #![allow(dead_code)]
 
+use std::str::FromStr;
+
 use anyhow::Context;
-use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
+use lending_contracts::programs::lending::LendingOfferParameters;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::programs::script_auth::ScriptAuth;
 use lending_indexer::indexer::{
@@ -13,11 +15,8 @@ use lending_indexer::models::{
     OfferModel, OfferParticipantModel, OfferStatus, OfferUtxoModel, OfferVaultModel,
     ParticipantType, UtxoType, VaultType,
 };
-use lending_session::{
-    AcceptOfferTx, CreateOfferParams, OfferParameters, Session, select_utxos_for_amount,
-};
+use lending_session::{AcceptOfferTx, CreateOfferParams, OfferParameters, Session};
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -313,11 +312,11 @@ struct RepaymentVault {
     is_finalized: bool,
 }
 
-/// Indexes a broadcast repayment of the active offer created by `accept_txid`.
+/// Indexes a broadcast repayment that spent the active offer at `old_offer_outpoint`.
 async fn index_repayment(
     pool: &PgPool,
     offer_id: i64,
-    accept_txid: Txid,
+    old_offer_outpoint: OutPoint,
     repay_txid: Txid,
     outcome: RepaymentOutcome,
     vaults: &[RepaymentVault],
@@ -327,13 +326,7 @@ async fn index_repayment(
 
     let mut sql_tx = pool.begin().await?;
 
-    spend_offer_utxo(
-        &mut sql_tx,
-        &OutPoint::new(accept_txid, 0),
-        block_height,
-        repay_txid,
-    )
-    .await?;
+    spend_offer_utxo(&mut sql_tx, &old_offer_outpoint, block_height, repay_txid).await?;
 
     match outcome {
         RepaymentOutcome::Full => {
@@ -432,7 +425,7 @@ pub async fn repay_active_offer(
     index_repayment(
         pool,
         offer_id,
-        accept_txid,
+        OutPoint::new(accept_txid, 0),
         repay_txid,
         RepaymentOutcome::Full,
         &vaults,
@@ -447,95 +440,48 @@ pub struct PartialRepayment {
     pub lender_vault_amount: u64,
 }
 
-/// Repays `amount_to_repay` of a never repaid offer. The session doesn't build partial repayments
-/// yet, so the transaction is assembled here.
+fn outpoint(txid: &str, vout: u32) -> anyhow::Result<OutPoint> {
+    Ok(OutPoint::new(Txid::from_str(txid)?, vout))
+}
+
+/// Repays `amount_to_repay` of an active offer through the session and indexes the repayment
+/// the way the indexer does.
 pub async fn partially_repay_active_offer(
     borrower: &Session,
     pool: &PgPool,
     offer_id: i64,
-    accept_txid: Txid,
     parameters: &LendingOfferParameters,
     amount_to_repay: u64,
 ) -> anyhow::Result<PartialRepayment> {
     // Partial repayment layout: borrower NFT @0, continuing offer @1.
+    const BORROWER_NFT_VOUT: i32 = 0;
     const CONTINUING_OFFER_VOUT: i32 = 1;
 
     let signer = borrower.signer();
-    let provider = signer.get_provider()?;
-    let terms = parameters.offer_parameters;
+    let details = borrower.indexer().get_offer(&offer_id.to_string()).await?;
 
-    let mut active_offer = LendingOffer::new_active(*parameters, terms.get_total_amount_to_repay());
+    let old_offer_outpoint = details
+        .utxos
+        .iter()
+        .find(|utxo| utxo.utxo_type == UtxoType::ActiveOffer && utxo.spent_txid.is_none())
+        .map(|utxo| outpoint(&utxo.txid, utxo.vout))
+        .context("active offer UTXO not found")??;
+    let old_borrower_nft_outpoint = details
+        .participants
+        .iter()
+        .find(|participant| {
+            participant.participant_type == ParticipantType::Borrower
+                && participant.spent_txid.is_none()
+        })
+        .map(|participant| outpoint(&participant.txid, participant.vout))
+        .context("borrower NFT UTXO not found")??;
+    let debt_after = details.info.base.current_debt.parse::<u64>()? - amount_to_repay;
 
-    let active_offer_utxo = provider
-        .fetch_scripthash_utxos(&active_offer.get_script_pubkey())?
-        .into_iter()
-        .next()
-        .context("active offer UTXO not found")?;
-    let borrower_nft_utxo = signer
-        .get_utxos_asset(parameters.borrower_nft_asset_id)?
-        .into_iter()
-        .next()
-        .context("borrower NFT UTXO not found")?;
-    let old_borrower_nft_outpoint = borrower_nft_utxo.outpoint;
-    let principal_utxos = select_utxos_for_amount(
-        signer.get_utxos_asset(parameters.principal_asset_id)?,
-        parameters.principal_asset_id,
-        amount_to_repay,
-    )
-    .context("not enough principal to repay")?;
+    let transaction = borrower
+        .partially_repay_offer(&offer_id.to_string(), amount_to_repay)
+        .await?;
 
-    let mut transaction = FinalTransaction::new();
-
-    transaction.add_input(
-        PartialInput::new(borrower_nft_utxo),
-        Some(NativeSignature::Ecdsa),
-    );
-    transaction.add_output(PartialOutput::new(
-        signer.get_address().script_pubkey(),
-        1,
-        parameters.borrower_nft_asset_id,
-    ));
-
-    active_offer.attach_partial_repayment(
-        &mut transaction,
-        active_offer_utxo,
-        None,
-        None,
-        amount_to_repay,
-    );
-
-    for principal_utxo in principal_utxos.utxos() {
-        transaction.add_input(
-            PartialInput::new(principal_utxo.clone()),
-            Some(NativeSignature::Ecdsa),
-        );
-    }
-
-    let debt_after = active_offer.get_current_debt();
-    let unlocked_collateral = terms.get_already_unlocked_collateral(debt_after);
-
-    transaction.add_output(PartialOutput::new(
-        signer.get_address().script_pubkey(),
-        unlocked_collateral,
-        parameters.collateral_asset_id,
-    ));
-
-    if principal_utxos.has_change() {
-        let change_output = PartialOutput::new(
-            signer.get_address().script_pubkey(),
-            principal_utxos.change_amount(),
-            parameters.principal_asset_id,
-        );
-
-        let change_output = if principal_utxos.any_confidential() {
-            change_output.with_blinding_key(signer.get_blinding_public_key())
-        } else {
-            change_output
-        };
-
-        transaction.add_output(change_output);
-    }
-
+    // A vault gets an output only when this repayment supplies it.
     let vaults = [
         (VaultType::Lender, parameters.get_lender_vault(debt_after)),
         (
@@ -544,15 +490,14 @@ pub async fn partially_repay_active_offer(
         ),
     ]
     .into_iter()
-    .map(|(vault_type, vault)| {
+    .filter_map(|(vault_type, vault)| {
         let script_pubkey = vault.get_script_pubkey();
         let vout = transaction
             .outputs()
             .iter()
-            .position(|output| output.script_pubkey == script_pubkey)
-            .context("vault output not found")?;
+            .position(|output| output.script_pubkey == script_pubkey)?;
 
-        Ok(RepaymentVault {
+        Some(RepaymentVault {
             vault_type,
             vout: vout as i32,
             amount: transaction.outputs()[vout].amount,
@@ -560,30 +505,37 @@ pub async fn partially_repay_active_offer(
             is_finalized: false,
         })
     })
-    .collect::<anyhow::Result<Vec<_>>>()?;
+    .collect::<Vec<_>>();
+    let lender_vault = vaults
+        .iter()
+        .find(|vault| vault.vault_type == VaultType::Lender)
+        .context("lender vault output not found")?;
+    let lender_vault_amount = lender_vault.amount;
+    let remaining_collateral = transaction.outputs()[CONTINUING_OFFER_VOUT as usize].amount;
 
     let receipt = signer.broadcast(&transaction)?;
     let repay_txid = receipt.txid();
     receipt.wait()?;
 
-    let remaining_collateral = terms.collateral_amount - unlocked_collateral;
-
-    index_repayment(
-        pool,
-        offer_id,
-        accept_txid,
-        repay_txid,
-        RepaymentOutcome::Partial {
-            continuing_offer_vout: CONTINUING_OFFER_VOUT,
-            current_debt: debt_after,
-            remaining_collateral,
-        },
-        &vaults,
-    )
-    .await?;
-
-    // The Borrower NFT comes back to the borrower @0, as the indexer's participant tracker records.
     let mut sql_tx = pool.begin().await?;
+
+    // Supplied vaults are spent into their new outputs, before those are indexed.
+    for old_vault in details.vaults.iter().filter(|old_vault| {
+        !old_vault.is_finalized
+            && vaults
+                .iter()
+                .any(|vault| vault.vault_type == old_vault.vault_type)
+    }) {
+        spend_offer_vault(
+            &mut sql_tx,
+            &outpoint(&old_vault.txid, old_vault.vout)?,
+            REPAYMENT_INDEX_HEIGHT,
+            repay_txid,
+        )
+        .await?;
+    }
+
+    // The Borrower NFT comes back to the borrower, as the indexer's participant tracker records.
     spend_participant_utxo(
         &mut sql_tx,
         &old_borrower_nft_outpoint,
@@ -598,18 +550,33 @@ pub async fn partially_repay_active_offer(
             participant_type: ParticipantType::Borrower,
             script_pubkey: signer.get_address().script_pubkey().to_bytes(),
             txid: repay_txid.as_byte_array().to_vec(),
-            vout: 0,
+            vout: BORROWER_NFT_VOUT,
             created_at_height: REPAYMENT_INDEX_HEIGHT as i64,
             spent_txid: None,
             spent_at_height: None,
         },
     )
     .await?;
+
     sql_tx.commit().await?;
+
+    index_repayment(
+        pool,
+        offer_id,
+        old_offer_outpoint,
+        repay_txid,
+        RepaymentOutcome::Partial {
+            continuing_offer_vout: CONTINUING_OFFER_VOUT,
+            current_debt: debt_after,
+            remaining_collateral,
+        },
+        &vaults,
+    )
+    .await?;
 
     Ok(PartialRepayment {
         remaining_collateral,
-        lender_vault_amount: vaults[0].amount,
+        lender_vault_amount,
     })
 }
 
