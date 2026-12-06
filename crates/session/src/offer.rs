@@ -117,19 +117,9 @@ impl Session {
         ))
     }
 
-    fn verified_active_offer(
-        &self,
-        info: &OfferListItemFull,
-    ) -> Result<LendingOffer, SessionError> {
-        let parameters = self.verified_offer_parameters(info)?;
-        let current_debt = parameters.offer_parameters.get_total_amount_to_repay();
-
-        Ok(LendingOffer::new_active(parameters, current_debt))
-    }
-
     /// Active offer at the indexer's `current_debt`. The value doesn't have to be trusted: the
     /// offer script commits to the debt, so a wrong one won't match any on-chain UTXO.
-    fn verified_active_offer_at_current_debt(
+    fn verified_active_offer(
         &self,
         info: &OfferListItemFull,
     ) -> Result<LendingOffer, SessionError> {
@@ -513,13 +503,21 @@ impl Session {
     }
 
     /// Liquidates an offer without repayments. A partially repaid offer is refused with
-    /// [`SessionError::ActiveOfferUtxoNotFound`], because burning the Lender NFT without emptying
+    /// [`SessionError::LenderVaultNotEmpty`], because burning the Lender NFT without emptying
     /// the active lender vault would lock its funds: use
     /// [`Session::liquidate_offer_and_claim_lender_vault`] for it.
     pub async fn liquidate_offer(&self, offer_id: &str) -> Result<FinalTransaction, SessionError> {
         let offer_details = self.indexer().get_offer(offer_id).await?;
         if offer_details.info.base.status != OfferStatus::Active {
             return Err(SessionError::OfferNotActive);
+        }
+
+        if offer_details
+            .vaults
+            .iter()
+            .any(|vault| vault.vault_type == VaultType::Lender && !vault.is_finalized)
+        {
+            return Err(SessionError::LenderVaultNotEmpty);
         }
 
         let active_offer = self.verified_active_offer(&offer_details.info)?;
@@ -547,7 +545,7 @@ impl Session {
             .find(|vault| vault.vault_type == VaultType::Lender && !vault.is_finalized)
             .ok_or(SessionError::LenderVaultNotFound)?;
 
-        let active_offer = self.verified_active_offer_at_current_debt(&offer_details.info)?;
+        let active_offer = self.verified_active_offer(&offer_details.info)?;
         let parameters = *active_offer.get_parameters();
 
         let mut transaction = self.build_liquidation(&offer_details, &active_offer)?;
@@ -605,9 +603,9 @@ impl Session {
             })
             .ok_or(SessionError::BorrowerNftUtxoNotFound)?;
 
-        let mut active_offer = self.verified_active_offer(&offer_details.info)?;
-        let parameters = *active_offer.get_parameters();
+        let parameters = self.verified_offer_parameters(&offer_details.info)?;
         let total_amount_to_repay = parameters.offer_parameters.get_total_amount_to_repay();
+        let mut active_offer = LendingOffer::new_active(parameters, total_amount_to_repay);
 
         let active_offer_utxo = self
             .provider()
@@ -701,8 +699,7 @@ impl Session {
             })
             .ok_or(SessionError::BorrowerNftUtxoNotFound)?;
 
-        let active_offer = self.verified_active_offer(&offer_details.info)?;
-        let parameters = *active_offer.get_parameters();
+        let parameters = self.verified_offer_parameters(&offer_details.info)?;
         let principal_asset_auth = parameters.get_principal_output_asset_auth();
 
         let borrower_principal_utxo = self

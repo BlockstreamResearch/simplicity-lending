@@ -618,7 +618,7 @@ async fn liquidate_offer_refuses_partially_repaid_offer() -> anyhow::Result<()> 
 
     let result = lender.liquidate_offer(&offer_id.to_string()).await;
 
-    assert!(matches!(result, Err(SessionError::ActiveOfferUtxoNotFound)));
+    assert!(matches!(result, Err(SessionError::LenderVaultNotEmpty)));
 
     server_handle.abort();
     Ok(())
