@@ -200,13 +200,12 @@ async fn repay_offer_fully_repays_partially_repaid_offer() -> anyhow::Result<()>
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
 
     let repayment = partially_repay_active_offer(
         &borrower,
         &pool,
         offer_id,
-        accept_txid,
         &offer.parameters,
         PARTIAL_REPAYMENT_AMOUNT,
     )
@@ -266,6 +265,168 @@ async fn repay_offer_fully_repays_partially_repaid_offer() -> anyhow::Result<()>
             }),
         "lender vault must be finalized with all of the lender's repayment"
     );
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn repay_offer_fully_repays_offer_after_two_partial_repayments() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let borrower = build_session(&context, &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+
+    let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
+    let (offer_id, offer) = setup_pending_offer(
+        &borrower,
+        &pool,
+        offer_params(
+            &borrower,
+            principal_asset_id,
+            DEFAULT_LOAN_EXPIRATION_OFFSET,
+        )?,
+    )
+    .await?;
+
+    fund_asset_outputs(
+        &borrower,
+        lender.signer(),
+        principal_asset_id,
+        &[TEST_PRINCIPAL_AMOUNT],
+    )?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+
+    let first = partially_repay_active_offer(
+        &borrower,
+        &pool,
+        offer_id,
+        &offer.parameters,
+        PARTIAL_REPAYMENT_AMOUNT,
+    )
+    .await?;
+    let second = partially_repay_active_offer(
+        &borrower,
+        &pool,
+        offer_id,
+        &offer.parameters,
+        PARTIAL_REPAYMENT_AMOUNT,
+    )
+    .await?;
+    assert!(second.remaining_collateral < first.remaining_collateral);
+    assert!(second.lender_vault_amount > first.lender_vault_amount);
+
+    let terms = offer.parameters.offer_parameters;
+    let expected_lender_vault_amount =
+        terms.get_total_amount_to_repay() - terms.get_total_protocol_fee();
+
+    let repay_tx = borrower.repay_offer(&offer_id.to_string()).await?;
+    let receipt = borrower.signer().broadcast(&repay_tx)?;
+    let repay_txid = receipt.txid();
+    receipt.wait()?;
+
+    assert!(
+        borrower
+            .signer()
+            .get_utxos_asset(offer.parameters.collateral_asset_id)?
+            .iter()
+            .any(|utxo| {
+                utxo.outpoint.txid == repay_txid
+                    && utxo.outpoint.vout == 2
+                    && utxo.amount().unwrap() == second.remaining_collateral
+            }),
+        "remaining collateral must be returned to the borrower's wallet"
+    );
+    assert!(
+        borrower
+            .signer()
+            .get_provider()?
+            .fetch_scripthash_utxos(&offer.parameters.get_lender_vault(0).get_script_pubkey())?
+            .iter()
+            .any(|utxo| {
+                utxo.outpoint.txid == repay_txid
+                    && utxo.explicit_amount() == expected_lender_vault_amount
+            }),
+        "lender vault must be finalized with all of the lender's repayment"
+    );
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn partially_repay_offer_rejects_zero_and_full_debt_amounts() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let borrower = build_session(&context, &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+
+    let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
+    let (offer_id, offer) = setup_pending_offer(
+        &borrower,
+        &pool,
+        offer_params(
+            &borrower,
+            principal_asset_id,
+            DEFAULT_LOAN_EXPIRATION_OFFSET,
+        )?,
+    )
+    .await?;
+
+    fund_asset_outputs(
+        &borrower,
+        lender.signer(),
+        principal_asset_id,
+        &[TEST_PRINCIPAL_AMOUNT],
+    )?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+
+    let current_debt = offer
+        .parameters
+        .offer_parameters
+        .get_total_amount_to_repay();
+
+    for amount_to_repay in [0, current_debt] {
+        let result = borrower
+            .partially_repay_offer(&offer_id.to_string(), amount_to_repay)
+            .await;
+
+        assert!(
+            matches!(result, Err(SessionError::InvalidRepaymentAmount)),
+            "amount {amount_to_repay} must be rejected"
+        );
+    }
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn partially_repay_offer_returns_offer_not_active_for_pending_offer() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let borrower = build_session(&context, &indexer_url);
+
+    let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
+    let (offer_id, _offer) = setup_pending_offer(
+        &borrower,
+        &pool,
+        offer_params(
+            &borrower,
+            principal_asset_id,
+            DEFAULT_LOAN_EXPIRATION_OFFSET,
+        )?,
+    )
+    .await?;
+
+    let result = borrower
+        .partially_repay_offer(&offer_id.to_string(), PARTIAL_REPAYMENT_AMOUNT)
+        .await;
+
+    assert!(matches!(result, Err(SessionError::OfferNotActive)));
 
     server_handle.abort();
     Ok(())

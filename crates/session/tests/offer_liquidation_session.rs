@@ -680,13 +680,12 @@ async fn setup_partially_repaid_offer(
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(lender, pool, offer_id, &offer).await?;
+    accept_pending_offer(lender, pool, offer_id, &offer).await?;
 
     let repayment = partially_repay_active_offer(
         borrower,
         pool,
         offer_id,
-        accept_txid,
         &offer.parameters,
         PARTIAL_REPAYMENT_AMOUNT,
     )

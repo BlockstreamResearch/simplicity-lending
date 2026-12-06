@@ -595,6 +595,32 @@ impl Session {
         self.build_repayment(&offer_details, active_offer, current_debt)
     }
 
+    /// Repays a part of an active offer's current debt and unlocks the collateral share of it.
+    /// Use [`Session::repay_offer`] to repay the whole debt.
+    pub async fn partially_repay_offer(
+        &self,
+        offer_id: &str,
+        amount_to_repay: u64,
+    ) -> Result<FinalTransaction, SessionError> {
+        let offer_details = self.indexer().get_offer(offer_id).await?;
+        if offer_details.info.base.status != OfferStatus::Active {
+            return Err(SessionError::OfferNotActive);
+        }
+
+        let active_offer = self.verified_active_offer(&offer_details.info)?;
+        let current_debt = active_offer.get_current_debt();
+        let terms = active_offer.get_parameters().offer_parameters;
+
+        if amount_to_repay == 0
+            || amount_to_repay >= current_debt
+            || terms.get_repaid_lender_amount(current_debt, amount_to_repay) == 0
+        {
+            return Err(SessionError::InvalidRepaymentAmount);
+        }
+
+        self.build_repayment(&offer_details, active_offer, amount_to_repay)
+    }
+
     /// Repays `amount_to_repay` of the active offer's current debt: the whole of it burns the
     /// Borrower NFT and returns the remaining collateral, a part returns the NFT to the signer and
     /// unlocks the collateral share of that part.

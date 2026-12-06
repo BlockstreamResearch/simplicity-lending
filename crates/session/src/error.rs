@@ -68,6 +68,11 @@ pub enum SessionError {
     #[error("Protocol fee vault not found")]
     ProtocolFeeVaultNotFound,
 
+    #[error(
+        "Repayment amount must be positive, below the current debt and leave a share for the lender"
+    )]
+    InvalidRepaymentAmount,
+
     #[error("Offer has an active lender vault: use liquidate_offer_and_claim_lender_vault")]
     LenderVaultNotEmpty,
 
