@@ -1,6 +1,7 @@
 use std::str::FromStr;
 
 use lending_contracts::programs::asset_auth::AssetAuthWitnessParams;
+use lending_contracts::programs::asset_auth_vault::AssetAuthVault;
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
@@ -512,15 +513,10 @@ impl Session {
             return Err(SessionError::OfferNotActive);
         }
 
-        if offer_details
-            .vaults
-            .iter()
-            .any(|vault| vault.vault_type == VaultType::Lender && !vault.is_finalized)
-        {
+        let active_offer = self.verified_active_offer(&offer_details.info)?;
+        if active_offer.has_lender_vault() {
             return Err(SessionError::LenderVaultNotEmpty);
         }
-
-        let active_offer = self.verified_active_offer(&offer_details.info)?;
 
         self.build_liquidation(&offer_details, &active_offer)
     }
@@ -539,29 +535,14 @@ impl Session {
             return Err(SessionError::OfferNotActive);
         }
 
-        let lender_vault_outpoint = offer_details
-            .vaults
-            .iter()
-            .find(|vault| vault.vault_type == VaultType::Lender && !vault.is_finalized)
-            .ok_or(SessionError::LenderVaultNotFound)?;
-
         let active_offer = self.verified_active_offer(&offer_details.info)?;
         let parameters = *active_offer.get_parameters();
 
-        let mut transaction = self.build_liquidation(&offer_details, &active_offer)?;
-
         let active_lender_vault = active_offer.get_lender_vault();
+        let lender_vault_utxo =
+            self.fetch_active_vault_utxo(&offer_details, VaultType::Lender, &active_lender_vault)?;
 
-        let lender_vault_utxo = self
-            .provider()
-            .fetch_scripthash_utxos(&active_lender_vault.get_script_pubkey())?
-            .into_iter()
-            .find(|utxo| {
-                utxo.outpoint.vout == lender_vault_outpoint.vout
-                    && utxo.outpoint.txid.to_string() == lender_vault_outpoint.txid
-                    && utxo.txout.asset.explicit() == Some(parameters.principal_asset_id)
-            })
-            .ok_or(SessionError::LenderVaultNotFound)?;
+        let mut transaction = self.build_liquidation(&offer_details, &active_offer)?;
 
         let principal_amount = lender_vault_utxo.explicit_amount();
 
@@ -633,7 +614,6 @@ impl Session {
         let parameters = *active_offer.get_parameters();
         let terms = parameters.offer_parameters;
         let current_debt = active_offer.get_current_debt();
-        let is_full_repayment = amount_to_repay == current_debt;
 
         let active_offer_outpoint = offer_details
             .utxos
@@ -671,31 +651,27 @@ impl Session {
             })
             .ok_or(SessionError::BorrowerNftUtxoNotFound)?;
 
-        let lender_vault_utxo = if active_offer.has_lender_vault() {
-            Some(self.fetch_active_vault_utxo(
-                offer_details,
-                VaultType::Lender,
-                &active_offer.get_lender_vault().get_script_pubkey(),
-                parameters.principal_asset_id,
-                SessionError::LenderVaultNotFound,
-            )?)
-        } else {
-            None
-        };
-        let protocol_fee_vault_utxo =
-            if terms.get_repaid_protocol_fee(current_debt, amount_to_repay) > 0
-                && active_offer.has_protocol_fee_vault()
-            {
-                Some(self.fetch_active_vault_utxo(
+        // The protocol fee vault is finalized once the whole fee is repaid.
+        let lender_vault_utxo = active_offer
+            .has_lender_vault()
+            .then(|| {
+                self.fetch_active_vault_utxo(
+                    offer_details,
+                    VaultType::Lender,
+                    &active_offer.get_lender_vault(),
+                )
+            })
+            .transpose()?;
+        let protocol_fee_vault_utxo = (active_offer.has_protocol_fee_vault()
+            && terms.get_repaid_protocol_fee(current_debt, amount_to_repay) > 0)
+            .then(|| {
+                self.fetch_active_vault_utxo(
                     offer_details,
                     VaultType::ProtocolFee,
-                    &active_offer.get_protocol_fee_vault().get_script_pubkey(),
-                    parameters.principal_asset_id,
-                    SessionError::ProtocolFeeVaultNotFound,
-                )?)
-            } else {
-                None
-            };
+                    &active_offer.get_protocol_fee_vault(),
+                )
+            })
+            .transpose()?;
 
         let principal_utxos = select_utxos_for_amount(
             self.signer()
@@ -705,12 +681,11 @@ impl Session {
         )
         .ok_or(SessionError::PrincipalUtxoNotFound)?;
 
-        let collateral_to_return = if is_full_repayment {
-            active_offer_utxo.explicit_amount()
-        } else {
-            terms.get_already_unlocked_collateral(current_debt - amount_to_repay)
-                - terms.get_already_unlocked_collateral(current_debt)
-        };
+        // The covenant keeps `collateral_amount - unlocked(current_debt)` in the offer, so a full
+        // repayment unlocks all that is left.
+        let collateral_to_unlock = terms
+            .get_already_unlocked_collateral(current_debt - amount_to_repay)
+            - terms.get_already_unlocked_collateral(current_debt);
 
         let mut transaction = FinalTransaction::new();
 
@@ -718,7 +693,7 @@ impl Session {
             PartialInput::new(borrower_nft_utxo),
             Some(NativeSignature::Ecdsa),
         );
-        if !is_full_repayment {
+        if amount_to_repay < current_debt {
             // The covenant expects the returned Borrower NFT right before the offer's outputs.
             transaction.add_output(PartialOutput::new(
                 self.signer().get_address().script_pubkey(),
@@ -745,7 +720,7 @@ impl Session {
         transaction.add_output(
             PartialOutput::new(
                 self.signer().get_confidential_address().script_pubkey(),
-                collateral_to_return,
+                collateral_to_unlock,
                 parameters.collateral_asset_id,
             )
             .with_blinding_key(self.signer().get_blinding_public_key()),
@@ -768,15 +743,18 @@ impl Session {
         Ok(transaction)
     }
 
-    /// The offer's unfinalized vault of `vault_type`, fetched at `script_pubkey`.
+    /// The offer's unfinalized vault of `vault_type`, fetched in the `vault` state.
     fn fetch_active_vault_utxo(
         &self,
         offer_details: &OfferDetailsResponse,
         vault_type: VaultType,
-        script_pubkey: &Script,
-        principal_asset_id: AssetId,
-        not_found: SessionError,
+        vault: &AssetAuthVault,
     ) -> Result<UTXO, SessionError> {
+        let not_found = match vault_type {
+            VaultType::Lender => SessionError::LenderVaultNotFound,
+            VaultType::ProtocolFee => SessionError::ProtocolFeeVaultNotFound,
+        };
+
         let Some(vault_outpoint) = offer_details
             .vaults
             .iter()
@@ -786,12 +764,12 @@ impl Session {
         };
 
         self.provider()
-            .fetch_scripthash_utxos(script_pubkey)?
+            .fetch_scripthash_utxos(&vault.get_script_pubkey())?
             .into_iter()
             .find(|utxo| {
                 utxo.outpoint.vout == vault_outpoint.vout
                     && utxo.outpoint.txid.to_string() == vault_outpoint.txid
-                    && utxo.txout.asset.explicit() == Some(principal_asset_id)
+                    && utxo.txout.asset.explicit() == Some(vault.get_parameters().vault_asset_id)
             })
             .ok_or(not_found)
     }

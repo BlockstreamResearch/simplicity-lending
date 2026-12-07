@@ -15,12 +15,14 @@ use utils::{
     accept_pending_offer, assert_offer_status, build_session, build_session_with_signer,
     cancel_pending_offer, claim_borrower_principal, claim_lender_vault, create_active_factory,
     fund_asset_outputs, fund_policy_output, issue_asset, liquidate_active_offer, offer_params,
-    remove_factory_and_index_it, repay_active_offer, setup_it_context_pool, setup_pending_offer,
-    setup_pending_offer_with_existing_factory, start_indexer_api, transfer_factory_auth_and_index,
+    partially_repay_active_offer, remove_factory_and_index_it, repay_active_offer,
+    setup_it_context_pool, setup_pending_offer, setup_pending_offer_with_existing_factory,
+    start_indexer_api, transfer_factory_auth_and_index,
 };
 
 const BORROWER_PRINCIPAL_ASSET_SUPPLY: u64 = 30_000;
 const LIQUIDATION_LOAN_EXPIRATION_OFFSET: u32 = 20;
+const PARTIAL_REPAYMENT_AMOUNT: u64 = 3_000;
 
 async fn setup_pending_offer_using_first_active_factory(
     borrower: &Session,
@@ -84,8 +86,7 @@ async fn full_loan_cycle_with_claim_principal_completes_to_claimed() -> anyhow::
     claim_borrower_principal(&borrower, &pool, offer_id, &offer, accept_txid).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -125,8 +126,64 @@ async fn full_loan_cycle_without_claim_principal_completes_to_claimed() -> anyho
     let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
+    assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
+
+    claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
+    assert_offer_status(&borrower, offer_id, OfferStatus::Claimed).await?;
+
+    server_handle.abort();
+    Ok(())
+}
+
+// The first partial repayment covers the whole fee and creates both vaults, the second one only
+// supplies the lender vault, and the full repayment finalizes it.
+#[tokio::test]
+#[serial]
+async fn full_loan_cycle_with_partial_repayments_completes_to_claimed() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let borrower = build_session(&context, &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+
+    let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
+    let (offer_id, offer) = setup_pending_offer(
+        &borrower,
+        &pool,
+        offer_params(
+            &borrower,
+            principal_asset_id,
+            DEFAULT_LOAN_EXPIRATION_OFFSET,
+        )?,
+    )
+    .await?;
+    assert_offer_status(&borrower, offer_id, OfferStatus::Pending).await?;
+
+    fund_asset_outputs(
+        &borrower,
+        lender.signer(),
+        principal_asset_id,
+        &[TEST_PRINCIPAL_AMOUNT],
+    )?;
+    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
+
+    claim_borrower_principal(&borrower, &pool, offer_id, &offer, accept_txid).await?;
+    assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
+
+    for _ in 0..2 {
+        partially_repay_active_offer(
+            &borrower,
+            &pool,
+            offer_id,
+            &offer.parameters,
+            PARTIAL_REPAYMENT_AMOUNT,
+        )
+        .await?;
+        assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
+    }
+
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -282,8 +339,7 @@ async fn same_factory_supports_two_sequential_full_loan_cycles() -> anyhow::Resu
         assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
         claim_borrower_principal(&borrower, &pool, offer_id, &offer, accept_txid).await?;
-        let repay_txid =
-            repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+        let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
         assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
         claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -336,14 +392,7 @@ async fn parallel_pending_offers_cancel_one_does_not_block_the_other() -> anyhow
     )?;
     let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_b_id, &offer_b).await?;
     claim_borrower_principal(&borrower, &pool, offer_b_id, &offer_b, accept_txid).await?;
-    let repay_txid = repay_active_offer(
-        &borrower,
-        &pool,
-        offer_b_id,
-        accept_txid,
-        &offer_b.parameters,
-    )
-    .await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_b_id, &offer_b.parameters).await?;
     claim_lender_vault(&lender, &pool, offer_b_id, accept_txid, repay_txid).await?;
 
     assert_offer_status(&borrower, offer_b_id, OfferStatus::Claimed).await?;
