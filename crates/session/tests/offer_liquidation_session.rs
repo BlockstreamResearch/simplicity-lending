@@ -8,7 +8,7 @@ use simplex::simplicityhl::elements::AssetId;
 use sqlx::PgPool;
 
 use utils::{
-    DEFAULT_LOAN_EXPIRATION_OFFSET, OfferCreation, PartialRepayment, TEST_PRINCIPAL_AMOUNT,
+    DEFAULT_LOAN_EXPIRATION_OFFSET, OfferCreation, Repayment, TEST_PRINCIPAL_AMOUNT,
     accept_pending_offer, assert_offer_status, build_session, build_session_with_signer,
     claim_lender_vault, dummy_principal_asset_id, fund_asset_outputs, issue_asset,
     liquidate_active_offer, offer_params, partially_repay_active_offer, repay_active_offer,
@@ -302,10 +302,10 @@ async fn liquidate_offer_fails_on_repaid_offer() -> anyhow::Result<()> {
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     let result = lender.liquidate_offer(&offer_id.to_string()).await;
@@ -347,8 +347,7 @@ async fn liquidate_offer_fails_on_claimed_offer() -> anyhow::Result<()> {
     let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -618,7 +617,7 @@ async fn liquidate_offer_refuses_partially_repaid_offer() -> anyhow::Result<()> 
 
     let result = lender.liquidate_offer(&offer_id.to_string()).await;
 
-    assert!(matches!(result, Err(SessionError::ActiveOfferUtxoNotFound)));
+    assert!(matches!(result, Err(SessionError::LenderVaultNotEmpty)));
 
     server_handle.abort();
     Ok(())
@@ -652,7 +651,7 @@ struct PartiallyRepaidOffer {
     offer_id: i64,
     offer: OfferCreation,
     principal_asset_id: AssetId,
-    repayment: PartialRepayment,
+    repayment: Repayment,
 }
 
 /// Creates an offer, has `lender` accept it and `borrower` repay `PARTIAL_REPAYMENT_AMOUNT` of it,
@@ -680,13 +679,12 @@ async fn setup_partially_repaid_offer(
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(lender, pool, offer_id, &offer).await?;
+    accept_pending_offer(lender, pool, offer_id, &offer).await?;
 
     let repayment = partially_repay_active_offer(
         borrower,
         pool,
         offer_id,
-        accept_txid,
         &offer.parameters,
         PARTIAL_REPAYMENT_AMOUNT,
     )
