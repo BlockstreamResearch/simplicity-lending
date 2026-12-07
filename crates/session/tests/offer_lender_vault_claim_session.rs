@@ -42,9 +42,8 @@ async fn repaid_offer_api_returns_lender_vault_for_claim() -> anyhow::Result<()>
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
 
     let expected_lender_amount = offer
         .parameters
@@ -96,8 +95,8 @@ async fn claim_lender_vault_burns_nft_and_unlocks_principal() -> anyhow::Result<
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
-    repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
 
     let expected_principal = offer
         .parameters
@@ -333,8 +332,7 @@ async fn claim_lender_vault_fails_on_already_claimed_offer() -> anyhow::Result<(
     let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -423,10 +421,10 @@ async fn borrower_cannot_claim_lender_vault_on_repaid_offer() -> anyhow::Result<
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     let result = borrower.claim_lender_vault(&offer_id.to_string()).await;
