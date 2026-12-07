@@ -29,3 +29,4 @@ smplx-std = { workspace = true }
 
 [dev-dependencies]
 anyhow = "1"
+smplx-std = { workspace = true, features = ["test"] }

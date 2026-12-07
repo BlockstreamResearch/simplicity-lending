@@ -2,6 +2,6 @@
 
 #![allow(clippy::all)]
 #[rustfmt::skip]
-pub mod tests;
-#[rustfmt::skip]
 pub mod contracts;
+#[rustfmt::skip]
+pub mod tests;

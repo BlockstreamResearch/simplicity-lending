@@ -8,7 +8,7 @@ RUN apt-get update \
 # Install the `simplex` binary (package smplx-cli) straight from the smplx repo, at the same
 # version as CI (.github/actions/build-contracts) and the smplx-std dependency. cargo resolves
 # the tag itself, avoiding simplexup's `git clone --revision` (needs git >=2.49) + jq.
-ENV SIMPLEX_VERSION=0.2.0
+ENV SIMPLEX_VERSION=0.3.0
 RUN cargo install --locked --git https://github.com/BlockstreamResearch/smplx --tag "v${SIMPLEX_VERSION}" smplx-cli
 
 WORKDIR /app
