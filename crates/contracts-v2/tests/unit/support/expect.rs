@@ -38,7 +38,7 @@ pub fn rejects(program: &Program, witness: impl Into<WitnessValues>, reason: Rej
 fn outcome(program: &Program, witness: impl Into<WitnessValues>) -> Result<(), Rejection> {
     let execution = match execution::run(program, witness) {
         Ok(()) => return Ok(()),
-        Err(ProgramError::Pruning(execution) | ProgramError::Execution(execution)) => execution,
+        Err(ProgramError::Pruning(execution)) => execution,
         Err(other) => panic!("the case failed before the program ran: {other}"),
     };
 

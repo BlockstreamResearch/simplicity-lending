@@ -42,5 +42,5 @@ pub fn run(program: &Program, witness: impl Into<WitnessValues>) -> Result<(), P
         .extract_pst()
         .expect("the unit transaction is explicit");
 
-    program.execute(&pst, &witness, 0, &network).map(|_| ())
+    program.finalize(&pst, &witness, 0, &network).map(|_| ())
 }

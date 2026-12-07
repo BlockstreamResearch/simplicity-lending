@@ -22,13 +22,13 @@ pub fn rejects(context: &TestContext, ft: &FinalTransaction, covenant_input: usi
     let ft = chain::with_explicit_change(context, ft);
 
     match context.get_default_signer().finalize(&ft) {
-        Err(SignerError::CovenantExecution {
-            index,
-            source: ProgramError::Execution(_) | ProgramError::Pruning(_),
+        Err(SignerError::Program(ProgramError::ProgramExecution {
+            input_index,
+            source,
             ..
-        }) => assert_eq!(
-            index, covenant_input,
-            "the covenant at input {index} rejected, expected input {covenant_input}"
+        })) if matches!(*source, ProgramError::Pruning(_)) => assert_eq!(
+            input_index, covenant_input,
+            "the covenant at input {input_index} rejected, expected input {covenant_input}"
         ),
         Err(other) => panic!("the setup failed before the covenant ran: {other}"),
         Ok(_) => panic!("expected input {covenant_input} to reject, but the transaction is valid"),
