@@ -69,6 +69,14 @@ pub fn storage_hash(
     jet::sha_256_ctx_8_finalize(ctx)
 }
 
+/// Script hash of the LendingOffer program with `tapleaf_hash` holding `storage`.
+pub fn offer_script_hash(
+    tapleaf_hash: u256,
+    storage: OfferStorage
+) -> u256 {
+    get_script_hash_with_single_slot(tapleaf_hash, storage_hash(storage))
+}
+
 /// Script hash of the current program holding `storage`.
 pub fn script_hash_for(storage: OfferStorage) -> u256 {
     get_script_hash_with_single_slot(jet::tapleaf_hash(), storage_hash(storage))
@@ -207,6 +215,17 @@ pub fn get_offer_end_time(storage: OfferStorage) -> u64 {
 }
 
 // Transitions
+
+/// A new offer with `terms` between `parties`: pending, without a vault, and with nothing
+/// repaid, unlocked or owed yet.
+pub fn pending_offer(
+    terms: OfferTerms,
+    parties: OfferParties
+) -> OfferStorage {
+    let state: OfferState = (false, 0, 0, 0, 0, false, 0);
+
+    (state, terms, parties)
+}
 
 /// The offer becomes active at `acceptance_time`.
 pub fn with_acceptance(

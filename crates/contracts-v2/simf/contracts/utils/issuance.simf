@@ -1,0 +1,17 @@
+use std::lib::asserts::assert_eq_64;
+use std::lib::binary::not;
+
+/// The asset ID of the NFT the input at `input_index` issues: a new issuance of exactly one
+/// explicit unit without reissuance tokens.
+pub fn issued_nft_asset_id(input_index: u32) -> u256 {
+    let is_reissuance: bool = unwrap(unwrap(jet::issuance(input_index)));
+    assert!(not(is_reissuance));
+
+    let amount: Amount1 = unwrap(unwrap(jet::issuance_asset_amount(input_index)));
+    assert_eq_64(unwrap_right::<(u1, u256)>(amount), 1);
+
+    let token_amount: TokenAmount1 = unwrap(unwrap(jet::issuance_token_amount(input_index)));
+    assert_eq_64(unwrap_right::<(u1, u256)>(token_amount), 0);
+
+    unwrap(unwrap(jet::issuance_asset(input_index)))
+}

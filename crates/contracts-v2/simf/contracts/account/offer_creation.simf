@@ -1,0 +1,225 @@
+use std::lib::asserts::{assert_eq_32, assert_eq_256};
+use std::lib::binary::not;
+use std::lib::op_return::is_output_op_return;
+use std::lib::u64::math::{add_64, gt_64};
+use std::lib::utxo::asserts::asset_id::assert_explicit_output_asset_id;
+use std::lib::utxo::asserts::asset_id_with_amount::{
+    assert_explicit_input_asset_id_with_amount,
+    assert_explicit_output_asset_id_with_amount
+};
+use std::lib::utxo::getters::asset_id_with_amount::{
+    get_explicit_current_asset_id_with_amount,
+    get_explicit_output_asset_id_with_amount
+};
+use std::lib::utxo::getters::script_hash::get_output_script_hash;
+
+use crate::contracts::account::metadata::{OfferCreationParams, contract_id, metadata_script_hash};
+use crate::contracts::offer::debt::get_accumulated_fees;
+use crate::contracts::offer::storage::{
+    OfferStorage,
+    OfferTerms,
+    OfferParties,
+    offer_script_hash,
+    pending_offer
+};
+use crate::contracts::utils::auth::script_auth_script_hash;
+use crate::contracts::utils::issuance::issued_nft_asset_id;
+
+// Layout
+//
+// | # | Input                                        | Output                    |
+// |---|----------------------------------------------|---------------------------|
+// | 0 | account auth, issues the creator NFT         | account auth              |
+// | 1 | lending account, issues the counterparty NFT | lending account           |
+// | 2 | funding, issues the offer asset              | creator NFT               |
+// | 3 |                                              | counterparty NFT under SA |
+// | 4 |                                              | locked asset under SA     |
+// | 5 |                                              | pending offer             |
+// | 6 |                                              | offer metadata            |
+//
+// The creator is the borrower of a borrower offer, who locks the collateral, and the lender of a
+// lender offer, who locks the principal. Other inputs and outputs, such as more funding and
+// change, are not checked.
+
+// (account_auth, lending_account, funding)
+pub type OfferCreationInputs = (u32, u32, u32);
+
+pub fn offer_creation_inputs() -> OfferCreationInputs {
+    (0, 1, 2)
+}
+
+// (account_auth, lending_account, creator_nft, counterparty_nft, locked_asset, offer, metadata)
+pub type OfferCreationOutputs = (u32, u32, u32, u32, u32, u32, u32);
+
+pub fn offer_creation_outputs() -> OfferCreationOutputs {
+    (0, 1, 2, 3, 4, 5, 6)
+}
+
+/// The asset the creator locks in a new offer: the collateral of a borrower offer or the
+/// principal of a lender offer.
+fn locked_asset_id(is_borrower_offer: bool) -> u256 {
+    match is_borrower_offer {
+        true => param::COLLATERAL_ASSET_ID,
+        false => param::PRINCIPAL_ASSET_ID,
+    }
+}
+
+/// The longest offer duration, in seconds: about 136 years. Acceptance times stay far below
+/// 2^32 for the next decades, so the end of the term always fits a u64 and the lender can
+/// liquidate once it passes.
+pub fn max_offer_duration() -> u64 {
+    4294967295
+}
+
+/// The terms keep the offer serviceable: the end of the term fits a u64, and so does the whole
+/// debt over the term, so repayment and third party liquidation can compute the debt at least
+/// until the term ends.
+pub fn assert_serviceable_terms(
+    principal_amount: u64,
+    offer_duration: u64,
+    interest_rate: u64
+) {
+    assert!(jet::le_64(offer_duration, max_offer_duration()));
+
+    let full_term_interest: u64 = get_accumulated_fees(
+        principal_amount,
+        interest_rate,
+        0,
+        offer_duration
+    );
+    let _: u64 = add_64(principal_amount, full_term_interest);
+}
+
+/// The account auth input proves the owner of this account: one unit of the account asset that
+/// moves on to the account auth output.
+fn assert_account_auth_kept(
+    account_auth_input: u32,
+    account_auth_output: u32,
+    account_asset_id: u256
+) {
+    assert_explicit_input_asset_id_with_amount(account_auth_input, account_asset_id, 1);
+    assert_explicit_output_asset_id_with_amount(account_auth_output, account_asset_id, 1);
+
+    assert!(not(is_output_op_return(account_auth_output)));
+}
+
+/// The lending account moves on to `lending_account_output` unchanged: the same asset, amount and
+/// script.
+fn assert_lending_account_kept(
+    lending_account_output: u32,
+    account_asset_id: u256,
+    account_amount: u64
+) {
+    assert_explicit_output_asset_id_with_amount(
+        lending_account_output,
+        account_asset_id,
+        account_amount
+    );
+    assert_eq_256(get_output_script_hash(lending_account_output), jet::current_script_hash());
+}
+
+/// The account owner creates a pending offer: a borrower offer when `is_borrower_offer` is set,
+/// otherwise a lender offer.
+///
+/// The transaction issues three NFTs: the creator NFT, which goes to the creator; the counterparty
+/// NFT, locked under the ScriptAuth of the offer until someone accepts it; and the offer asset,
+/// which the pending offer holds.
+pub fn create_offer(
+    is_borrower_offer: bool,
+    params: OfferCreationParams
+) {
+    let (
+        requested_amount,
+        offer_duration,
+        interest_rate,
+        liquidation_loan_to_value
+    ): OfferCreationParams = params;
+    let (
+        account_auth_input,
+        lending_account_input,
+        funding_input
+    ): OfferCreationInputs = offer_creation_inputs();
+    let (
+        account_auth_output,
+        lending_account_output,
+        creator_nft_output,
+        counterparty_nft_output,
+        locked_asset_output,
+        offer_output,
+        metadata_output
+    ): OfferCreationOutputs = offer_creation_outputs();
+
+    assert_eq_32(jet::current_index(), lending_account_input);
+    assert!(not(jet::eq_256(param::COLLATERAL_ASSET_ID, param::PRINCIPAL_ASSET_ID)));
+
+    let (account_asset_id, account_amount): (u256, u64) = get_explicit_current_asset_id_with_amount();
+
+    assert_account_auth_kept(account_auth_input, account_auth_output, account_asset_id);
+    assert_lending_account_kept(lending_account_output, account_asset_id, account_amount);
+
+    let creator_asset_id: u256 = issued_nft_asset_id(account_auth_input);
+    let counterparty_asset_id: u256 = issued_nft_asset_id(lending_account_input);
+    let offer_asset_id: u256 = issued_nft_asset_id(funding_input);
+
+    assert_explicit_output_asset_id(creator_nft_output, creator_asset_id);
+    assert!(not(is_output_op_return(creator_nft_output)));
+
+    assert_explicit_output_asset_id(counterparty_nft_output, counterparty_asset_id);
+    assert_explicit_output_asset_id(offer_output, offer_asset_id);
+
+    let (
+        output_asset_id,
+        locked_amount
+    ): (u256, u64) = get_explicit_output_asset_id_with_amount(locked_asset_output);
+
+    assert_eq_256(output_asset_id, locked_asset_id(is_borrower_offer));
+    assert!(gt_64(locked_amount, 0));
+
+    assert!(gt_64(requested_amount, 0));
+    assert!(gt_64(offer_duration, 0));
+    assert!(gt_64(liquidation_loan_to_value, 0));
+
+    let (
+        collateral_amount,
+        principal_amount,
+        lender_asset_id,
+        borrower_asset_id
+    ): (u64, u64, u256, u256) = match is_borrower_offer {
+        true => (locked_amount, requested_amount, counterparty_asset_id, creator_asset_id),
+        false => (requested_amount, locked_amount, creator_asset_id, counterparty_asset_id),
+    };
+
+    assert_serviceable_terms(principal_amount, offer_duration, interest_rate);
+
+    let terms: OfferTerms = (
+        is_borrower_offer,
+        collateral_amount,
+        principal_amount,
+        offer_duration,
+        interest_rate,
+        liquidation_loan_to_value
+    );
+    let parties: OfferParties = (lender_asset_id, borrower_asset_id);
+    let storage: OfferStorage = pending_offer(terms, parties);
+
+    let new_offer_script_hash: u256 = offer_script_hash(param::LENDING_OFFER_TAPLEAF_HASH, storage);
+
+    assert_eq_256(get_output_script_hash(offer_output), new_offer_script_hash);
+
+    let script_auth_hash: u256 = script_auth_script_hash(
+        param::SCRIPT_AUTH_TAPLEAF_HASH,
+        new_offer_script_hash
+    );
+
+    assert_eq_256(get_output_script_hash(counterparty_nft_output), script_auth_hash);
+    assert_eq_256(get_output_script_hash(locked_asset_output), script_auth_hash);
+
+    assert_eq_256(
+        get_output_script_hash(metadata_output),
+        metadata_script_hash(
+            contract_id(param::LENDING_OFFER_TAPLEAF_HASH),
+            is_borrower_offer,
+            params
+        )
+    );
+}

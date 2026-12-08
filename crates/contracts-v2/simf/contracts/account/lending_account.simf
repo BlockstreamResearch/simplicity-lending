@@ -1,0 +1,16 @@
+use crate::contracts::account::metadata::OfferCreationParams;
+use crate::contracts::account::offer_creation::create_offer;
+
+// (borrower offer creation, lender offer creation)
+type OfferCreationPath = Either<OfferCreationParams, OfferCreationParams>;
+
+fn main() {
+    match witness::PATH {
+        Left(params: OfferCreationParams) => {
+            create_offer(true, params)
+        },
+        Right(params: OfferCreationParams) => {
+            create_offer(false, params)
+        }
+    }
+}

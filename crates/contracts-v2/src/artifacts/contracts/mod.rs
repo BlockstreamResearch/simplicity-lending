@@ -6,6 +6,8 @@ pub mod asset_auth;
 #[rustfmt::skip]
 pub mod script_auth;
 #[rustfmt::skip]
+pub mod account;
+#[rustfmt::skip]
 pub mod vault;
 #[rustfmt::skip]
 pub mod offer;
