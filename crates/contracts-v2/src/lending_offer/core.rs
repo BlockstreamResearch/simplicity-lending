@@ -1,6 +1,7 @@
+use simplex::program::Program;
 use simplex::provider::SimplicityNetwork;
 use simplex::simplicityhl::elements::{AssetId, Script};
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, ProgramInput, UTXO};
+use simplex::transaction::{FinalTransaction, PartialOutput, UTXO};
 
 use crate::artifacts::contracts::offer::lending_offer::LendingOfferProgram;
 use crate::asset_auth::{AssetAuth, AssetAuthStorage};
@@ -10,6 +11,7 @@ use crate::lending_offer::{
     LendingOfferWitnessBranch, PriceWitness, VaultPayment, is_liquidatable,
 };
 use crate::script_auth::{ScriptAuth, ScriptAuthStorage};
+use crate::utils::program::{attach_program_input, with_storage};
 use crate::utils::rate::apply_rate;
 use crate::utils::transaction::next_input_index;
 
@@ -47,7 +49,7 @@ pub struct ActiveOfferUtxos {
 /// caller adds the other inputs and outputs in the order of the path. A path that keeps the offer returns it
 /// in the next state, whose [`attach_creation`](Self::attach_creation) adds its outputs.
 pub struct LendingOffer {
-    program: LendingOfferProgram,
+    program: Program,
     parameters: LendingOfferParameters,
     storage: LendingOfferStorage,
     lending_offer_asset_id: AssetId,
@@ -63,13 +65,36 @@ impl LendingOffer {
         lending_offer_asset_id: AssetId,
         network: SimplicityNetwork,
     ) -> Self {
-        let mut program = LendingOfferProgram::new(parameters.build_arguments())
-            .with_storage_capacity(LendingOfferStorage::SLOTS);
+        Self::with_program(
+            Self::program(&parameters),
+            parameters,
+            storage,
+            lending_offer_asset_id,
+            network,
+        )
+    }
 
-        storage.apply(&mut program);
+    /// The LendingOffer program with `parameters`, without storage. It compiles on first use, and
+    /// its clones share the compilation.
+    #[must_use]
+    pub fn program(parameters: &LendingOfferParameters) -> Program {
+        LendingOfferProgram::new(parameters.build_arguments())
+            .as_ref()
+            .clone()
+    }
 
+    /// As [`Self::new`], with `program`, the [`Self::program`] of `parameters`, so the offer does
+    /// not compile it again.
+    #[must_use]
+    pub fn with_program(
+        program: Program,
+        parameters: LendingOfferParameters,
+        storage: LendingOfferStorage,
+        lending_offer_asset_id: AssetId,
+        network: SimplicityNetwork,
+    ) -> Self {
         Self {
-            program,
+            program: with_storage(program, &storage),
             parameters,
             storage,
             lending_offer_asset_id,
@@ -359,13 +384,11 @@ impl LendingOffer {
         offer_utxo: UTXO,
         branch: &LendingOfferWitnessBranch,
     ) {
-        ft.add_program_input(
-            PartialInput::new(offer_utxo),
-            ProgramInput::new(
-                Box::new(self.program.as_ref().clone()),
-                branch.build_witness(&self.storage),
-            ),
-            None,
+        attach_program_input(
+            ft,
+            &self.program,
+            offer_utxo,
+            branch.build_witness(&self.storage),
         );
     }
 
@@ -403,11 +426,10 @@ impl LendingOffer {
 
     /// The same offer with `storage`.
     fn next(&self, storage: LendingOfferStorage) -> Self {
-        Self::new(
-            self.parameters,
+        Self {
+            program: with_storage(self.program.clone(), &storage),
             storage,
-            self.lending_offer_asset_id,
-            self.network,
-        )
+            ..*self
+        }
     }
 }

@@ -10,6 +10,7 @@ use lending_contracts_v2::artifacts::contracts::asset_auth::derived_asset_auth::
     AssetAuthArguments, AssetAuthWitness,
 };
 use lending_contracts_v2::asset_auth::{AssetAuth, AssetAuthStorage};
+use lending_contracts_v2::utils::program::SingleSlotStorage;
 
 use crate::support::{chain, expect, fuzz, tamper};
 
@@ -174,11 +175,12 @@ fn unlock_values(auth_asset_id: AssetId) -> impl Strategy<Value = FuzzProgramVal
                 auth_asset_id: claimed,
             }
             .into(),
-            storage: AssetAuthStorage {
-                auth_asset_id: AssetId::from_byte_array(stored),
-            }
-            .slots()
-            .to_vec(),
+            storage: vec![
+                AssetAuthStorage {
+                    auth_asset_id: AssetId::from_byte_array(stored),
+                }
+                .slot(),
+            ],
         })
 }
 
@@ -191,7 +193,7 @@ fn fuzz_asset_auth_unlock(context: TestContext<FuzzMode>) {
     scenario
         .add::<AssetAuthProgram>("asset_auth")
         .spends(LOCKED)
-        .storage_capacity(AssetAuthStorage::SLOTS)
+        .storage_capacity(1)
         .custom_strategy(unlock_values(fixture.auth.explicit_asset()))
         // The witness carries the stored asset, and the contract must reject any other value
         .requires_witness(|witness, case| {

@@ -1,6 +1,7 @@
+use simplex::program::Program;
 use simplex::provider::SimplicityNetwork;
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, ProgramInput, UTXO};
+use simplex::transaction::{FinalTransaction, PartialOutput, UTXO};
 
 use crate::artifacts::contracts::vault::lender_principal_vault::LenderPrincipalVaultProgram;
 use crate::lender_principal_vault::{
@@ -8,12 +9,13 @@ use crate::lender_principal_vault::{
     LenderPrincipalVaultWitnessBranch,
 };
 use crate::utils::auth_transfer::AuthTransfer;
+use crate::utils::program::{attach_program_input, with_storage};
 use crate::utils::transaction::next_output_index;
 
 /// The vault in one state. Spending it through an `attach_*` method recreates the vault with
 /// the next state, which the method returns.
 pub struct LenderPrincipalVault {
-    program: LenderPrincipalVaultProgram,
+    program: Program,
     parameters: LenderPrincipalVaultParameters,
     storage: LenderPrincipalVaultStorage,
     network: SimplicityNetwork,
@@ -26,13 +28,12 @@ impl LenderPrincipalVault {
         storage: LenderPrincipalVaultStorage,
         network: SimplicityNetwork,
     ) -> Self {
-        let mut program = LenderPrincipalVaultProgram::new(parameters.build_arguments())
-            .with_storage_capacity(LenderPrincipalVaultStorage::SLOTS);
-
-        storage.apply(&mut program);
+        let program = LenderPrincipalVaultProgram::new(parameters.build_arguments())
+            .as_ref()
+            .clone();
 
         Self {
-            program,
+            program: with_storage(program, &storage),
             parameters,
             storage,
             network,
@@ -42,6 +43,11 @@ impl LenderPrincipalVault {
     #[must_use]
     pub fn get_script_pubkey(&self) -> Script {
         self.program.get_script_pubkey(&self.network)
+    }
+
+    #[must_use]
+    pub fn get_script_hash(&self) -> [u8; 32] {
+        self.program.get_script_hash(&self.network)
     }
 
     #[must_use]
@@ -257,13 +263,11 @@ impl LenderPrincipalVault {
         vault_utxo: UTXO,
         branch: &LenderPrincipalVaultWitnessBranch,
     ) {
-        ft.add_program_input(
-            PartialInput::new(vault_utxo),
-            ProgramInput::new(
-                Box::new(self.program.as_ref().clone()),
-                branch.build_witness(&self.storage),
-            ),
-            None,
+        attach_program_input(
+            ft,
+            &self.program,
+            vault_utxo,
+            branch.build_witness(&self.storage),
         );
     }
 
@@ -274,7 +278,11 @@ impl LenderPrincipalVault {
         storage: LenderPrincipalVaultStorage,
         balance: u64,
     ) -> Self {
-        let next = Self::new(self.parameters, storage, self.network);
+        let next = Self {
+            program: with_storage(self.program.clone(), &storage),
+            storage,
+            ..*self
+        };
 
         next.attach_creation(ft, balance);
 

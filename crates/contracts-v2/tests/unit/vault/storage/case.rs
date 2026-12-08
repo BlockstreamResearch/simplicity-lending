@@ -5,6 +5,7 @@ use lending_contracts_v2::artifacts::tests::vault::storage::derived_storage::{
 use lending_contracts_v2::lender_principal_vault::{
     LenderPrincipalVaultStorage, LenderPrincipalVaultStorageTuple,
 };
+use lending_contracts_v2::utils::program::SingleSlotStorage;
 
 use crate::support::case::DispatchCase;
 
@@ -90,11 +91,8 @@ impl DispatchCase for Case {
             return program;
         };
 
-        let mut program = program.with_storage_capacity(LenderPrincipalVaultStorage::SLOTS);
-
-        for (index, slot) in held.slots().into_iter().enumerate() {
-            program.set_storage_at(index, slot);
-        }
+        let mut program = program.with_storage_capacity(1);
+        program.set_storage_at(0, held.slot());
 
         program
     }

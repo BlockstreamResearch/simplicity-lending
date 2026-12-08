@@ -11,6 +11,7 @@ use lending_contracts_v2::artifacts::contracts::script_auth::derived_script_auth
     ScriptAuthArguments, ScriptAuthWitness,
 };
 use lending_contracts_v2::script_auth::{ScriptAuth, ScriptAuthStorage};
+use lending_contracts_v2::utils::program::SingleSlotStorage;
 
 use crate::support::{chain, expect, fuzz, tamper};
 
@@ -173,11 +174,12 @@ fn unlock_values(auth_script_hash: [u8; 32]) -> impl Strategy<Value = FuzzProgra
                 auth_script_hash: claimed,
             }
             .into(),
-            storage: ScriptAuthStorage {
-                auth_script_hash: stored,
-            }
-            .slots()
-            .to_vec(),
+            storage: vec![
+                ScriptAuthStorage {
+                    auth_script_hash: stored,
+                }
+                .slot(),
+            ],
         })
 }
 
@@ -191,7 +193,7 @@ fn fuzz_script_auth_unlock(context: TestContext<FuzzMode>) {
     scenario
         .add::<ScriptAuthProgram>("script_auth")
         .spends(LOCKED)
-        .storage_capacity(ScriptAuthStorage::SLOTS)
+        .storage_capacity(1)
         .custom_strategy(unlock_values(auth_script_hash))
         // The witness carries the stored script hash, and the contract must reject any other value
         .requires_witness(|witness, case| {

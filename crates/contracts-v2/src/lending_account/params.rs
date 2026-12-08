@@ -1,8 +1,8 @@
 use simplex::simplicityhl::elements::AssetId;
 
 use crate::artifacts::contracts::account::lending_account::derived_lending_account::LendingAccountArguments;
-use crate::artifacts::contracts::offer::lending_offer::LendingOfferProgram;
 use crate::lending_offer::{LendingOfferParameters, OfferType};
+use crate::script_auth::ScriptAuth;
 
 /// The parameters every account of a protocol deployment shares.
 ///
@@ -34,19 +34,17 @@ impl LendingAccountParameters {
         }
     }
 
-    /// The tapleaf hash of the LendingOffer program with `offer_parameters`.
+    /// The arguments of the account whose offers run the LendingOffer program with
+    /// `lending_offer_tapleaf_hash`: the tapleaf hash of the
+    /// [`LendingOffer::program`](crate::lending_offer::LendingOffer::program) of
+    /// `offer_parameters`.
     #[must_use]
-    pub fn lending_offer_tapleaf_hash(&self) -> [u8; 32] {
-        LendingOfferProgram::new(self.offer_parameters.build_arguments()).get_tapleaf_hash()
-    }
-
-    #[must_use]
-    pub fn build_arguments(&self) -> LendingAccountArguments {
+    pub fn build_arguments(&self, lending_offer_tapleaf_hash: [u8; 32]) -> LendingAccountArguments {
         LendingAccountArguments {
             collateral_asset_id: self.collateral_asset_id().to_byte_array(),
             principal_asset_id: self.principal_asset_id().to_byte_array(),
-            lending_offer_tapleaf_hash: self.lending_offer_tapleaf_hash(),
-            script_auth_tapleaf_hash: LendingOfferParameters::script_auth_tapleaf_hash(),
+            lending_offer_tapleaf_hash,
+            script_auth_tapleaf_hash: ScriptAuth::tapleaf_hash(),
         }
     }
 }

@@ -1,10 +1,9 @@
 use simplex::simplicityhl::elements::AssetId;
 use simplex::simplicityhl::elements::hashes::sha256;
 
-use crate::artifacts::contracts::vault::lender_principal_vault::LenderPrincipalVaultProgram;
 use crate::lender_principal_vault::LenderPrincipalVaultError;
+use crate::utils::program::SingleSlotStorage;
 use crate::utils::rate::apply_rate;
-use crate::utils::storage::set_storage_slots;
 
 /// [`LenderPrincipalVaultStorage`] in the `VaultStorage` form other contracts take it in:
 /// (is_finalized, supplied_amount, supplied_fee, withdrawn_amount, withdrawn_protocol_fee,
@@ -25,8 +24,6 @@ pub struct LenderPrincipalVaultStorage {
 }
 
 impl LenderPrincipalVaultStorage {
-    pub const SLOTS: usize = 1;
-
     /// The length of the hashed preimage: `is_finalized`, four amounts and two asset ids.
     const PREIMAGE_LEN: usize = 97;
 
@@ -65,11 +62,6 @@ impl LenderPrincipalVaultStorage {
         bytes.extend(self.lending_offer_asset_id.to_byte_array());
 
         sha256::Hash::hash(&bytes).to_byte_array()
-    }
-
-    #[must_use]
-    pub fn slots(&self) -> [[u8; 32]; Self::SLOTS] {
-        [self.storage_hash()]
     }
 
     /// The lender's share that is still in the vault: the supplied amount without the protocol fee
@@ -158,9 +150,11 @@ impl LenderPrincipalVaultStorage {
         apply_rate(self.supplied_fee, protocol_fee_rate)
             .ok_or(LenderPrincipalVaultError::AccountingOverflow)
     }
+}
 
-    pub(crate) fn apply(&self, program: &mut LenderPrincipalVaultProgram) {
-        set_storage_slots(program, &self.slots());
+impl SingleSlotStorage for LenderPrincipalVaultStorage {
+    fn slot(&self) -> [u8; 32] {
+        self.storage_hash()
     }
 }
 

@@ -3,6 +3,7 @@ use lending_contracts_v2::artifacts::tests::offer::storage::derived_storage::{
     StorageArguments, StorageWitness,
 };
 use lending_contracts_v2::lending_offer::{LendingOfferStorage, LendingOfferStorageTuple};
+use lending_contracts_v2::utils::program::SingleSlotStorage;
 
 use crate::support::case::DispatchCase;
 
@@ -98,11 +99,8 @@ impl DispatchCase for Case {
             return program;
         };
 
-        let mut program = program.with_storage_capacity(LendingOfferStorage::SLOTS);
-
-        for (index, slot) in held.slots().into_iter().enumerate() {
-            program.set_storage_at(index, slot);
-        }
+        let mut program = program.with_storage_capacity(1);
+        program.set_storage_at(0, held.slot());
 
         program
     }

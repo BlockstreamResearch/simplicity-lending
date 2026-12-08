@@ -7,7 +7,6 @@ use lending_contracts_v2::artifacts::tests::utils::auth::derived_auth::{
     AuthArguments, AuthWitness,
 };
 use lending_contracts_v2::asset_auth::{AssetAuth, AssetAuthStorage};
-use lending_contracts_v2::lending_offer::LendingOfferParameters;
 use lending_contracts_v2::script_auth::{ScriptAuth, ScriptAuthStorage};
 
 use crate::support::case::DispatchCase;
@@ -96,7 +95,7 @@ fn script_auth_reference(auth_script_hash: [u8; 32]) -> Case {
 
     let mut case = Case::new(
         Function::ScriptAuth,
-        LendingOfferParameters::script_auth_tapleaf_hash(),
+        ScriptAuth::tapleaf_hash(),
         hash_script(&script_auth.get_script_pubkey()),
     );
     case.witness.auth_script_hash = auth_script_hash;
@@ -117,7 +116,7 @@ fn asset_auth_reference(auth_asset_id: [u8; 32]) -> Case {
 
     let mut case = Case::new(
         Function::AssetAuth,
-        LendingOfferParameters::asset_auth_tapleaf_hash(),
+        AssetAuth::tapleaf_hash(),
         hash_script(&asset_auth.get_script_pubkey()),
     );
     case.witness.auth_asset_id = auth_asset_id;
@@ -144,7 +143,7 @@ fn script_auth_script_hash_matches_sdk() {
             .expect_hash(flipped(expected_hash))
             .rejects(Assertion);
         // The AssetAuth tapleaf gives another script
-        case.with_tapleaf_hash(LendingOfferParameters::asset_auth_tapleaf_hash())
+        case.with_tapleaf_hash(AssetAuth::tapleaf_hash())
             .rejects(Assertion);
     }
 }
@@ -161,7 +160,7 @@ fn asset_auth_script_hash_matches_sdk() {
             .expect_hash(flipped(expected_hash))
             .rejects(Assertion);
         // The ScriptAuth tapleaf gives another script
-        case.with_tapleaf_hash(LendingOfferParameters::script_auth_tapleaf_hash())
+        case.with_tapleaf_hash(ScriptAuth::tapleaf_hash())
             .rejects(Assertion);
     }
 }

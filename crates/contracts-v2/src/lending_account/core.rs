@@ -1,9 +1,8 @@
+use simplex::program::Program;
 use simplex::provider::SimplicityNetwork;
 use simplex::simplicityhl::elements::{AssetId, Script};
 use simplex::transaction::partial_input::{IssuanceDetails, IssuanceInput};
-use simplex::transaction::{
-    FinalTransaction, NativeSignature, PartialInput, PartialOutput, ProgramInput, UTXO,
-};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
 use crate::artifacts::contracts::account::lending_account::LendingAccountProgram;
 use crate::lending_account::{
@@ -11,6 +10,7 @@ use crate::lending_account::{
     OfferMetadata, asset_contract_hash,
 };
 use crate::lending_offer::{LendingOffer, LendingOfferStorage, OfferParties, OfferTerms};
+use crate::utils::program::program_input;
 
 /// The UTXOs an offer creation spends, in the order of the layout.
 #[derive(Debug, Clone)]
@@ -44,7 +44,9 @@ pub struct CreatedOffer {
 ///
 /// Every account of a deployment has the same script; the asset tells them apart.
 pub struct LendingAccount {
-    program: LendingAccountProgram,
+    program: Program,
+    /// The LendingOffer program of the offers the account creates, without storage.
+    lending_offer_program: Program,
     parameters: LendingAccountParameters,
     account_asset_id: AssetId,
     asset_domain: Option<String>,
@@ -67,8 +69,12 @@ impl LendingAccount {
         asset_domain: Option<String>,
         network: SimplicityNetwork,
     ) -> Self {
+        let lending_offer_program = LendingOffer::program(&parameters.offer_parameters);
+        let arguments = parameters.build_arguments(lending_offer_program.get_tapleaf_hash());
+
         Self {
-            program: LendingAccountProgram::new(parameters.build_arguments()),
+            program: LendingAccountProgram::new(arguments).as_ref().clone(),
+            lending_offer_program,
             parameters,
             account_asset_id,
             asset_domain,
@@ -190,7 +196,8 @@ impl LendingAccount {
         let offer_asset =
             self.add_nft_issuance_input(&mut ft, utxos.funding, AssetContractKind::Offer, None);
 
-        let offer = LendingOffer::new(
+        let offer = LendingOffer::with_program(
+            self.lending_offer_program.clone(),
             self.parameters.offer_parameters,
             LendingOfferStorage::pending(
                 terms,
@@ -204,7 +211,7 @@ impl LendingAccount {
             self.network,
         );
         let script_auth = offer.script_auth();
-        let metadata = OfferMetadata::new(self.parameters.lending_offer_tapleaf_hash(), &terms);
+        let metadata = OfferMetadata::new(self.lending_offer_program.get_tapleaf_hash(), &terms);
 
         ft.add_output(PartialOutput::new(
             owner_script.clone(),
@@ -249,10 +256,7 @@ impl LendingAccount {
         match branch {
             Some(branch) => ft.add_program_issuance_input(
                 input,
-                ProgramInput::new(
-                    Box::new(self.program.as_ref().clone()),
-                    branch.build_witness(),
-                ),
+                program_input(&self.program, branch.build_witness()),
                 issuance,
                 None,
             ),

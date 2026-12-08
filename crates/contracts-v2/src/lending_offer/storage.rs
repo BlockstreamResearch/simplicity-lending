@@ -1,10 +1,8 @@
 use simplex::simplicityhl::elements::AssetId;
 use simplex::simplicityhl::elements::hashes::sha256;
 
-use crate::artifacts::contracts::offer::lending_offer::LendingOfferProgram;
-
 use crate::lending_offer::{LendingOfferError, OfferType, accumulated_fees};
-use crate::utils::storage::set_storage_slots;
+use crate::utils::program::SingleSlotStorage;
 
 /// The fields that change over the life of the offer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,8 +160,6 @@ pub struct LendingOfferStorage {
 }
 
 impl LendingOfferStorage {
-    pub const SLOTS: usize = 1;
-
     const PREIMAGE_LEN: usize = 147;
 
     /// An offer with `terms` between `parties` that nobody has accepted yet.
@@ -214,11 +210,6 @@ impl LendingOfferStorage {
         bytes.extend(self.parties.borrower_asset_id.to_byte_array());
 
         sha256::Hash::hash(&bytes).to_byte_array()
-    }
-
-    #[must_use]
-    pub fn slots(&self) -> [[u8; 32]; Self::SLOTS] {
-        [self.storage_hash()]
     }
 
     // Derived values
@@ -302,9 +293,11 @@ impl LendingOfferStorage {
             ..*self
         })
     }
+}
 
-    pub(crate) fn apply(&self, program: &mut LendingOfferProgram) {
-        set_storage_slots(program, &self.slots());
+impl SingleSlotStorage for LendingOfferStorage {
+    fn slot(&self) -> [u8; 32] {
+        self.storage_hash()
     }
 }
 
