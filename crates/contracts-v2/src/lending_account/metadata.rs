@@ -2,6 +2,7 @@ use simplex::simplicityhl::elements::Script;
 
 use crate::lending_account::OfferCreationParams;
 use crate::lending_offer::{OfferTerms, OfferType};
+use crate::utils::preimage::Preimage;
 
 /// The length of the offer metadata: the contract ID, the offer type and four u64 terms.
 pub const METADATA_LEN: usize = 37;
@@ -41,21 +42,16 @@ impl OfferMetadata {
     /// big-endian each).
     #[must_use]
     pub fn to_bytes(&self) -> [u8; METADATA_LEN] {
-        let mut bytes = [0; METADATA_LEN];
-
-        bytes[..4].copy_from_slice(&self.contract_id);
-        bytes[4] = u8::from(self.offer_type.is_borrower_offer());
-
-        for (chunk, value) in bytes[5..].chunks_exact_mut(8).zip([
-            self.params.requested_amount,
-            self.params.offer_duration,
-            self.params.interest_rate,
-            self.params.liquidation_loan_to_value,
-        ]) {
-            chunk.copy_from_slice(&value.to_be_bytes());
-        }
-
-        bytes
+        Preimage::new()
+            .bytes(&self.contract_id)
+            .bool(self.offer_type.is_borrower_offer())
+            .u64s([
+                self.params.requested_amount,
+                self.params.offer_duration,
+                self.params.interest_rate,
+                self.params.liquidation_loan_to_value,
+            ])
+            .finish()
     }
 
     /// The script of the metadata output: `OP_RETURN` followed by one push of the metadata.

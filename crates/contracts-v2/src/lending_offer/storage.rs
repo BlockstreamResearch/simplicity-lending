@@ -1,7 +1,7 @@
 use simplex::simplicityhl::elements::AssetId;
-use simplex::simplicityhl::elements::hashes::sha256;
 
 use crate::lending_offer::{LendingOfferError, OfferType, accumulated_fees};
+use crate::utils::preimage::Preimage;
 use crate::utils::program::SingleSlotStorage;
 
 /// The fields that change over the life of the offer.
@@ -184,32 +184,25 @@ impl LendingOfferStorage {
         let state = &self.state;
         let terms = &self.terms;
 
-        let mut bytes = Vec::with_capacity(Self::PREIMAGE_LEN);
-
-        bytes.push(u8::from(state.is_active));
-        bytes.push(u8::from(terms.offer_type.is_borrower_offer()));
-
-        for amount in [
-            state.offer_acceptance_time,
-            state.last_repayment_time,
-            state.unlocked_collateral_amount,
-            state.already_repaid_principal,
-            terms.collateral_amount,
-            terms.principal_amount,
-            terms.offer_duration,
-            terms.interest_rate,
-            terms.liquidation_loan_to_value,
-        ] {
-            bytes.extend(amount.to_be_bytes());
-        }
-
-        bytes.push(u8::from(state.has_vault));
-        bytes.extend(state.unpaid_interest.to_be_bytes());
-
-        bytes.extend(self.parties.lender_asset_id.to_byte_array());
-        bytes.extend(self.parties.borrower_asset_id.to_byte_array());
-
-        sha256::Hash::hash(&bytes).to_byte_array()
+        Preimage::<{ Self::PREIMAGE_LEN }>::new()
+            .bool(state.is_active)
+            .bool(terms.offer_type.is_borrower_offer())
+            .u64s([
+                state.offer_acceptance_time,
+                state.last_repayment_time,
+                state.unlocked_collateral_amount,
+                state.already_repaid_principal,
+                terms.collateral_amount,
+                terms.principal_amount,
+                terms.offer_duration,
+                terms.interest_rate,
+                terms.liquidation_loan_to_value,
+            ])
+            .bool(state.has_vault)
+            .u64(state.unpaid_interest)
+            .asset_id(self.parties.lender_asset_id)
+            .asset_id(self.parties.borrower_asset_id)
+            .sha256()
     }
 
     // Derived values

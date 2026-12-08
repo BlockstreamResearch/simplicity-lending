@@ -1,7 +1,7 @@
 use simplex::simplicityhl::elements::AssetId;
-use simplex::simplicityhl::elements::hashes::sha256;
 
 use crate::lender_principal_vault::LenderPrincipalVaultError;
+use crate::utils::preimage::Preimage;
 use crate::utils::program::SingleSlotStorage;
 use crate::utils::rate::apply_rate;
 
@@ -45,23 +45,17 @@ impl LenderPrincipalVaultStorage {
     /// 8 bytes big-endian and an asset id is 32 bytes.
     #[must_use]
     pub fn storage_hash(&self) -> [u8; 32] {
-        let mut bytes = Vec::with_capacity(Self::PREIMAGE_LEN);
-
-        bytes.push(u8::from(self.is_finalized));
-
-        for amount in [
-            self.supplied_amount,
-            self.supplied_fee,
-            self.withdrawn_amount,
-            self.withdrawn_protocol_fee,
-        ] {
-            bytes.extend(amount.to_be_bytes());
-        }
-
-        bytes.extend(self.lender_asset_id.to_byte_array());
-        bytes.extend(self.lending_offer_asset_id.to_byte_array());
-
-        sha256::Hash::hash(&bytes).to_byte_array()
+        Preimage::<{ Self::PREIMAGE_LEN }>::new()
+            .bool(self.is_finalized)
+            .u64s([
+                self.supplied_amount,
+                self.supplied_fee,
+                self.withdrawn_amount,
+                self.withdrawn_protocol_fee,
+            ])
+            .asset_id(self.lender_asset_id)
+            .asset_id(self.lending_offer_asset_id)
+            .sha256()
     }
 
     /// The lender's share that is still in the vault: the supplied amount without the protocol fee
