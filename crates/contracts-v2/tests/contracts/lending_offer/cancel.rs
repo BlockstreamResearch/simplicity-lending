@@ -1,14 +1,15 @@
 use simplex::TestContext;
 
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::layout::{CancelInput, CancelOutput};
 
-use crate::lending_offer::fixture::{CREATORS, Cancel, PendingFixture};
+use crate::lending_offer::fixture::{Cancel, PendingFixture};
 use crate::support::{chain, expect, tamper};
 
 #[simplex::test]
 fn unlocks_when_offer_cancelled(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let (locked_asset, locked_amount) = fixture.locked();
 
         let txid = chain::broadcast(&context, &fixture.cancel(&context)?.tx)?;
@@ -36,9 +37,10 @@ fn unlocks_when_offer_cancelled(context: TestContext) -> anyhow::Result<()> {
 /// Only a pending offer can be cancelled.
 #[simplex::test]
 fn rejects_cancel_of_active_offer(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture =
-            PendingFixture::deploy_with_state(&context, creator, |state| state.is_active = true)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy_with_state(&context, offer_type, |state| {
+            state.is_active = true
+        })?;
 
         let cancel = fixture.cancel(&context)?;
 
@@ -53,8 +55,8 @@ fn rejects_cancel_of_active_offer(context: TestContext) -> anyhow::Result<()> {
 /// Another NFT than the creator's is burned in its place.
 #[simplex::test]
 fn rejects_without_creator_nft(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let other_nft = fixture.assets.harvester;
 
         let mut cancel = fixture.cancel(&context)?;
@@ -78,8 +80,8 @@ fn rejects_without_creator_nft(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_swapped_creator_nft_and_offer(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let mut cancel = fixture.cancel(&context)?;
 
         tamper::swap_inputs(
@@ -114,8 +116,8 @@ fn rejects_counterparty_nft_not_burned(context: TestContext) -> anyhow::Result<(
 
 /// `output` goes to the signer instead of being burned.
 fn rejects_output_kept(context: &TestContext, output: CancelOutput) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(context, offer_type)?;
         let mut cancel = fixture.cancel(context)?;
 
         tamper::output(&mut cancel.tx, Cancel::output(output), |output| {
@@ -133,8 +135,8 @@ fn rejects_output_kept(context: &TestContext, output: CancelOutput) -> anyhow::R
 /// Another NFT under the ScriptAuth of the offer stands for the counterparty NFT.
 #[simplex::test]
 fn rejects_other_counterparty_nft(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let other_nft = fixture.assets.harvester;
         let other_utxo = fixture.script_auth_utxo(&context, 1, other_nft)?;
 
@@ -160,8 +162,8 @@ fn rejects_other_counterparty_nft(context: TestContext) -> anyhow::Result<()> {
 /// The locked asset is spent from a UTXO under the ScriptAuth of the offer that holds less.
 #[simplex::test]
 fn rejects_short_locked_asset(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let (locked_asset, locked_amount) = fixture.locked();
         let short_utxo = fixture.script_auth_utxo(&context, locked_amount - 1, locked_asset)?;
 
@@ -185,8 +187,8 @@ fn rejects_short_locked_asset(context: TestContext) -> anyhow::Result<()> {
 /// asset of the offer.
 #[simplex::test]
 fn rejects_locked_asset_of_other_asset(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let (locked_asset, locked_amount) = fixture.locked();
         let other_asset = if locked_asset == fixture.assets.collateral {
             fixture.assets.principal

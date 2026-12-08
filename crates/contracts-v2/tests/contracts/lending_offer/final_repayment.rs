@@ -5,12 +5,13 @@ use simplex::transaction::UTXO;
 use lending_contracts_v2::lender_principal_vault::{
     LenderPrincipalVault, LenderPrincipalVaultStorage,
 };
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::layout::{FinalRepaymentInput, FinalRepaymentOutput};
 use lending_contracts_v2::lending_offer::{LendingOfferWitnessBranch, SECONDS_PER_YEAR};
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, CREATORS, Creator, DAY, FinalRepayment,
-    OFFER_DURATION, offer_branch,
+    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, DAY, FinalRepayment, OFFER_DURATION,
+    offer_branch,
 };
 use crate::support::{chain, expect, tamper};
 
@@ -83,8 +84,8 @@ fn vault_utxo(
 
 #[simplex::test]
 fn unlocks_when_debt_repaid_without_vault(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy(&context, offer_type)?;
         assert!(fixture.offer.debt_at(REPAYMENT_TIME)?.interest_due > 0);
 
         assert_repaid(&context, &fixture, REPAYMENT_TIME)?;
@@ -96,8 +97,8 @@ fn unlocks_when_debt_repaid_without_vault(context: TestContext) -> anyhow::Resul
 /// A partial repayment created the vault and unlocked part of the collateral.
 #[simplex::test]
 fn unlocks_when_debt_repaid_into_vault(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy_with_vault(&context, creator, 100_000)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy_with_vault(&context, offer_type, 100_000)?;
         assert!(fixture.offer.get_storage().locked_collateral()? < COLLATERAL_AMOUNT);
 
         assert_repaid(&context, &fixture, REPAYMENT_TIME)?;
@@ -109,7 +110,7 @@ fn unlocks_when_debt_repaid_into_vault(context: TestContext) -> anyhow::Result<(
 /// Nothing stops the repayment once the term is over, while the lender has not liquidated.
 #[simplex::test]
 fn unlocks_when_debt_repaid_after_term(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
 
     assert_repaid(
         &context,
@@ -123,7 +124,7 @@ fn unlocks_when_debt_repaid_after_term(context: TestContext) -> anyhow::Result<(
 /// Another NFT than the borrower's is burned in its place.
 #[simplex::test]
 fn rejects_without_borrower_nft(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let other_nft = fixture.assets.harvester;
 
     let mut repayment = final_repayment(&context, &fixture)?;
@@ -163,7 +164,7 @@ fn rejects_tick_not_burned(context: TestContext) -> anyhow::Result<()> {
 
 /// `output` goes to the signer instead of being burned.
 fn rejects_output_kept(context: &TestContext, output: FinalRepaymentOutput) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(context, OfferType::Borrower)?;
     let mut repayment = final_repayment(context, &fixture)?;
 
     tamper::output(
@@ -185,7 +186,7 @@ fn rejects_output_kept(context: &TestContext, output: FinalRepaymentOutput) -> a
 /// accrued since.
 #[simplex::test]
 fn rejects_debt_of_earlier_time(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let later = REPAYMENT_TIME + DAY;
     assert!(fixture.offer.debt_at(later)? != fixture.offer.debt_at(REPAYMENT_TIME)?);
 
@@ -210,8 +211,8 @@ fn rejects_debt_of_earlier_time(context: TestContext) -> anyhow::Result<()> {
 #[simplex::test]
 fn rejects_short_vault_payment(context: TestContext) -> anyhow::Result<()> {
     for fixture in [
-        ActiveFixture::deploy(&context, Creator::Borrower)?,
-        ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?,
+        ActiveFixture::deploy(&context, OfferType::Borrower)?,
+        ActiveFixture::deploy_with_vault(&context, OfferType::Borrower, 0)?,
     ] {
         let mut repayment = final_repayment(&context, &fixture)?;
 
@@ -230,7 +231,7 @@ fn rejects_short_vault_payment(context: TestContext) -> anyhow::Result<()> {
 /// The vault takes the whole debt but stays open to supplies.
 #[simplex::test]
 fn rejects_vault_not_finalized(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let mut repayment = final_repayment(&context, &fixture)?;
 
     let unfinalized = LenderPrincipalVault::new(
@@ -256,7 +257,7 @@ fn rejects_vault_not_finalized(context: TestContext) -> anyhow::Result<()> {
 /// The offer has a vault, and the witness claims it has none to pay the debt into a new one.
 #[simplex::test]
 fn rejects_second_vault(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?;
+    let fixture = ActiveFixture::deploy_with_vault(&context, OfferType::Borrower, 0)?;
     let mut repayment = final_repayment(&context, &fixture)?;
 
     offer_branch(

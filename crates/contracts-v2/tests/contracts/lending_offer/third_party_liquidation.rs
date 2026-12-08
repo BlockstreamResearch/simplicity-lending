@@ -3,6 +3,7 @@ use simplex::TestContext;
 use lending_contracts_v2::lender_principal_vault::{
     LenderPrincipalVault, LenderPrincipalVaultStorage,
 };
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::layout::{
     ThirdPartyLiquidationInput, ThirdPartyLiquidationOutput,
 };
@@ -11,8 +12,8 @@ use lending_contracts_v2::lending_offer::{
 };
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, CREATORS, Creator, DAY, DECIMALS, PRICE,
-    PRICE_VALIDITY, Rates, ThirdPartyLiquidation, offer_branch,
+    ACCEPTANCE_TIME, ActiveFixture, COLLATERAL_AMOUNT, DAY, DECIMALS, PRICE, PRICE_VALIDITY, Rates,
+    ThirdPartyLiquidation, offer_branch,
 };
 use crate::support::oracle::Oracle;
 use crate::support::{chain, expect, tamper};
@@ -115,8 +116,8 @@ fn assert_liquidated(
 
 #[simplex::test]
 fn unlocks_when_third_party_liquidates(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy(&context, offer_type)?;
         let price = low_price(&fixture.oracle, LIQUIDATION_TIME);
 
         assert_liquidated(&context, &fixture, price, LIQUIDATION_TIME)?;
@@ -127,8 +128,8 @@ fn unlocks_when_third_party_liquidates(context: TestContext) -> anyhow::Result<(
 
 #[simplex::test]
 fn unlocks_when_third_party_liquidates_with_vault(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy_with_vault(&context, creator, 0)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy_with_vault(&context, offer_type, 0)?;
         let price = low_price(&fixture.oracle, LIQUIDATION_TIME);
 
         assert_liquidated(&context, &fixture, price, LIQUIDATION_TIME)?;
@@ -145,7 +146,7 @@ fn unlocks_without_liquidation_fee(context: TestContext) -> anyhow::Result<()> {
         liquidation_collateral_fee: 0,
         ..Rates::default()
     };
-    let fixture = ActiveFixture::deploy_with_rates(&context, Creator::Borrower, rates)?;
+    let fixture = ActiveFixture::deploy_with_rates(&context, OfferType::Borrower, rates)?;
     assert_eq!(fixture.offer.liquidation_collateral_fee()?, 0);
 
     let txid = chain::broadcast(&context, &liquidation(&context, &fixture)?.tx)?;
@@ -168,7 +169,7 @@ fn unlocks_without_liquidation_fee(context: TestContext) -> anyhow::Result<()> {
 /// the collateral value down.
 #[simplex::test]
 fn unlocks_at_highest_liquidatable_price(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
 
     let is_liquidatable = |price| -> anyhow::Result<bool> {
         Ok(fixture.offer.is_liquidatable(
@@ -198,7 +199,7 @@ fn unlocks_at_highest_liquidatable_price(context: TestContext) -> anyhow::Result
 
 #[simplex::test]
 fn rejects_expired_price(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
 
     let liquidation = fixture.third_party_liquidation(
         &context,
@@ -219,7 +220,7 @@ fn rejects_expired_price(context: TestContext) -> anyhow::Result<()> {
 /// accrued since.
 #[simplex::test]
 fn rejects_debt_of_earlier_time(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let later = LIQUIDATION_TIME + DAY;
     assert!(fixture.offer.debt_at(later)? != fixture.offer.debt_at(LIQUIDATION_TIME)?);
 
@@ -267,7 +268,7 @@ fn rejects_output_kept(
     context: &TestContext,
     output: ThirdPartyLiquidationOutput,
 ) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(context, OfferType::Borrower)?;
     let mut liquidation = liquidation(context, &fixture)?;
 
     tamper::output(
@@ -286,8 +287,8 @@ fn rejects_output_kept(
 #[simplex::test]
 fn rejects_short_vault_payment(context: TestContext) -> anyhow::Result<()> {
     for fixture in [
-        ActiveFixture::deploy(&context, Creator::Borrower)?,
-        ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?,
+        ActiveFixture::deploy(&context, OfferType::Borrower)?,
+        ActiveFixture::deploy_with_vault(&context, OfferType::Borrower, 0)?,
     ] {
         let mut liquidation = liquidation(&context, &fixture)?;
 
@@ -310,7 +311,7 @@ fn rejects_short_vault_payment(context: TestContext) -> anyhow::Result<()> {
 /// The vault takes the whole debt but stays open to supplies.
 #[simplex::test]
 fn rejects_vault_not_finalized(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let mut liquidation = liquidation(&context, &fixture)?;
 
     let unfinalized = LenderPrincipalVault::new(
@@ -340,7 +341,7 @@ fn rejects_vault_not_finalized(context: TestContext) -> anyhow::Result<()> {
 /// The offer has a vault, and the witness claims it has none to pay the debt into a new one.
 #[simplex::test]
 fn rejects_second_vault(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?;
+    let fixture = ActiveFixture::deploy_with_vault(&context, OfferType::Borrower, 0)?;
     let mut liquidation = liquidation(&context, &fixture)?;
 
     offer_branch(
@@ -366,7 +367,7 @@ fn rejects_second_vault(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_short_protocol_collateral(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let mut liquidation = liquidation(&context, &fixture)?;
 
     tamper::shorten_output(
@@ -386,7 +387,7 @@ fn rejects_short_protocol_collateral(context: TestContext) -> anyhow::Result<()>
 
 #[simplex::test]
 fn rejects_protocol_collateral_not_to_harvester(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let mut liquidation = liquidation(&context, &fixture)?;
 
     tamper::output(

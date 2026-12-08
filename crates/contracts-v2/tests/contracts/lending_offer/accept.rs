@@ -1,12 +1,13 @@
 use simplex::TestContext;
 
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::PriceWitness;
 use lending_contracts_v2::lending_offer::layout::AcceptInput;
 use lending_contracts_v2::price_oracle::SignedPrice;
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, CREATORS, Creator, DECIMALS, PRICE,
-    PRICE_VALIDITY, PRINCIPAL_AMOUNT, PendingFixture, valid_price,
+    ACCEPTANCE_TIME, Accept, AcceptOutput, COLLATERAL_AMOUNT, DECIMALS, PRICE, PRICE_VALIDITY,
+    PRINCIPAL_AMOUNT, PendingFixture, valid_price,
 };
 use crate::support::oracle::{PRICE_FEED_ID, other_key};
 use crate::support::{chain, expect, tamper};
@@ -20,12 +21,12 @@ fn price(fixture: &PendingFixture) -> PriceWitness {
     valid_price(&fixture.oracle, ACCEPTANCE_TIME)
 }
 
-/// The accept of a pending offer of `creator` at the acceptance time with a valid price.
+/// The accept of a pending offer of `offer_type` at the acceptance time with a valid price.
 fn deploy_and_accept(
     context: &TestContext,
-    creator: Creator,
+    offer_type: OfferType,
 ) -> anyhow::Result<(PendingFixture, Accept)> {
-    let fixture = PendingFixture::deploy(context, creator)?;
+    let fixture = PendingFixture::deploy(context, offer_type)?;
     let accept = fixture.accept(context, price(&fixture), ACCEPTANCE_TIME)?;
 
     Ok((fixture, accept))
@@ -33,7 +34,7 @@ fn deploy_and_accept(
 
 #[simplex::test]
 fn unlocks_when_borrower_offer_accepted(context: TestContext) -> anyhow::Result<()> {
-    let (fixture, accept) = deploy_and_accept(&context, Creator::Borrower)?;
+    let (fixture, accept) = deploy_and_accept(&context, OfferType::Borrower)?;
     let next = &accept.next;
 
     let txid = chain::broadcast(&context, &accept.tx)?;
@@ -72,7 +73,7 @@ fn unlocks_when_borrower_offer_accepted(context: TestContext) -> anyhow::Result<
 
 #[simplex::test]
 fn unlocks_when_lender_offer_accepted(context: TestContext) -> anyhow::Result<()> {
-    let (fixture, accept) = deploy_and_accept(&context, Creator::Lender)?;
+    let (fixture, accept) = deploy_and_accept(&context, OfferType::Lender)?;
     let next = &accept.next;
 
     let txid = chain::broadcast(&context, &accept.tx)?;
@@ -107,8 +108,8 @@ fn unlocks_when_lender_offer_accepted(context: TestContext) -> anyhow::Result<()
 /// The offer must be healthy right at the acceptance: at the liquidation price it is not.
 #[simplex::test]
 fn unlocks_when_price_just_above_liquidation(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let valid_until = ACCEPTANCE_TIME + PRICE_VALIDITY;
 
         let unhealthy = fixture.accept(
@@ -136,9 +137,10 @@ fn unlocks_when_price_just_above_liquidation(context: TestContext) -> anyhow::Re
 /// Only a pending offer can be accepted.
 #[simplex::test]
 fn rejects_accept_of_active_offer(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture =
-            PendingFixture::deploy_with_state(&context, creator, |state| state.is_active = true)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy_with_state(&context, offer_type, |state| {
+            state.is_active = true
+        })?;
 
         let accept = fixture.accept(&context, price(&fixture), ACCEPTANCE_TIME)?;
 
@@ -152,8 +154,8 @@ fn rejects_accept_of_active_offer(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_expired_price(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
 
         let accept = fixture.accept(
             &context,
@@ -169,8 +171,8 @@ fn rejects_expired_price(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_price_of_other_feed(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let oracle = &fixture.oracle;
 
         let price = oracle.signed(
@@ -191,8 +193,8 @@ fn rejects_price_of_other_feed(context: TestContext) -> anyhow::Result<()> {
 /// A key the Verifier is not locked to signs the price.
 #[simplex::test]
 fn rejects_price_of_other_signer(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
 
         let price = fixture.oracle.signed(
             &other_key(0x0b),
@@ -212,8 +214,8 @@ fn rejects_price_of_other_signer(context: TestContext) -> anyhow::Result<()> {
 /// A price raised after the oracle signed it.
 #[simplex::test]
 fn rejects_price_not_signed(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
 
         let signed = price(&fixture).signed_price;
         let mut data = *signed.get_price();
@@ -234,8 +236,8 @@ fn rejects_price_not_signed(context: TestContext) -> anyhow::Result<()> {
 /// The witness names a Verifier the oracle key does not lock.
 #[simplex::test]
 fn rejects_other_verifier_tapleaf(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
 
         let price = PriceWitness {
             verifier_tapleaf_hash: [0; 32],
@@ -254,8 +256,8 @@ fn rejects_other_verifier_tapleaf(context: TestContext) -> anyhow::Result<()> {
 /// The Tick tells another time than the acceptance time in the new state.
 #[simplex::test]
 fn rejects_tick_of_other_time(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let later = ACCEPTANCE_TIME + 1;
 
         let mut accept = fixture.accept(&context, price(&fixture), ACCEPTANCE_TIME)?;
@@ -276,8 +278,8 @@ fn rejects_tick_of_other_time(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_tick_of_other_asset(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let other_asset = chain::issue_asset(&context, ACCEPTANCE_TIME)?;
 
         let mut accept = fixture.accept(&context, price(&fixture), ACCEPTANCE_TIME)?;
@@ -298,8 +300,8 @@ fn rejects_tick_of_other_asset(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_swapped_tick_and_verifier(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
 
         tamper::swap_inputs(
             &mut accept.tx,
@@ -315,8 +317,8 @@ fn rejects_swapped_tick_and_verifier(context: TestContext) -> anyhow::Result<()>
 
 #[simplex::test]
 fn rejects_tick_not_burned(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::Tick);
 
         tamper::output(&mut accept.tx, output, |output| {
@@ -331,8 +333,8 @@ fn rejects_tick_not_burned(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_verifier_not_burned(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::Verifier);
 
         tamper::output(&mut accept.tx, output, |output| {
@@ -349,8 +351,8 @@ fn rejects_verifier_not_burned(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_counterparty_nft_burned(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::CounterpartyNft);
 
         tamper::output(&mut accept.tx, output, |output| {
@@ -366,8 +368,8 @@ fn rejects_counterparty_nft_burned(context: TestContext) -> anyhow::Result<()> {
 /// The offer stays at its pending script instead of moving to the accepted state.
 #[simplex::test]
 fn rejects_offer_in_pending_state(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::Offer);
 
         tamper::output(&mut accept.tx, output, |output| {
@@ -382,8 +384,8 @@ fn rejects_offer_in_pending_state(context: TestContext) -> anyhow::Result<()> {
 
 #[simplex::test]
 fn rejects_short_collateral(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::Collateral);
 
         tamper::shorten_output(&mut accept.tx, output, chain::signer_script(&context));
@@ -398,8 +400,8 @@ fn rejects_short_collateral(context: TestContext) -> anyhow::Result<()> {
 /// more.
 #[simplex::test]
 fn rejects_collateral_under_pending_offer(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let output = accept.output(AcceptOutput::Collateral);
 
         tamper::output(&mut accept.tx, output, |output| {
@@ -414,8 +416,8 @@ fn rejects_collateral_under_pending_offer(context: TestContext) -> anyhow::Resul
 
 #[simplex::test]
 fn rejects_swapped_offer_and_collateral(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let (_fixture, mut accept) = deploy_and_accept(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let (_fixture, mut accept) = deploy_and_accept(&context, offer_type)?;
         let offer = accept.output(AcceptOutput::Offer);
         let collateral = accept.output(AcceptOutput::Collateral);
 
@@ -431,7 +433,7 @@ fn rejects_swapped_offer_and_collateral(context: TestContext) -> anyhow::Result<
 
 #[simplex::test]
 fn rejects_principal_not_to_borrower_auth(context: TestContext) -> anyhow::Result<()> {
-    let (_fixture, mut accept) = deploy_and_accept(&context, Creator::Borrower)?;
+    let (_fixture, mut accept) = deploy_and_accept(&context, OfferType::Borrower)?;
     let output = accept.output(AcceptOutput::BorrowerPrincipal);
 
     tamper::output(&mut accept.tx, output, |output| {
@@ -445,7 +447,7 @@ fn rejects_principal_not_to_borrower_auth(context: TestContext) -> anyhow::Resul
 
 #[simplex::test]
 fn rejects_short_principal(context: TestContext) -> anyhow::Result<()> {
-    let (_fixture, mut accept) = deploy_and_accept(&context, Creator::Borrower)?;
+    let (_fixture, mut accept) = deploy_and_accept(&context, OfferType::Borrower)?;
     let output = accept.output(AcceptOutput::BorrowerPrincipal);
 
     tamper::shorten_output(&mut accept.tx, output, chain::signer_script(&context));

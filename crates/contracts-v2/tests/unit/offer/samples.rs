@@ -2,7 +2,7 @@ use simplex::fuzz::proptest::prelude::{Just, Strategy, any, prop_oneof};
 use simplex::simplicityhl::elements::AssetId;
 
 use lending_contracts_v2::lending_offer::{
-    LendingOfferStorage, LendingOfferStorageTuple, OfferParties, OfferState, OfferTerms,
+    LendingOfferStorage, LendingOfferStorageTuple, OfferParties, OfferState, OfferTerms, OfferType,
     SECONDS_PER_YEAR,
 };
 use lending_contracts_v2::utils::rate::RATE_SCALE;
@@ -17,7 +17,7 @@ fn asset(bytes: [u8; 32]) -> AssetId {
 pub fn pending() -> LendingOfferStorage {
     LendingOfferStorage::pending(
         OfferTerms {
-            is_borrower_offer: true,
+            offer_type: OfferType::Borrower,
             collateral_amount: 2_000_000,
             principal_amount: 1_000_000,
             offer_duration: 30 * 24 * 60 * 60,
@@ -78,7 +78,7 @@ pub fn distinct() -> LendingOfferStorage {
             unpaid_interest: 0x4142_4344_4546_4748,
         },
         terms: OfferTerms {
-            is_borrower_offer: true,
+            offer_type: OfferType::Borrower,
             collateral_amount: 0x5152_5354_5556_5758,
             principal_amount: 0x6162_6364_6566_6768,
             offer_duration: 0x7172_7374_7576_7778,
@@ -105,7 +105,7 @@ pub fn saturated() -> LendingOfferStorage {
             unpaid_interest: u64::MAX,
         },
         terms: OfferTerms {
-            is_borrower_offer: true,
+            offer_type: OfferType::Borrower,
             collateral_amount: u64::MAX,
             principal_amount: u64::MAX,
             offer_duration: u64::MAX,
@@ -135,7 +135,12 @@ pub fn each_field_changed(storage: &LendingOfferStorage) -> Vec<LendingOfferStor
         changed(|other| other.state.already_repaid_principal ^= 1),
         changed(|other| other.state.has_vault ^= true),
         changed(|other| other.state.unpaid_interest ^= 1),
-        changed(|other| other.terms.is_borrower_offer ^= true),
+        changed(|other| {
+            other.terms.offer_type = match other.terms.offer_type {
+                OfferType::Borrower => OfferType::Lender,
+                OfferType::Lender => OfferType::Borrower,
+            };
+        }),
         changed(|other| other.terms.collateral_amount ^= 1),
         changed(|other| other.terms.principal_amount ^= 1),
         changed(|other| other.terms.offer_duration ^= 1),
@@ -190,7 +195,11 @@ pub fn active_storages() -> impl Strategy<Value = LendingOfferStorageTuple> {
 
     (
         (amounts(), percents(), amounts(), percents()),
-        (interest_rates, 0..=RATE_SCALE, any::<bool>()),
+        (
+            interest_rates,
+            0..=RATE_SCALE,
+            prop_oneof![Just(OfferType::Borrower), Just(OfferType::Lender)],
+        ),
         (1_600_000_000..=1_900_000_000u64, repayment_delays),
         unpaid_interests,
         (any::<[u8; 32]>(), any::<[u8; 32]>()),
@@ -198,7 +207,7 @@ pub fn active_storages() -> impl Strategy<Value = LendingOfferStorageTuple> {
         .prop_map(
             |(
                 (principal_amount, repaid_percent, collateral_amount, unlocked_percent),
-                (interest_rate, liquidation_loan_to_value, is_borrower_offer),
+                (interest_rate, liquidation_loan_to_value, offer_type),
                 (offer_acceptance_time, repayment_delay),
                 unpaid_interest,
                 (lender_asset_id, borrower_asset_id),
@@ -220,7 +229,7 @@ pub fn active_storages() -> impl Strategy<Value = LendingOfferStorageTuple> {
                         unpaid_interest: if repaid { unpaid_interest } else { 0 },
                     },
                     terms: OfferTerms {
-                        is_borrower_offer,
+                        offer_type,
                         collateral_amount,
                         principal_amount,
                         offer_duration: SECONDS_PER_YEAR,

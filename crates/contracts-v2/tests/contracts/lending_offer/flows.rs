@@ -2,12 +2,13 @@ use simplex::TestContext;
 use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
 use lending_contracts_v2::lender_principal_vault::LenderPrincipalVault;
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::PartialRepaymentAmounts;
 use lending_contracts_v2::utils::auth_transfer::AuthTransfer;
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, Accept, ActiveFixture, Assets, CREATORS, Cancel, Creator, DAY, DECIMALS,
-    FinalRepayment, LenderLiquidation, OFFER_DURATION, PRICE_VALIDITY, PendingFixture, Repayment,
+    ACCEPTANCE_TIME, Accept, ActiveFixture, Assets, Cancel, DAY, DECIMALS, FinalRepayment,
+    LenderLiquidation, OFFER_DURATION, PRICE_VALIDITY, PendingFixture, Repayment,
     ThirdPartyLiquidation, valid_price,
 };
 use crate::support::{chain, cost};
@@ -40,9 +41,9 @@ fn report(
     Ok(())
 }
 
-/// Creates an offer of `creator` and accepts it at the acceptance time, reporting the accept.
-fn accepted(context: &TestContext, creator: Creator) -> anyhow::Result<ActiveFixture> {
-    let pending = PendingFixture::deploy(context, creator)?;
+/// Creates an offer of `offer_type` and accepts it at the acceptance time, reporting the accept.
+fn accepted(context: &TestContext, offer_type: OfferType) -> anyhow::Result<ActiveFixture> {
+    let pending = PendingFixture::deploy(context, offer_type)?;
     let accept = pending.accept(
         context,
         valid_price(&pending.oracle, ACCEPTANCE_TIME),
@@ -51,7 +52,7 @@ fn accepted(context: &TestContext, creator: Creator) -> anyhow::Result<ActiveFix
 
     report(
         context,
-        &format!("{creator:?} offer: accept"),
+        &format!("{offer_type:?} offer: accept"),
         &accept.tx,
         Accept::OFFER_INPUT,
     )?;
@@ -195,8 +196,8 @@ fn spend_signer_utxo(tx: &mut FinalTransaction, utxo: &UTXO) {
 /// and the protocol harvester empty the vault.
 #[simplex::test]
 fn repaid_in_parts(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let mut fixture = accepted(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let mut fixture = accepted(&context, offer_type)?;
 
         repay_part(&context, &mut fixture, 10, 300_000, 200_000)?;
         repay_part(&context, &mut fixture, 20, 300_000, 0)?;
@@ -220,7 +221,7 @@ fn repaid_in_parts(context: TestContext) -> anyhow::Result<()> {
 /// The borrower repays the whole debt at once, which creates the vault finalized.
 #[simplex::test]
 fn repaid_at_once(context: TestContext) -> anyhow::Result<()> {
-    let fixture = accepted(&context, Creator::Borrower)?;
+    let fixture = accepted(&context, OfferType::Borrower)?;
 
     let repayment = fixture.final_repayment(&context, ACCEPTANCE_TIME + 29 * DAY)?;
     report(
@@ -238,12 +239,12 @@ fn repaid_at_once(context: TestContext) -> anyhow::Result<()> {
 /// The borrower repays part, the price falls, and a third party liquidates the offer.
 #[simplex::test]
 fn liquidated_by_third_party(context: TestContext) -> anyhow::Result<()> {
-    for (creator, repays_first) in [
-        (Creator::Borrower, true),
-        (Creator::Lender, true),
-        (Creator::Borrower, false),
+    for (offer_type, repays_first) in [
+        (OfferType::Borrower, true),
+        (OfferType::Lender, true),
+        (OfferType::Borrower, false),
     ] {
-        let mut fixture = accepted(&context, creator)?;
+        let mut fixture = accepted(&context, offer_type)?;
 
         if repays_first {
             repay_part(&context, &mut fixture, 10, 500_000, 0)?;
@@ -277,8 +278,8 @@ fn liquidated_by_third_party(context: TestContext) -> anyhow::Result<()> {
 /// of the vault after the term. The protocol harvester closes the vault.
 #[simplex::test]
 fn liquidated_by_lender(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let mut fixture = accepted(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let mut fixture = accepted(&context, offer_type)?;
 
         repay_part(&context, &mut fixture, 10, 500_000, 0)?;
 
@@ -304,13 +305,13 @@ fn liquidated_by_lender(context: TestContext) -> anyhow::Result<()> {
 /// The creator cancels the offer nobody accepted.
 #[simplex::test]
 fn cancelled(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = PendingFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = PendingFixture::deploy(&context, offer_type)?;
         let cancel = fixture.cancel(&context)?;
 
         report(
             &context,
-            &format!("{creator:?} offer: cancel"),
+            &format!("{offer_type:?} offer: cancel"),
             &cancel.tx,
             Cancel::OFFER_INPUT,
         )?;

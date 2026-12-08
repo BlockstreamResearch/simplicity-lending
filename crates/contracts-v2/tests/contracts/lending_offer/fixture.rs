@@ -15,8 +15,8 @@ use lending_contracts_v2::lending_offer::layout::{
 };
 use lending_contracts_v2::lending_offer::{
     ActiveOfferUtxos, LendingOffer, LendingOfferParameters, LendingOfferStorage,
-    LendingOfferWitnessBranch, OfferParties, OfferState, OfferTerms, PartialRepaymentAmounts,
-    PendingOfferUtxos, PriceWitness, VaultPayment,
+    LendingOfferWitnessBranch, OfferParties, OfferState, OfferTerms, OfferType,
+    PartialRepaymentAmounts, PendingOfferUtxos, PriceWitness, VaultPayment,
 };
 use lending_contracts_v2::utils::auth_transfer::AuthTransfer;
 
@@ -67,45 +67,6 @@ impl Default for Rates {
 const ASSET_SUPPLY: u64 = 1_000_000_000_000;
 const NFT_AMOUNT: u64 = 1;
 
-/// Both kinds of offer.
-pub const CREATORS: [Creator; 2] = [Creator::Borrower, Creator::Lender];
-
-/// Which party creates the offer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Creator {
-    /// The borrower locks the collateral and waits for a lender.
-    Borrower,
-    /// The lender locks the principal and waits for a borrower.
-    Lender,
-}
-
-impl Creator {
-    /// The NFT of the creator.
-    fn nft(self, assets: &Assets) -> AssetId {
-        match self {
-            Self::Borrower => assets.borrower_nft,
-            Self::Lender => assets.lender_nft,
-        }
-    }
-
-    /// The NFT of the party that takes the other side.
-    fn counterparty_nft(self, assets: &Assets) -> AssetId {
-        match self {
-            Self::Borrower => assets.lender_nft,
-            Self::Lender => assets.borrower_nft,
-        }
-    }
-
-    /// The asset the creator locks and its amount: the collateral of a borrower offer or the
-    /// principal of a lender offer.
-    fn locked(self, assets: &Assets) -> (AssetId, u64) {
-        match self {
-            Self::Borrower => (assets.collateral, COLLATERAL_AMOUNT),
-            Self::Lender => (assets.principal, PRINCIPAL_AMOUNT),
-        }
-    }
-}
-
 /// The assets of an offer, all issued to the default signer, which plays every party.
 #[derive(Debug, Clone, Copy)]
 pub struct Assets {
@@ -115,6 +76,33 @@ pub struct Assets {
     pub lender_nft: AssetId,
     pub borrower_nft: AssetId,
     pub harvester: AssetId,
+}
+
+impl Assets {
+    /// The NFT of the party that creates an offer of `offer_type`.
+    fn creator_nft(&self, offer_type: OfferType) -> AssetId {
+        match offer_type {
+            OfferType::Borrower => self.borrower_nft,
+            OfferType::Lender => self.lender_nft,
+        }
+    }
+
+    /// The NFT of the party that takes the other side of an offer of `offer_type`.
+    fn counterparty_nft(&self, offer_type: OfferType) -> AssetId {
+        match offer_type {
+            OfferType::Borrower => self.lender_nft,
+            OfferType::Lender => self.borrower_nft,
+        }
+    }
+
+    /// The asset the creator of an offer of `offer_type` locks and its amount: the collateral of
+    /// a borrower offer or the principal of a lender offer.
+    fn locked(&self, offer_type: OfferType) -> (AssetId, u64) {
+        match offer_type {
+            OfferType::Borrower => (self.collateral, COLLATERAL_AMOUNT),
+            OfferType::Lender => (self.principal, PRINCIPAL_AMOUNT),
+        }
+    }
 }
 
 impl Assets {
@@ -146,7 +134,7 @@ pub enum AcceptOutput {
 pub struct Accept {
     pub tx: FinalTransaction,
     pub next: LendingOffer,
-    creator: Creator,
+    offer_type: OfferType,
 }
 
 impl Accept {
@@ -157,8 +145,8 @@ impl Accept {
     }
 
     pub fn output(&self, output: AcceptOutput) -> usize {
-        let index = match self.creator {
-            Creator::Borrower => match output {
+        let index = match self.offer_type {
+            OfferType::Borrower => match output {
                 AcceptOutput::CounterpartyNft => BorrowerOfferAcceptOutput::CounterpartyNft,
                 AcceptOutput::Offer => BorrowerOfferAcceptOutput::Offer,
                 AcceptOutput::Collateral => BorrowerOfferAcceptOutput::Collateral,
@@ -167,7 +155,7 @@ impl Accept {
                 AcceptOutput::Verifier => BorrowerOfferAcceptOutput::Verifier,
             }
             .index(),
-            Creator::Lender => match output {
+            OfferType::Lender => match output {
                 AcceptOutput::CounterpartyNft => LenderOfferAcceptOutput::CounterpartyNft,
                 AcceptOutput::Offer => LenderOfferAcceptOutput::Offer,
                 AcceptOutput::Collateral => LenderOfferAcceptOutput::Collateral,
@@ -204,7 +192,7 @@ impl Cancel {
 /// A pending offer on the chain: the offer UTXO with the counterparty NFT and the locked asset under
 /// its ScriptAuth, and the oracle that prices it.
 pub struct PendingFixture {
-    pub creator: Creator,
+    pub offer_type: OfferType,
     pub oracle: Oracle,
     pub assets: Assets,
     pub offer: LendingOffer,
@@ -212,33 +200,33 @@ pub struct PendingFixture {
 }
 
 impl PendingFixture {
-    /// Issues the assets and creates a pending offer of `creator`.
-    pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
-        Self::deploy_with(context, creator, Rates::default(), |_| {})
+    /// Issues the assets and creates a pending offer of `offer_type`.
+    pub fn deploy(context: &TestContext, offer_type: OfferType) -> anyhow::Result<Self> {
+        Self::deploy_with(context, offer_type, Rates::default(), |_| {})
     }
 
     /// Like [`Self::deploy`], with the protocol taking `rates`.
     pub fn deploy_with_rates(
         context: &TestContext,
-        creator: Creator,
+        offer_type: OfferType,
         rates: Rates,
     ) -> anyhow::Result<Self> {
-        Self::deploy_with(context, creator, rates, |_| {})
+        Self::deploy_with(context, offer_type, rates, |_| {})
     }
 
     /// Like [`Self::deploy`], but with the state of the offer edited, the UTXOs staying those of
     /// a pending offer. Creating an offer runs no program, so any state can be put on the chain.
     pub fn deploy_with_state(
         context: &TestContext,
-        creator: Creator,
+        offer_type: OfferType,
         edit: impl FnOnce(&mut OfferState),
     ) -> anyhow::Result<Self> {
-        Self::deploy_with(context, creator, Rates::default(), edit)
+        Self::deploy_with(context, offer_type, Rates::default(), edit)
     }
 
     fn deploy_with(
         context: &TestContext,
-        creator: Creator,
+        offer_type: OfferType,
         rates: Rates,
         edit: impl FnOnce(&mut OfferState),
     ) -> anyhow::Result<Self> {
@@ -260,7 +248,7 @@ impl PendingFixture {
         };
         let mut storage = LendingOfferStorage::pending(
             OfferTerms {
-                is_borrower_offer: creator == Creator::Borrower,
+                offer_type,
                 collateral_amount: COLLATERAL_AMOUNT,
                 principal_amount: PRINCIPAL_AMOUNT,
                 offer_duration: OFFER_DURATION,
@@ -281,8 +269,8 @@ impl PendingFixture {
             *context.get_network(),
         );
 
-        let counterparty_nft = creator.counterparty_nft(&assets);
-        let (locked_asset, locked_amount) = creator.locked(&assets);
+        let counterparty_nft = assets.counterparty_nft(offer_type);
+        let (locked_asset, locked_amount) = assets.locked(offer_type);
         let script_auth = offer.script_auth();
 
         // The outputs of a pending offer, whatever its state says
@@ -317,7 +305,7 @@ impl PendingFixture {
         };
 
         Ok(Self {
-            creator,
+            offer_type,
             oracle,
             assets,
             offer,
@@ -327,17 +315,17 @@ impl PendingFixture {
 
     /// The NFT of the party that created the offer.
     pub fn creator_nft(&self) -> AssetId {
-        self.creator.nft(&self.assets)
+        self.assets.creator_nft(self.offer_type)
     }
 
     /// The NFT of the party that takes the other side of the offer.
     pub fn counterparty_nft(&self) -> AssetId {
-        self.creator.counterparty_nft(&self.assets)
+        self.assets.counterparty_nft(self.offer_type)
     }
 
     /// The asset the creator locked and its amount.
     pub fn locked(&self) -> (AssetId, u64) {
-        self.creator.locked(&self.assets)
+        self.assets.locked(self.offer_type)
     }
 
     /// Locks `amount` of the signer's `asset` under the ScriptAuth of the offer, next to the UTXOs
@@ -423,7 +411,7 @@ impl PendingFixture {
         ));
         next.attach_creation(&mut tx)?;
 
-        let is_borrower_offer = self.creator == Creator::Borrower;
+        let is_borrower_offer = self.offer_type == OfferType::Borrower;
 
         if is_borrower_offer {
             tx.add_output(PartialOutput::new(
@@ -468,7 +456,7 @@ impl PendingFixture {
         Ok(Accept {
             tx,
             next,
-            creator: self.creator,
+            offer_type: self.offer_type,
         })
     }
 }
@@ -558,18 +546,18 @@ pub struct ActiveFixture {
 }
 
 impl ActiveFixture {
-    /// Creates an offer of `creator` and accepts it at the acceptance time.
-    pub fn deploy(context: &TestContext, creator: Creator) -> anyhow::Result<Self> {
-        Self::deploy_with_rates(context, creator, Rates::default())
+    /// Creates an offer of `offer_type` and accepts it at the acceptance time.
+    pub fn deploy(context: &TestContext, offer_type: OfferType) -> anyhow::Result<Self> {
+        Self::deploy_with_rates(context, offer_type, Rates::default())
     }
 
     /// Like [`Self::deploy`], with the protocol taking `rates`.
     pub fn deploy_with_rates(
         context: &TestContext,
-        creator: Creator,
+        offer_type: OfferType,
         rates: Rates,
     ) -> anyhow::Result<Self> {
-        let pending = PendingFixture::deploy_with_rates(context, creator, rates)?;
+        let pending = PendingFixture::deploy_with_rates(context, offer_type, rates)?;
         let accept = pending.accept(
             context,
             valid_price(&pending.oracle, ACCEPTANCE_TIME),
@@ -600,10 +588,10 @@ impl ActiveFixture {
     /// unlocking `collateral_to_unlock`, created 5 days after the acceptance.
     pub fn deploy_with_vault(
         context: &TestContext,
-        creator: Creator,
+        offer_type: OfferType,
         collateral_to_unlock: u64,
     ) -> anyhow::Result<Self> {
-        Self::deploy(context, creator)?.with_vault(context, collateral_to_unlock)
+        Self::deploy(context, offer_type)?.with_vault(context, collateral_to_unlock)
     }
 
     /// The same offer with a vault that a partial repayment of half the principal, unlocking

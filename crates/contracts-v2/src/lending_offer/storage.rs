@@ -3,7 +3,7 @@ use simplex::simplicityhl::elements::hashes::sha256;
 
 use crate::artifacts::contracts::offer::lending_offer::LendingOfferProgram;
 
-use crate::lending_offer::LendingOfferError;
+use crate::lending_offer::{LendingOfferError, OfferType, accumulated_fees};
 use crate::utils::storage::set_storage_slots;
 
 /// The fields that change over the life of the offer.
@@ -34,7 +34,7 @@ impl OfferState {
 /// The terms both parties agree to when the offer is created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OfferTerms {
-    pub is_borrower_offer: bool,
+    pub offer_type: OfferType,
     pub collateral_amount: u64,
     pub principal_amount: u64,
     pub offer_duration: u64,
@@ -47,6 +47,93 @@ pub struct OfferTerms {
 pub struct OfferParties {
     pub lender_asset_id: AssetId,
     pub borrower_asset_id: AssetId,
+}
+
+impl OfferTerms {
+    /// The longest offer duration, in seconds: about 136 years. The end of the term of every offer
+    /// then fits in u64.
+    pub const MAX_OFFER_DURATION: u64 = u32::MAX as u64;
+
+    /// The amount the counterparty provides on acceptance: the principal of a borrower offer and
+    /// the collateral of a lender offer.
+    #[must_use]
+    pub fn requested_amount(&self) -> u64 {
+        match self.offer_type {
+            OfferType::Borrower => self.principal_amount,
+            OfferType::Lender => self.collateral_amount,
+        }
+    }
+
+    /// The amount the creator locks in the offer: the collateral of a borrower offer and the
+    /// principal of a lender offer.
+    #[must_use]
+    pub fn locked_amount(&self) -> u64 {
+        match self.offer_type {
+            OfferType::Borrower => self.collateral_amount,
+            OfferType::Lender => self.principal_amount,
+        }
+    }
+
+    /// Checks the terms as the lending account does when it creates the offer: the amounts, the
+    /// duration and the liquidation loan to value are above 0, the duration is at most
+    /// [`Self::MAX_OFFER_DURATION`] and the debt over the whole term fits in u64.
+    ///
+    /// # Errors
+    /// Returns the first check that fails.
+    pub fn check_creation(&self) -> Result<(), LendingOfferError> {
+        for (term, value) in [
+            ("collateral amount", self.collateral_amount),
+            ("principal amount", self.principal_amount),
+            ("offer duration", self.offer_duration),
+            ("liquidation loan to value", self.liquidation_loan_to_value),
+        ] {
+            if value == 0 {
+                return Err(LendingOfferError::ZeroTerm { term });
+            }
+        }
+
+        if self.offer_duration > Self::MAX_OFFER_DURATION {
+            return Err(LendingOfferError::OfferDurationTooLong {
+                duration: self.offer_duration,
+                max: Self::MAX_OFFER_DURATION,
+            });
+        }
+
+        accumulated_fees(
+            self.principal_amount,
+            self.interest_rate,
+            0,
+            self.offer_duration,
+        )
+        .ok()
+        .and_then(|interest| self.principal_amount.checked_add(interest))
+        .ok_or(LendingOfferError::FullTermDebtOverflow)?;
+
+        Ok(())
+    }
+}
+
+impl OfferParties {
+    /// The parties of an offer that the holder of `creator_asset_id` creates and the holder of
+    /// `counterparty_asset_id` accepts: the creator is the borrower of a borrower offer and the
+    /// lender of a lender offer.
+    #[must_use]
+    pub fn from_roles(
+        offer_type: OfferType,
+        creator_asset_id: AssetId,
+        counterparty_asset_id: AssetId,
+    ) -> Self {
+        match offer_type {
+            OfferType::Borrower => Self {
+                lender_asset_id: counterparty_asset_id,
+                borrower_asset_id: creator_asset_id,
+            },
+            OfferType::Lender => Self {
+                lender_asset_id: creator_asset_id,
+                borrower_asset_id: counterparty_asset_id,
+            },
+        }
+    }
 }
 
 /// [`OfferState`] as the contract takes it: (is_active, offer_acceptance_time,
@@ -104,7 +191,7 @@ impl LendingOfferStorage {
         let mut bytes = Vec::with_capacity(Self::PREIMAGE_LEN);
 
         bytes.push(u8::from(state.is_active));
-        bytes.push(u8::from(terms.is_borrower_offer));
+        bytes.push(u8::from(terms.offer_type.is_borrower_offer()));
 
         for amount in [
             state.offer_acceptance_time,
@@ -238,7 +325,7 @@ impl From<&OfferState> for OfferStateTuple {
 impl From<&OfferTerms> for OfferTermsTuple {
     fn from(terms: &OfferTerms) -> Self {
         (
-            terms.is_borrower_offer,
+            terms.offer_type.is_borrower_offer(),
             terms.collateral_amount,
             terms.principal_amount,
             terms.offer_duration,
@@ -303,7 +390,7 @@ impl From<OfferTermsTuple> for OfferTerms {
         ) = terms;
 
         Self {
-            is_borrower_offer,
+            offer_type: OfferType::from_is_borrower_offer(is_borrower_offer),
             collateral_amount,
             principal_amount,
             offer_duration,

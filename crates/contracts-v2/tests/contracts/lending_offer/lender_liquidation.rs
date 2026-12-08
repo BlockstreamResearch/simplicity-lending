@@ -2,13 +2,13 @@ use simplex::TestContext;
 
 use lending_contracts_v2::lender_principal_vault::LenderPrincipalVaultStorage;
 use lending_contracts_v2::lending_offer::LendingOfferWitnessBranch;
+use lending_contracts_v2::lending_offer::OfferType;
 use lending_contracts_v2::lending_offer::layout::{
     LenderLiquidationInput, LenderLiquidationOutput,
 };
 
 use crate::lending_offer::fixture::{
-    ACCEPTANCE_TIME, ActiveFixture, CREATORS, Creator, DAY, LenderLiquidation, OFFER_DURATION,
-    Rates, offer_branch,
+    ACCEPTANCE_TIME, ActiveFixture, DAY, LenderLiquidation, OFFER_DURATION, Rates, offer_branch,
 };
 use crate::support::{chain, expect, tamper};
 
@@ -106,8 +106,8 @@ fn assert_liquidated(
 #[simplex::test]
 #[ignore = "simplicity-lang 0.9 encodes the pruned program of a liquidation without a vault without maximal sharing, so the node rejects it"]
 fn unlocks_when_lender_liquidates_after_term(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy(&context, creator)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy(&context, offer_type)?;
 
         assert_liquidated(&context, &fixture, LIQUIDATION_TIME)?;
     }
@@ -118,8 +118,8 @@ fn unlocks_when_lender_liquidates_after_term(context: TestContext) -> anyhow::Re
 /// The lender also takes its share of what the borrower repaid so far.
 #[simplex::test]
 fn unlocks_when_lender_liquidates_with_vault(context: TestContext) -> anyhow::Result<()> {
-    for creator in CREATORS {
-        let fixture = ActiveFixture::deploy_with_vault(&context, creator, 100_000)?;
+    for offer_type in OfferType::ALL {
+        let fixture = ActiveFixture::deploy_with_vault(&context, offer_type, 100_000)?;
 
         assert_liquidated(&context, &fixture, LIQUIDATION_TIME)?;
     }
@@ -134,7 +134,7 @@ fn unlocks_when_lender_liquidation_closes_vault(context: TestContext) -> anyhow:
         protocol_fee: 0,
         ..Rates::default()
     };
-    let fixture = ActiveFixture::deploy_with_rates(&context, Creator::Borrower, rates)?
+    let fixture = ActiveFixture::deploy_with_rates(&context, OfferType::Borrower, rates)?
         .with_vault(&context, 0)?;
     assert_eq!(
         fixture.current_vault().map(|vault| vault.supplied_fee > 0),
@@ -148,7 +148,7 @@ fn unlocks_when_lender_liquidation_closes_vault(context: TestContext) -> anyhow:
 #[simplex::test]
 #[ignore = "simplicity-lang 0.9 encodes the pruned program of a liquidation without a vault without maximal sharing, so the node rejects it"]
 fn unlocks_only_after_term(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
 
     let within_term = fixture.lender_liquidation(&context, END_TIME)?;
     expect::rejects(&context, &within_term.tx, LenderLiquidation::OFFER_INPUT);
@@ -161,7 +161,7 @@ fn unlocks_only_after_term(context: TestContext) -> anyhow::Result<()> {
 /// Another NFT than the lender's is burned in its place.
 #[simplex::test]
 fn rejects_without_lender_nft(context: TestContext) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(&context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(&context, OfferType::Borrower)?;
     let other_nft = fixture.assets.harvester;
 
     let mut liquidation = liquidation(&context, &fixture)?;
@@ -204,7 +204,7 @@ fn rejects_output_kept(
     context: &TestContext,
     output: LenderLiquidationOutput,
 ) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy(context, Creator::Borrower)?;
+    let fixture = ActiveFixture::deploy(context, OfferType::Borrower)?;
     let mut liquidation = liquidation(context, &fixture)?;
 
     tamper::output(
@@ -241,7 +241,7 @@ fn rejects_vault_of_other_state(context: TestContext) -> anyhow::Result<()> {
 /// pays the lender nothing from it.
 #[simplex::test]
 fn rejects_vault_not_spent(context: TestContext) -> anyhow::Result<()> {
-    let mut fixture = ActiveFixture::deploy_with_vault(&context, Creator::Borrower, 0)?;
+    let mut fixture = ActiveFixture::deploy_with_vault(&context, OfferType::Borrower, 0)?;
     let current_vault = fixture.current_vault();
 
     // A liquidation built as if the offer had no vault
@@ -266,7 +266,7 @@ fn rejects_current_vault(
     context: &TestContext,
     current_vault: impl FnOnce(LenderPrincipalVaultStorage) -> Option<LenderPrincipalVaultStorage>,
 ) -> anyhow::Result<()> {
-    let fixture = ActiveFixture::deploy_with_vault(context, Creator::Borrower, 0)?;
+    let fixture = ActiveFixture::deploy_with_vault(context, OfferType::Borrower, 0)?;
     let vault = fixture.current_vault().expect("the offer has a vault");
 
     let mut liquidation = liquidation(context, &fixture)?;
