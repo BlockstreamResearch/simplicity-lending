@@ -43,8 +43,6 @@ impl VaultSpec {
 pub struct SeededVault {
     pub offer_id: i64,
     pub outpoint: OutPoint,
-    pub amount: u64,
-    pub keeper: AssetId,
     pub script: Script,
 }
 
@@ -147,8 +145,6 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
         seeded.push(SeededVault {
             offer_id,
             outpoint,
-            amount: vault.spec.amount,
-            keeper: vault.spec.keeper,
             script: vault.script,
         });
     }

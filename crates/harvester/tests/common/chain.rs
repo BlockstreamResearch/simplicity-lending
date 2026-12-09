@@ -50,10 +50,6 @@ pub fn fetch_tx(context: &simplex::TestContext, txid: &Txid) -> anyhow::Result<T
     Ok(context.get_default_provider().fetch_transaction(txid)?)
 }
 
-pub fn utxos(signer: &Signer, asset: AssetId) -> anyhow::Result<Vec<UTXO>> {
-    Ok(signer.get_utxos_asset(asset)?)
-}
-
 pub fn scripthash_utxos(
     context: &simplex::TestContext,
     script: &Script,
@@ -101,7 +97,8 @@ pub fn fund_scripts(
 }
 
 pub fn balance(signer: &Signer, asset: AssetId) -> anyhow::Result<u64> {
-    utxos(signer, asset)?
+    signer
+        .get_utxos_asset(asset)?
         .into_iter()
         .try_fold(0_u64, |total, utxo| {
             total
@@ -117,35 +114,6 @@ pub fn send_lbtc(from: &Signer, to: &Signer, amount: u64) -> anyhow::Result<Txid
     Ok(txid)
 }
 
-pub fn send_asset(from: &Signer, to: &Signer, asset: AssetId, amount: u64) -> anyhow::Result<Txid> {
-    let input = from
-        .get_utxos_asset(asset)?
-        .into_iter()
-        .find(|utxo| utxo.amount().is_ok_and(|utxo_amount| utxo_amount >= amount))
-        .context("wallet does not have a large enough asset UTXO")?;
-    let input_amount = input.amount()?;
-
-    let mut transaction = FinalTransaction::new();
-    transaction.add_input(PartialInput::new(input), Some(NativeSignature::Ecdsa));
-    transaction.add_output(PartialOutput::new(
-        to.get_address().script_pubkey(),
-        amount,
-        asset,
-    ));
-    if input_amount > amount {
-        transaction.add_output(PartialOutput::new(
-            from.get_address().script_pubkey(),
-            input_amount - amount,
-            asset,
-        ));
-    }
-
-    let receipt = from.broadcast(&transaction)?;
-    let txid = receipt.txid();
-    receipt.wait()?;
-    Ok(txid)
-}
-
 pub fn issue_asset(issuer: &Signer, recipient: &Signer, amount: u64) -> anyhow::Result<AssetId> {
     const FEE_RESERVE: u64 = 500;
 
@@ -153,12 +121,9 @@ pub fn issue_asset(issuer: &Signer, recipient: &Signer, amount: u64) -> anyhow::
     let funding = issuer
         .get_utxos_asset(policy_asset)?
         .into_iter()
-        .next()
-        .context("issuer does not have a policy-asset UTXO")?;
-    let policy_change = funding
-        .amount()?
-        .checked_sub(FEE_RESERVE)
-        .context("issuer policy-asset UTXO is too small")?;
+        .find(|utxo| utxo.amount().is_ok_and(|amount| amount > FEE_RESERVE))
+        .context("issuer does not have a large enough policy-asset UTXO")?;
+    let policy_change = funding.amount()? - FEE_RESERVE;
 
     let mut transaction = FinalTransaction::new();
     let issuance = transaction.add_issuance_input(

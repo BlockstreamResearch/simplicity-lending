@@ -13,7 +13,7 @@ HARVESTER_COLLECTOR__WITHDRAW_PUBKEY=    (x-only pubkey (hex) allowed to withdra
 HARVESTER_WITHDRAW__DESTINATION_ADDRESS= (Liquid address receiving fees)
 ```
 
-Edit `configuration/base.yaml` if needed.
+Edit `configuration/base.yaml` if needed. A harvest pass does nothing until at least `harvest.min_vaults_per_tx` (default 5) vaults can be collected.
 
 ## Run
 
@@ -38,15 +38,12 @@ cargo run --release -- withdraw
 cargo run --release -- withdraw --to <ADDRESS>
 ```
 
-Harvester state is kept in `state.json`.
+Harvester state is kept in `state.json` (`HARVESTER_STATE_PATH`).
 
 ## Tests
 
-Integration tests require PostgreSQL and Docker. Set `DATABASE_URL` to an empty test database:
+Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. The tests apply the indexer migrations and truncate its tables, so do not point them at a database you need. Then run:
 
 ```bash
-DATABASE_URL=postgres://app:secret@localhost:5432/lending-indexer
 cargo test -p lending-harvester
 ```
-
-The test harness applies indexer migrations, clears protocol tables, and starts an isolated Elements regtest network for each test.

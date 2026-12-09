@@ -3,7 +3,10 @@ mod common;
 use lending_harvester::commands::harvest;
 use serial_test::serial;
 
-use common::{TestEnv, VaultSpec, balance, fetch_tx, mempool_txids, scripthash_utxos, seed_vaults};
+use common::{
+    TestEnv, VaultSpec, balance, fetch_tx, issue_asset, mempool_txids, scripthash_utxos,
+    seed_vaults,
+};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[serial]
@@ -107,6 +110,64 @@ async fn harvest_tops_up_the_existing_collector() -> anyhow::Result<()> {
     assert_eq!(collector.len(), 1);
     assert_eq!(collector[0].outpoint, outpoint);
     assert_eq!(collector[0].explicit_amount(), 2_400);
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[serial]
+async fn harvest_skips_invalid_vaults() -> anyhow::Result<()> {
+    let env = TestEnv::setup().await?;
+    let foreign_keeper = issue_asset(env.funder(), env.funder(), 1)?;
+    let vaults = seed_vaults(
+        &env,
+        &[
+            VaultSpec::new(300, env.keeper_asset),
+            VaultSpec::new(1_000, env.keeper_asset).indexed_as(1_100),
+            VaultSpec::new(800, env.keeper_asset).indexer_only(),
+            VaultSpec::new(600, foreign_keeper),
+        ],
+    )
+    .await?;
+    let [normal, mismatched, _, foreign] = vaults.as_slice() else {
+        anyhow::bail!("expected four seeded vaults");
+    };
+    let indexed = env.indexed_vaults().await?;
+    assert_eq!(
+        indexed.items.last().map(|vault| vault.offer_id.as_str()),
+        Some(normal.offer_id.to_string().as_str())
+    );
+    let ctx = env.ctx()?;
+
+    let (txid, outpoint) = env.harvest_round(&ctx).await?;
+
+    let collector = env.collector_utxos()?;
+    assert_eq!(collector.len(), 1);
+    assert_eq!(collector[0].outpoint, outpoint);
+    assert_eq!(collector[0].explicit_amount(), 300);
+
+    let tx = fetch_tx(&env.context, &txid)?;
+    assert!(
+        tx.input
+            .iter()
+            .any(|input| input.previous_output == normal.outpoint)
+    );
+
+    assert!(scripthash_utxos(&env.context, &normal.script)?.is_empty());
+    for (vault, amount) in [(mismatched, 1_000), (foreign, 600)] {
+        let utxos = scripthash_utxos(&env.context, &vault.script)?;
+        assert_eq!(utxos.len(), 1);
+        assert_eq!(utxos[0].outpoint, vault.outpoint);
+        assert_eq!(utxos[0].explicit_amount(), amount);
+    }
+
+    assert_eq!(env.indexed_vaults().await?.total_count, 3);
+
+    let state = env.state()?;
+    let mempool = mempool_txids(&env.esplora_url)?;
+    harvest(&ctx).await?;
+    assert_eq!(env.state()?, state);
+    assert_eq!(mempool_txids(&env.esplora_url)?, mempool);
 
     Ok(())
 }

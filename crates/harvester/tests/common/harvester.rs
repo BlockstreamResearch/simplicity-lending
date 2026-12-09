@@ -16,11 +16,7 @@ use super::{TestEnv, mine, scripthash_utxos, wait_in_mempool};
 
 impl TestEnv {
     pub fn ctx(&self) -> anyhow::Result<AppContext> {
-        self.ctx_with(|_| {})
-    }
-
-    pub fn ctx_with(&self, edit: impl FnOnce(&mut Settings)) -> anyhow::Result<AppContext> {
-        let mut settings = Settings {
+        let settings = Settings {
             indexer: IndexerSettings {
                 base_url: self.indexer_url.clone(),
             },
@@ -42,7 +38,6 @@ impl TestEnv {
                 destination_address: self.destination.get_address().to_string(),
             },
         };
-        edit(&mut settings);
         Ok(AppContext {
             indexer: IndexerClient::new(&settings.indexer.base_url)?,
             settings,

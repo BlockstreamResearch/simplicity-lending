@@ -1,3 +1,4 @@
+// Each test binary compiles `common` separately and uses only part of it.
 #![allow(dead_code)]
 
 mod chain;
@@ -9,15 +10,10 @@ mod vaults;
 
 use std::sync::Once;
 
-#[allow(unused_imports)]
-pub use chain::{
-    balance, esplora_url, fetch_tx, fund_scripts, issue_asset, mempool_txids, mine,
-    scripthash_utxos, send_asset, send_lbtc, utxos, wait_in_mempool,
-};
+pub use chain::*;
 pub use db::setup_test_pool;
 pub use env::TestEnv;
-#[allow(unused_imports)]
-pub use vaults::{SeededVault, VaultSpec, seed_vaults};
+pub use vaults::*;
 
 pub const HARVEST_LBTC_AMOUNT: u64 = 100_000;
 pub const WITHDRAW_LBTC_AMOUNT: u64 = 100_000;
