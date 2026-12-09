@@ -1,0 +1,33 @@
+use std::lib::asserts::assert_eq_64;
+
+use crate::contracts::account::offer_creation::{max_offer_duration, assert_serviceable_terms};
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+// FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
+// 0: max_offer_duration() == EXPECTED_AMOUNT
+// 1: assert_serviceable_terms(PRINCIPAL_AMOUNT, OFFER_DURATION, INTEREST_RATE)
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let principal_amount: u64 = witness::PRINCIPAL_AMOUNT;
+    let offer_duration: u64 = witness::OFFER_DURATION;
+    let interest_rate: u64 = witness::INTEREST_RATE;
+
+    let expected_amount: u64 = witness::EXPECTED_AMOUNT;
+
+    assert_selects_one_of(fn_idx, 2);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_64(max_offer_duration(), expected_amount)
+        }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => {
+            assert_serviceable_terms(principal_amount, offer_duration, interest_rate)
+        }
+    };
+}

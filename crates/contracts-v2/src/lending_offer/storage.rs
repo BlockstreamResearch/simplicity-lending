@@ -73,8 +73,8 @@ impl OfferTerms {
     }
 
     /// Checks the terms as the lending account does when it creates the offer: the amounts, the
-    /// duration and the liquidation loan to value are above 0, the duration is at most
-    /// [`Self::MAX_OFFER_DURATION`] and the debt over the whole term fits in u64.
+    /// duration and the liquidation loan to value are above 0 and the terms are
+    /// [serviceable](Self::check_serviceable).
     ///
     /// # Errors
     /// Returns the first check that fails.
@@ -90,6 +90,16 @@ impl OfferTerms {
             }
         }
 
+        self.check_serviceable()
+    }
+
+    /// Checks that the offer stays serviceable: the duration is at most
+    /// [`Self::MAX_OFFER_DURATION`] and the debt over the whole term fits in u64, so repayment and
+    /// liquidation can compute the debt at least until the term ends.
+    ///
+    /// # Errors
+    /// Returns the first check that fails.
+    pub fn check_serviceable(&self) -> Result<(), LendingOfferError> {
         if self.offer_duration > Self::MAX_OFFER_DURATION {
             return Err(LendingOfferError::OfferDurationTooLong {
                 duration: self.offer_duration,

@@ -1,0 +1,52 @@
+use std::lib::asserts::{assert_eq_8, assert_eq_32, assert_eq_256};
+
+use crate::contracts::account::metadata::{
+    OfferCreationParams,
+    metadata_len,
+    contract_id,
+    metadata_script_hash
+};
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+// FUNCTION_INDEX selects the function, in lockstep with `Function` on the Rust side:
+// 0: metadata_len() == EXPECTED_LEN
+// 1: contract_id(TAPLEAF_HASH) == EXPECTED_CONTRACT_ID
+// 2: metadata_script_hash(CONTRACT_ID, IS_BORROWER_OFFER, PARAMS) == EXPECTED_HASH
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let tapleaf_hash: u256 = witness::TAPLEAF_HASH;
+    let contract_id_value: u32 = witness::CONTRACT_ID;
+    let is_borrower_offer: bool = witness::IS_BORROWER_OFFER;
+    let params: OfferCreationParams = witness::PARAMS;
+
+    let expected_len: u8 = witness::EXPECTED_LEN;
+    let expected_contract_id: u32 = witness::EXPECTED_CONTRACT_ID;
+    let expected_hash: u256 = witness::EXPECTED_HASH;
+
+    assert_selects_one_of(fn_idx, 3);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_8(metadata_len(), expected_len)
+        }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_32(contract_id(tapleaf_hash), expected_contract_id)
+        }
+    };
+
+    match is_selected(2, fn_idx) {
+        false => {},
+        true => {
+            assert_eq_256(
+                metadata_script_hash(contract_id_value, is_borrower_offer, params),
+                expected_hash
+            )
+        }
+    };
+}

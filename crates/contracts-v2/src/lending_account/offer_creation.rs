@@ -36,3 +36,16 @@ impl From<&OfferCreationParams> for OfferCreationParamsTuple {
         )
     }
 }
+
+impl From<OfferCreationParamsTuple> for OfferCreationParams {
+    fn from(
+        (requested_amount, offer_duration, interest_rate, liquidation_loan_to_value): OfferCreationParamsTuple,
+    ) -> Self {
+        Self {
+            requested_amount,
+            offer_duration,
+            interest_rate,
+            liquidation_loan_to_value,
+        }
+    }
+}

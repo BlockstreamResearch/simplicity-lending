@@ -1,0 +1,52 @@
+use std::lib::asserts::assert_eq_32;
+
+use crate::contracts::account::offer_creation::{offer_creation_inputs, offer_creation_outputs};
+use crate::tests::support::dispatch::{assert_selects_one_of, is_selected};
+
+fn assert_layout_3(actual: (u32, u32, u32), expected: (u32, u32, u32)) {
+    let (a0, a1, a2): (u32, u32, u32) = actual;
+    let (e0, e1, e2): (u32, u32, u32) = expected;
+
+    assert_eq_32(a0, e0);
+    assert_eq_32(a1, e1);
+    assert_eq_32(a2, e2);
+}
+
+fn assert_layout_7(
+    actual: (u32, u32, u32, u32, u32, u32, u32),
+    expected: (u32, u32, u32, u32, u32, u32, u32)
+) {
+    let (a0, a1, a2, a3, a4, a5, a6): (u32, u32, u32, u32, u32, u32, u32) = actual;
+    let (e0, e1, e2, e3, e4, e5, e6): (u32, u32, u32, u32, u32, u32, u32) = expected;
+
+    assert_eq_32(a0, e0);
+    assert_eq_32(a1, e1);
+    assert_eq_32(a2, e2);
+    assert_eq_32(a3, e3);
+    assert_eq_32(a4, e4);
+    assert_eq_32(a5, e5);
+    assert_eq_32(a6, e6);
+}
+
+// FUNCTION_INDEX selects the layout, in lockstep with `Function` on the Rust side. Each one is
+// compared with the expected positions of its size:
+// 0: offer_creation_inputs() == LAYOUT_3
+// 1: offer_creation_outputs() == LAYOUT_7
+fn main() {
+    let fn_idx: u8 = witness::FUNCTION_INDEX;
+
+    let layout_3: (u32, u32, u32) = witness::LAYOUT_3;
+    let layout_7: (u32, u32, u32, u32, u32, u32, u32) = witness::LAYOUT_7;
+
+    assert_selects_one_of(fn_idx, 2);
+
+    match is_selected(0, fn_idx) {
+        false => {},
+        true => { assert_layout_3(offer_creation_inputs(), layout_3) }
+    };
+
+    match is_selected(1, fn_idx) {
+        false => {},
+        true => { assert_layout_7(offer_creation_outputs(), layout_7) }
+    };
+}
