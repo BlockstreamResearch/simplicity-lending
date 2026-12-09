@@ -114,22 +114,38 @@ fn transaction_status(
     provider: &EsploraProvider,
     txid: &Txid,
 ) -> Result<Option<bool>, HarvesterError> {
-    let url = format!("{}/tx/{txid}/status", provider.esplora_url);
-    let response = minreq::get(url)
-        .with_timeout(provider.timeout.as_secs())
-        .send()
-        .map_err(|err| ProviderError::Request(err.to_string()))?;
+    let response = esplora_get(provider, &format!("tx/{txid}/status"))?;
 
     match response.status_code {
         404 => Ok(None),
-        200 => response
-            .json::<TxStatus>()
-            .map(|status| Some(status.confirmed))
-            .map_err(|err| ProviderError::Deserialize(err.to_string()).into()),
-        status => {
-            Err(ProviderError::Request(format!("HTTP {status}: {}", response.reason_phrase)).into())
+        200 => {
+            let confirmed = response
+                .json::<TxStatus>()
+                .map_err(|err| ProviderError::Deserialize(err.to_string()))?
+                .confirmed;
+            if confirmed {
+                return Ok(Some(true));
+            }
+            let response = esplora_get(provider, &format!("tx/{txid}"))?;
+            match response.status_code {
+                404 => Ok(None),
+                200 => Ok(Some(false)),
+                status => Err(http_error(status, &response.reason_phrase)),
+            }
         }
+        status => Err(http_error(status, &response.reason_phrase)),
     }
+}
+
+fn esplora_get(provider: &EsploraProvider, path: &str) -> Result<minreq::Response, HarvesterError> {
+    minreq::get(format!("{}/{path}", provider.esplora_url))
+        .with_timeout(provider.timeout.as_secs())
+        .send()
+        .map_err(|err| ProviderError::Request(err.to_string()).into())
+}
+
+fn http_error(status: u16, reason: &str) -> HarvesterError {
+    ProviderError::Request(format!("HTTP {status}: {reason}")).into()
 }
 
 #[derive(Deserialize)]
