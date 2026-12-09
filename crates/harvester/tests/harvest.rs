@@ -67,3 +67,46 @@ async fn first_harvest_creates_the_collector() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[serial]
+async fn harvest_tops_up_the_existing_collector() -> anyhow::Result<()> {
+    let env = TestEnv::setup().await?;
+    seed_vaults(
+        &env,
+        &[
+            VaultSpec::new(1_000, env.keeper_asset),
+            VaultSpec::new(400, env.keeper_asset),
+        ],
+    )
+    .await?;
+    let ctx = env.ctx()?;
+    let (_, old_outpoint) = env.harvest_round(&ctx).await?;
+
+    seed_vaults(
+        &env,
+        &[
+            VaultSpec::new(700, env.keeper_asset),
+            VaultSpec::new(300, env.keeper_asset),
+        ],
+    )
+    .await?;
+    let (txid, outpoint) = env.harvest_round(&ctx).await?;
+
+    let tx = fetch_tx(&env.context, &txid)?;
+    assert!(
+        tx.input
+            .iter()
+            .any(|input| input.previous_output == old_outpoint)
+    );
+
+    assert_eq!(outpoint.txid, txid);
+    assert_ne!(outpoint, old_outpoint);
+
+    let collector = env.collector_utxos()?;
+    assert_eq!(collector.len(), 1);
+    assert_eq!(collector[0].outpoint, outpoint);
+    assert_eq!(collector[0].explicit_amount(), 2_400);
+
+    Ok(())
+}
