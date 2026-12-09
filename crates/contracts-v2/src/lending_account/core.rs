@@ -9,7 +9,9 @@ use crate::lending_account::{
     AssetContractKind, LendingAccountError, LendingAccountParameters, LendingAccountWitnessBranch,
     OfferMetadata, asset_contract_hash,
 };
-use crate::lending_offer::{LendingOffer, LendingOfferStorage, OfferParties, OfferTerms};
+use crate::lending_offer::{
+    LendingOffer, LendingOfferError, LendingOfferStorage, OfferParties, OfferTerms,
+};
 use crate::utils::program::program_input;
 
 /// The UTXOs an offer creation spends, in the order of the layout.
@@ -178,6 +180,21 @@ impl LendingAccount {
 
         terms.check_creation()?;
 
+        Ok(self.create_offer_unchecked(utxos, terms, owner_script)?)
+    }
+
+    /// As [`Self::create_offer`], without checking the assets of the account and `terms`. The
+    /// contract rejects the transaction where those checks fail, which is what this builds it
+    /// for.
+    ///
+    /// # Errors
+    /// Returns [`LendingOfferError::AccountingOverflow`] if the offer state is inconsistent.
+    pub fn create_offer_unchecked(
+        &self,
+        utxos: OfferCreationUtxos,
+        terms: OfferTerms,
+        owner_script: Script,
+    ) -> Result<CreatedOffer, LendingOfferError> {
         let mut ft = FinalTransaction::new();
         let offer_type = terms.offer_type;
 

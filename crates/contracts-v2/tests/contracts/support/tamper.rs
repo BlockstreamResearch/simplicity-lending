@@ -1,6 +1,7 @@
 use simplex::fuzz::FuzzProgramTrait;
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::partial_input::IssuanceInput;
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
 /// Edits the witness of the `P` spending `input`.
 ///
@@ -51,4 +52,37 @@ pub fn shorten_output(ft: &mut FinalTransaction, output: usize, to: Script) {
     let asset = edited.asset;
 
     ft.add_output(PartialOutput::new(to, 1, asset));
+}
+
+/// Edits what the input at `input` issues.
+pub fn issuance(
+    ft: &mut FinalTransaction,
+    input: usize,
+    edit: impl FnOnce(&mut Option<IssuanceInput>),
+) {
+    edit(&mut ft.inputs_mut()[input].issuance_input);
+}
+
+/// Puts the asset of the signer's `other` UTXO in output `output`, which must hold as much, and
+/// moves what the output held to a new last output locked to `to`, keeping the transaction
+/// balanced.
+///
+/// # Panics
+/// Panics when `other` holds another amount than the output.
+pub fn output_asset(ft: &mut FinalTransaction, output: usize, other: &UTXO, to: Script) {
+    let edited = &mut ft.outputs_mut()[output];
+    assert_eq!(
+        edited.amount,
+        other.explicit_amount(),
+        "{other:?} holds as much as output {output}"
+    );
+
+    let (amount, asset) = (edited.amount, edited.asset);
+    edited.asset = other.explicit_asset();
+
+    ft.add_input(
+        PartialInput::new(other.clone()),
+        Some(NativeSignature::Ecdsa),
+    );
+    ft.add_output(PartialOutput::new(to, amount, asset));
 }
