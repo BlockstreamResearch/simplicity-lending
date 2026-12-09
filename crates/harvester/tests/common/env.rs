@@ -1,5 +1,7 @@
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use lending_indexer::api::server::run_server;
 use lending_indexer::client::IndexerClient;
@@ -29,6 +31,8 @@ pub struct TestEnv {
     pub principal_asset: AssetId,
     pub keeper_asset: AssetId,
     pub state_path: PathBuf,
+    pub(super) indexed_height: Cell<u64>,
+    pub(super) factory_id: OnceLock<uuid::Uuid>,
     api_handle: JoinHandle<()>,
     previous_state_path: Option<OsString>,
     _temp_dir: TempDir,
@@ -42,9 +46,11 @@ impl TestEnv {
         let temp_dir = tempfile::tempdir()?;
         let config_path = temp_dir.path().join("simplex.toml");
         simplex::TestConfig::default().to_file(&config_path)?;
-        let context = simplex::TestContext::new(config_path).map_err(|error| {
-            anyhow::anyhow!("failed to initialize simplex test context: {error}")
-        })?;
+        let context = simplex::TestContext::new(config_path)
+            .and_then(simplex::TestContext::regular)
+            .map_err(|error| {
+                anyhow::anyhow!("failed to initialize simplex test context: {error}")
+            })?;
         let esplora_url = esplora_url(&context);
 
         let harvest_mnemonic = simplex::utils::random_mnemonic();
@@ -70,9 +76,12 @@ impl TestEnv {
 
         let state_path = temp_dir.path().join("state.json");
         let previous_state_path = std::env::var_os("HARVESTER_STATE_PATH");
+        // Tests are `#[serial]`, so this process-global override is exclusive to the current test.
         unsafe {
             std::env::set_var("HARVESTER_STATE_PATH", &state_path);
         }
+
+        let indexed_height = u64::from(context.get_default_provider().fetch_tip_height()?);
 
         Ok(Self {
             context,
@@ -88,10 +97,16 @@ impl TestEnv {
             principal_asset,
             keeper_asset,
             state_path,
+            indexed_height: Cell::new(indexed_height),
+            factory_id: OnceLock::new(),
             api_handle,
             previous_state_path,
             _temp_dir: temp_dir,
         })
+    }
+
+    pub fn funder(&self) -> &Signer {
+        self.context.get_default_signer()
     }
 }
 

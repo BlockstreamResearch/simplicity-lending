@@ -4,11 +4,9 @@ use anyhow::Context;
 use lending_contracts::utils::get_random_seed;
 use simplex::provider::{ProviderTrait, SimplexProvider};
 use simplex::signer::Signer;
-use simplex::simplicityhl::elements::{AssetId, Transaction, Txid};
+use simplex::simplicityhl::elements::{AssetId, Script, Transaction, Txid};
 use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{
-    FinalTransaction, PartialInput, PartialOutput, RequiredSignature, UTXO,
-};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 use tokio::time::Instant;
 
 pub fn esplora_url(context: &simplex::TestContext) -> String {
@@ -56,12 +54,58 @@ pub fn utxos(signer: &Signer, asset: AssetId) -> anyhow::Result<Vec<UTXO>> {
     Ok(signer.get_utxos_asset(asset)?)
 }
 
+pub fn scripthash_utxos(
+    context: &simplex::TestContext,
+    script: &Script,
+) -> anyhow::Result<Vec<UTXO>> {
+    Ok(context
+        .get_default_provider()
+        .fetch_scripthash_utxos(script)?)
+}
+
+pub fn fund_scripts(
+    from: &Signer,
+    asset: AssetId,
+    outputs: &[(Script, u64)],
+) -> anyhow::Result<Txid> {
+    anyhow::ensure!(
+        !outputs.is_empty(),
+        "at least one funded output is required"
+    );
+
+    let total: u64 = outputs.iter().map(|(_, amount)| *amount).sum();
+    let input = from
+        .get_utxos_asset(asset)?
+        .into_iter()
+        .find(|utxo| utxo.amount().is_ok_and(|amount| amount >= total))
+        .context("wallet does not have a large enough asset UTXO")?;
+    let input_amount = input.amount()?;
+
+    let mut transaction = FinalTransaction::new();
+    transaction.add_input(PartialInput::new(input), Some(NativeSignature::Ecdsa));
+    for (script, amount) in outputs {
+        transaction.add_output(PartialOutput::new(script.clone(), *amount, asset));
+    }
+    if input_amount > total {
+        transaction.add_output(PartialOutput::new(
+            from.get_address().script_pubkey(),
+            input_amount - total,
+            asset,
+        ));
+    }
+
+    let receipt = from.broadcast(&transaction)?;
+    let txid = receipt.txid();
+    receipt.wait()?;
+    Ok(txid)
+}
+
 pub fn balance(signer: &Signer, asset: AssetId) -> anyhow::Result<u64> {
     utxos(signer, asset)?
         .into_iter()
         .try_fold(0_u64, |total, utxo| {
             total
-                .checked_add(utxo.amount())
+                .checked_add(utxo.amount()?)
                 .context("wallet balance overflow")
         })
 }
@@ -77,12 +121,12 @@ pub fn send_asset(from: &Signer, to: &Signer, asset: AssetId, amount: u64) -> an
     let input = from
         .get_utxos_asset(asset)?
         .into_iter()
-        .find(|utxo| utxo.amount() >= amount)
+        .find(|utxo| utxo.amount().is_ok_and(|utxo_amount| utxo_amount >= amount))
         .context("wallet does not have a large enough asset UTXO")?;
-    let input_amount = input.amount();
+    let input_amount = input.amount()?;
 
     let mut transaction = FinalTransaction::new();
-    transaction.add_input(PartialInput::new(input), RequiredSignature::NativeEcdsa);
+    transaction.add_input(PartialInput::new(input), Some(NativeSignature::Ecdsa));
     transaction.add_output(PartialOutput::new(
         to.get_address().script_pubkey(),
         amount,
@@ -112,7 +156,7 @@ pub fn issue_asset(issuer: &Signer, recipient: &Signer, amount: u64) -> anyhow::
         .next()
         .context("issuer does not have a policy-asset UTXO")?;
     let policy_change = funding
-        .amount()
+        .amount()?
         .checked_sub(FEE_RESERVE)
         .context("issuer policy-asset UTXO is too small")?;
 
@@ -120,7 +164,7 @@ pub fn issue_asset(issuer: &Signer, recipient: &Signer, amount: u64) -> anyhow::
     let issuance = transaction.add_issuance_input(
         PartialInput::new(funding),
         IssuanceInput::new_issuance(amount, 0, get_random_seed()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     transaction.add_output(PartialOutput::new(
         recipient.get_address().script_pubkey(),
