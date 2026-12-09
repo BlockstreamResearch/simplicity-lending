@@ -31,7 +31,7 @@ pub async fn run(ctx: &AppContext) -> Result<(), HarvesterError> {
 pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
     let path = crate::state_path();
     let _lock = StateLock::lock(&path)?;
-    let collector = settle_pending(ctx, &path, load_collector(&path)?)?;
+    let collector = settle_pending(ctx, &path, State::load(&path)?)?;
     let vaults = vaults::fetch_claimable_vaults(ctx).await?;
 
     tracing::info!(
@@ -42,13 +42,8 @@ pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
         "fetched protocol-fee vaults"
     );
 
-    let amounts = vaults
-        .items
-        .iter()
-        .map(vaults::parse_amount)
-        .collect::<Result<Vec<_>, _>>()?;
-    let Some(batch) = prepare_harvest(ctx, &path, collector.as_ref(), &vaults.items, &amounts)?
-    else {
+    let (vaults, amounts) = vaults::with_amounts(vaults.items);
+    let Some(batch) = prepare_harvest(ctx, &path, collector.as_ref(), &vaults, &amounts)? else {
         tracing::info!("no protocol-fee batch");
         return Ok(());
     };
@@ -64,14 +59,18 @@ pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
 
 pub async fn withdraw(ctx: &AppContext, to: Option<&str>) -> Result<(), HarvesterError> {
     let destination = destination_script(ctx, to)?;
+    let signer = withdraw_signer(ctx)?;
+    check_withdraw_key(
+        signer.get_schnorr_public_key(),
+        parse_withdrawal_pubkey(&ctx.settings.collector.withdraw_pubkey)?,
+    )?;
+    let collector = open_fee_collector(ctx)?;
     let path = crate::state_path();
     let _lock = StateLock::lock(&path)?;
-    let Some(state) = settle_pending(ctx, &path, load_collector(&path)?)? else {
+    let Some(state) = settle_pending(ctx, &path, State::load(&path)?)? else {
         return Err(HarvesterError::NoCollector { path });
     };
 
-    let signer = withdraw_signer(ctx)?;
-    let collector = open_fee_collector(ctx)?;
     let collector_utxo = collector_utxo(&path, &signer, &collector, &state)?;
     let (transaction, amount) =
         finalize_withdrawal(&signer, &collector, collector_utxo, destination)?;
@@ -193,8 +192,18 @@ fn parse_withdrawal_pubkey(value: &str) -> Result<XOnlyPublicKey, HarvesterError
     })
 }
 
-fn load_collector(path: &Path) -> Result<Option<State>, HarvesterError> {
-    State::load(path)
+fn check_withdraw_key(
+    signer_key: XOnlyPublicKey,
+    configured: XOnlyPublicKey,
+) -> Result<(), HarvesterError> {
+    if signer_key == configured {
+        Ok(())
+    } else {
+        Err(HarvesterError::WithdrawKeyMismatch {
+            signer_key: signer_key.to_string(),
+            configured: configured.to_string(),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -224,6 +233,20 @@ mod tests {
             Err(HarvesterError::InvalidMnemonic {
                 field: "harvest.mnemonic",
             })
+        ));
+    }
+
+    #[test]
+    fn withdraw_key_must_match_the_collector_pubkey() {
+        let key = |hex: &str| hex.parse().unwrap();
+        let g = key("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
+        let two_g = key("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5");
+
+        super::check_withdraw_key(g, g).unwrap();
+        assert!(matches!(
+            super::check_withdraw_key(g, two_g),
+            Err(HarvesterError::WithdrawKeyMismatch { signer_key, configured })
+                if signer_key == g.to_string() && configured == two_g.to_string()
         ));
     }
 

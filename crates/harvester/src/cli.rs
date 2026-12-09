@@ -30,7 +30,11 @@ enum Command {
 
 impl Cli {
     pub async fn parse_and_run() -> Result<(), HarvesterError> {
-        Self::parse().run().await
+        let result = Self::parse().run().await;
+        if let Err(error) = &result {
+            tracing::error!("{error}");
+        }
+        result
     }
 
     async fn run(self) -> Result<(), HarvesterError> {
@@ -38,14 +42,10 @@ impl Cli {
         let indexer = IndexerClient::new(&settings.indexer.base_url)?;
         let ctx = AppContext { settings, indexer };
 
-        let result = match self.command {
+        match self.command {
             Command::Run => commands::run(&ctx).await,
             Command::Harvest => commands::harvest(&ctx).await,
             Command::Withdraw { to } => commands::withdraw(&ctx, to.as_deref()).await,
-        };
-        if let Err(error) = &result {
-            tracing::error!("{error}");
         }
-        result
     }
 }

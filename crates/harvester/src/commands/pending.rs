@@ -16,7 +16,7 @@ pub(super) fn settle_pending(
     path: &Path,
     state: Option<State>,
 ) -> Result<Option<State>, HarvesterError> {
-    let Some(mut state) = state else {
+    let Some(state) = state else {
         return Ok(None);
     };
     let Some(txid) = state.pending_txid else {
@@ -31,17 +31,27 @@ pub(super) fn settle_pending(
         Some(true) => confirm(ctx, path, &provider, &txid, state.pending_collector_output),
         None => {
             tracing::warn!(%txid, "collector transaction left the mempool");
-            state.pending_txid = None;
-            state.pending_collector_output = false;
-            if state.outpoint.is_some() {
-                state.save(path)?;
-                Ok(Some(state))
-            } else {
-                State::remove(path)?;
-                Ok(None)
+            match without_pending(state) {
+                Some(state) => {
+                    state.save(path)?;
+                    Ok(Some(state))
+                }
+                None => {
+                    State::remove(path)?;
+                    Ok(None)
+                }
             }
         }
     }
+}
+
+/// The state to keep once the pending transaction is gone: the previous collector, if any.
+fn without_pending(state: State) -> Option<State> {
+    state.outpoint.is_some().then_some(State {
+        pending_txid: None,
+        pending_collector_output: false,
+        ..state
+    })
 }
 
 pub(super) fn publish(
@@ -83,16 +93,17 @@ fn confirm(
 
     match outputs.as_slice() {
         [vout] => {
+            let outpoint = OutPoint {
+                txid: *txid,
+                vout: *vout,
+            };
             let state = State {
-                outpoint: Some(OutPoint {
-                    txid: *txid,
-                    vout: *vout,
-                }),
+                outpoint: Some(outpoint),
                 pending_txid: None,
                 pending_collector_output: false,
             };
             state.save(path)?;
-            tracing::info!(outpoint = %state.outpoint.as_ref().expect("collector output"), "collector transaction confirmed");
+            tracing::info!(%outpoint, "collector transaction confirmed");
             Ok(Some(state))
         }
         [] if !expects_collector => {
@@ -160,41 +171,42 @@ mod tests {
     use simplex::simplicityhl::elements::{OutPoint, Txid};
 
     use crate::state::State;
-    use crate::test_utils::TempDir;
+
+    use super::without_pending;
 
     #[test]
-    fn dropped_first_harvest_removes_pending_state() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
-        State {
+    fn dropped_first_harvest_leaves_no_collector() {
+        let state = State {
             outpoint: None,
             pending_txid: Some(Txid::from_str(&"aa".repeat(32)).unwrap()),
             pending_collector_output: true,
-        }
-        .save(&path)
-        .unwrap();
+        };
 
-        State::remove(&path).unwrap();
-        assert_eq!(State::load(&path).unwrap(), None);
+        assert_eq!(without_pending(state), None);
     }
 
     #[test]
-    fn dropped_deposit_keeps_the_previous_collector() {
-        let previous = State {
-            outpoint: Some(OutPoint {
-                txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
-                vout: 1,
-            }),
-            pending_txid: Some(Txid::from_str(&"bb".repeat(32)).unwrap()),
-            pending_collector_output: true,
+    fn dropped_deposit_or_withdrawal_keeps_the_previous_collector() {
+        let outpoint = OutPoint {
+            txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
+            vout: 1,
         };
 
-        let restored = State {
-            pending_txid: None,
-            pending_collector_output: false,
-            ..previous
-        };
-        assert_eq!(restored.outpoint.as_ref().unwrap().vout, 1);
-        assert_eq!(restored.pending_txid, None);
+        for keeps_collector in [true, false] {
+            let state = State {
+                outpoint: Some(outpoint),
+                pending_txid: Some(Txid::from_str(&"bb".repeat(32)).unwrap()),
+                pending_collector_output: keeps_collector,
+            };
+
+            assert_eq!(
+                without_pending(state),
+                Some(State {
+                    outpoint: Some(outpoint),
+                    pending_txid: None,
+                    pending_collector_output: false,
+                })
+            );
+        }
     }
 }

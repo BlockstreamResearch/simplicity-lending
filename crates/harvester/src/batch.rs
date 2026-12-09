@@ -28,7 +28,12 @@ pub fn build<T, E>(
             break;
         }
         let Some(next_total) = total_amount.checked_add(amount) else {
-            break;
+            tracing::warn!(
+                vault_index = index,
+                amount,
+                "skipping vault: amount overflows the batch total"
+            );
+            continue;
         };
 
         match finalize_vault(index, next_total)? {
@@ -183,6 +188,21 @@ mod tests {
                 count: 2,
                 total_amount: 700,
                 tx_fee: 180,
+                transaction: 3,
+            })
+        );
+    }
+
+    #[test]
+    fn an_overflowing_vault_is_skipped_and_later_vaults_still_fit() {
+        let batch = build_with(&[500, u64::MAX, 400], &[100, 200, 300], 1, 10);
+
+        assert_eq!(
+            batch,
+            Some(FeeBatch {
+                count: 2,
+                total_amount: 900,
+                tx_fee: 300,
                 transaction: 3,
             })
         );

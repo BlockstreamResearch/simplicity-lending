@@ -130,14 +130,13 @@ mod tests {
     use simplex::simplicityhl::elements::{OutPoint, Txid};
 
     use crate::error::HarvesterError;
-    use crate::test_utils::TempDir;
 
     use super::{State, StateLock};
 
     #[test]
     fn roundtrip_replaces_the_previous_file() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
         let state = State {
             outpoint: Some(OutPoint {
                 txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
@@ -158,7 +157,7 @@ mod tests {
         cleared.save(&path).unwrap();
 
         assert_eq!(State::load(&path).unwrap().as_ref(), Some(&cleared));
-        assert!(!dir.path.join("state.json.tmp").exists());
+        assert!(!dir.path().join("state.json.tmp").exists());
 
         let empty = State {
             outpoint: None,
@@ -171,11 +170,11 @@ mod tests {
 
     #[test]
     fn lock_can_be_taken_again_after_it_is_dropped() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
 
         let held = StateLock::lock(&path).unwrap();
-        assert!(dir.path.join("state.json.lock").exists());
+        assert!(dir.path().join("state.json.lock").exists());
         drop(held);
 
         let _again = StateLock::lock(&path).unwrap();
@@ -183,15 +182,15 @@ mod tests {
 
     #[test]
     fn missing_file_is_absent_state() {
-        let dir = TempDir::new();
+        let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(State::load(&dir.path.join("state.json")).unwrap(), None);
+        assert_eq!(State::load(&dir.path().join("state.json")).unwrap(), None);
     }
 
     #[test]
     fn invalid_json_is_an_error() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
         std::fs::write(&path, b"{").unwrap();
 
         assert!(matches!(
@@ -202,8 +201,8 @@ mod tests {
 
     #[test]
     fn remove_tolerates_a_missing_state_file() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
 
         State::remove(&path).unwrap();
         assert!(!path.exists());

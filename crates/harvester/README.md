@@ -7,8 +7,8 @@ Collects protocol fees from finalized offer vaults (via the indexer) into a sing
 Create and fill in `.env` (see `.env.example`):
 
 ```
-HARVESTER_HARVEST__MNEMONIC=             (wallet paying harvest tx fees)
-HARVESTER_WITHDRAW__MNEMONIC=            (wallet signing withdrawals)
+HARVESTER_HARVEST__MNEMONIC=             (wallet holding the protocol-fee keeper asset and paying harvest tx fees)
+HARVESTER_WITHDRAW__MNEMONIC=            (wallet signing withdrawals; its key must match the withdraw pubkey)
 HARVESTER_COLLECTOR__WITHDRAW_PUBKEY=    (x-only pubkey (hex) allowed to withdraw)
 HARVESTER_WITHDRAW__DESTINATION_ADDRESS= (Liquid address receiving fees)
 ```

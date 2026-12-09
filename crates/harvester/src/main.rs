@@ -2,15 +2,15 @@ use lending_harvester::cli::Cli;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let _ = dotenvy::dotenv();
     init_tracing();
 
-    Cli::parse_and_run().await?;
-
-    Ok(())
+    if Cli::parse_and_run().await.is_err() {
+        std::process::exit(1);
+    }
 }
 
 fn init_tracing() {
