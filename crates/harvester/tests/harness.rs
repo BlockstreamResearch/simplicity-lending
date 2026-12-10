@@ -43,7 +43,6 @@ async fn environment_is_funded_and_isolated() -> anyhow::Result<()> {
         .fetch_one(&env.pool)
         .await?;
     assert_eq!(offers, 0);
-    assert_eq!(lending_harvester::state_path(), env.state_path);
     assert!(!env.state_path.exists());
 
     Ok(())

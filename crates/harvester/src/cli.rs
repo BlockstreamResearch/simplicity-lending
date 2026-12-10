@@ -40,7 +40,11 @@ impl Cli {
     async fn run(self) -> Result<(), HarvesterError> {
         let settings = config::get_configuration()?;
         let indexer = IndexerClient::new(&settings.indexer.base_url)?;
-        let ctx = AppContext { settings, indexer };
+        let ctx = AppContext {
+            settings,
+            indexer,
+            state_path: crate::state_path(),
+        };
 
         match self.command {
             Command::Run => commands::run(&ctx).await,

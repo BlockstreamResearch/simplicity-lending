@@ -29,9 +29,9 @@ pub async fn run(ctx: &AppContext) -> Result<(), HarvesterError> {
 }
 
 pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
-    let path = crate::state_path();
-    let _lock = StateLock::lock(&path)?;
-    let collector = settle_pending(ctx, &path, State::load(&path)?)?;
+    let path = ctx.state_path.as_path();
+    let _lock = StateLock::lock(path)?;
+    let collector = settle_pending(ctx, path, State::load(path)?)?;
     let vaults = vaults::fetch_claimable_vaults(ctx).await?;
 
     tracing::info!(
@@ -43,7 +43,7 @@ pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
     );
 
     let (vaults, amounts) = vaults::with_amounts(vaults.items);
-    let Some(batch) = prepare_harvest(ctx, &path, collector.as_ref(), &vaults, &amounts)? else {
+    let Some(batch) = prepare_harvest(ctx, path, collector.as_ref(), &vaults, &amounts)? else {
         tracing::info!("no protocol-fee batch");
         return Ok(());
     };
@@ -54,7 +54,7 @@ pub async fn harvest(ctx: &AppContext) -> Result<(), HarvesterError> {
         tx_fee = batch.tx_fee,
         "selected protocol-fee batch"
     );
-    publish(ctx, &path, collector.as_ref(), &batch.transaction, true)
+    publish(ctx, path, collector.as_ref(), &batch.transaction, true)
 }
 
 pub async fn withdraw(ctx: &AppContext, to: Option<&str>) -> Result<(), HarvesterError> {
@@ -65,17 +65,19 @@ pub async fn withdraw(ctx: &AppContext, to: Option<&str>) -> Result<(), Harveste
         parse_withdrawal_pubkey(&ctx.settings.collector.withdraw_pubkey)?,
     )?;
     let collector = open_fee_collector(ctx)?;
-    let path = crate::state_path();
-    let _lock = StateLock::lock(&path)?;
-    let Some(state) = settle_pending(ctx, &path, State::load(&path)?)? else {
-        return Err(HarvesterError::NoCollector { path });
+    let path = ctx.state_path.as_path();
+    let _lock = StateLock::lock(path)?;
+    let Some(state) = settle_pending(ctx, path, State::load(path)?)? else {
+        return Err(HarvesterError::NoCollector {
+            path: path.to_path_buf(),
+        });
     };
 
-    let collector_utxo = collector_utxo(&path, &signer, &collector, &state)?;
+    let collector_utxo = collector_utxo(path, &signer, &collector, &state)?;
     let (transaction, amount) =
         finalize_withdrawal(&signer, &collector, collector_utxo, destination)?;
     tracing::info!(txid = %transaction.txid(), amount, "submitting withdrawal");
-    publish(ctx, &path, Some(&state), &transaction, false)
+    publish(ctx, path, Some(&state), &transaction, false)
 }
 
 pub(super) fn collector_utxo(

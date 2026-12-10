@@ -1,15 +1,18 @@
+use std::process::ExitCode;
+
 use lending_harvester::cli::Cli;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> ExitCode {
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     let _ = dotenvy::dotenv();
     init_tracing();
 
-    if Cli::parse_and_run().await.is_err() {
-        std::process::exit(1);
+    match Cli::parse_and_run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
     }
 }
 

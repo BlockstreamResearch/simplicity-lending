@@ -13,6 +13,9 @@ pub struct State {
     pub outpoint: Option<OutPoint>,
     pub pending_txid: Option<Txid>,
     pub pending_collector_output: bool,
+    /// Unix time (seconds) when `pending_txid` was broadcast.
+    #[serde(default)]
+    pub pending_since: Option<u64>,
 }
 
 #[must_use = "the collector state stays locked until this value is dropped"]
@@ -144,6 +147,7 @@ mod tests {
             }),
             pending_txid: Some(Txid::from_str(&"bb".repeat(32)).unwrap()),
             pending_collector_output: true,
+            pending_since: Some(1_700_000_000),
         };
 
         state.save(&path).unwrap();
@@ -152,6 +156,7 @@ mod tests {
         let cleared = State {
             pending_txid: None,
             pending_collector_output: false,
+            pending_since: None,
             ..state
         };
         cleared.save(&path).unwrap();
@@ -163,9 +168,28 @@ mod tests {
             outpoint: None,
             pending_txid: None,
             pending_collector_output: false,
+            pending_since: None,
         };
         empty.save(&path).unwrap();
         assert_eq!(State::load(&path).unwrap().as_ref(), Some(&empty));
+    }
+
+    #[test]
+    fn state_without_pending_since_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let txid = "bb".repeat(32);
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"outpoint":null,"pending_txid":"{txid}","pending_collector_output":true}}"#
+            ),
+        )
+        .unwrap();
+
+        let state = State::load(&path).unwrap().unwrap();
+        assert_eq!(state.pending_txid, Some(Txid::from_str(&txid).unwrap()));
+        assert_eq!(state.pending_since, None);
     }
 
     #[test]

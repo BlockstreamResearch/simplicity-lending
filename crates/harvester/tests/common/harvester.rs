@@ -41,6 +41,7 @@ impl TestEnv {
         Ok(AppContext {
             indexer: IndexerClient::new(&settings.indexer.base_url)?,
             settings,
+            state_path: self.state_path.clone(),
         })
     }
 
@@ -70,6 +71,8 @@ impl TestEnv {
         scripthash_utxos(&self.context, &self.collector_script())
     }
 
+    /// Mines the pending transaction and settles it with a harvest pass, which also harvests any
+    /// claimable vaults.
     pub async fn settle(&self, ctx: &AppContext) -> anyhow::Result<Option<State>> {
         let txid = self.pending_txid()?;
         wait_in_mempool(&self.esplora_url, txid).await?;

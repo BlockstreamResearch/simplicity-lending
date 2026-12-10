@@ -57,7 +57,6 @@ async fn first_harvest_creates_the_collector() -> anyhow::Result<()> {
         );
     }
 
-    env.sync_indexer().await?;
     assert_eq!(env.indexed_vaults().await?.total_count, 0);
     for vault in &vaults {
         assert_eq!(env.full_fee_withdrawals(vault.offer_id).await?, 1);

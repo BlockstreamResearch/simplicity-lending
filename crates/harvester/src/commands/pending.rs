@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use lending_contracts::programs::program::SimplexProgram;
 use serde::Deserialize;
@@ -10,6 +11,9 @@ use crate::error::HarvesterError;
 use crate::state::State;
 
 use super::core::{esplora_provider, open_fee_collector};
+
+/// How long a broadcast transaction may stay unknown to Esplora before it counts as dropped.
+const VANISH_GRACE_SECS: u64 = 600;
 
 pub(super) fn settle_pending(
     ctx: &AppContext,
@@ -29,6 +33,11 @@ pub(super) fn settle_pending(
             txid: txid.to_string(),
         }),
         Some(true) => confirm(ctx, path, &provider, &txid, state.pending_collector_output),
+        None if broadcast_recently(state.pending_since, now_secs()) => {
+            Err(HarvesterError::PendingInMempool {
+                txid: txid.to_string(),
+            })
+        }
         None => {
             tracing::warn!(%txid, "collector transaction left the mempool");
             match without_pending(state) {
@@ -50,8 +59,20 @@ fn without_pending(state: State) -> Option<State> {
     state.outpoint.is_some().then_some(State {
         pending_txid: None,
         pending_collector_output: false,
+        pending_since: None,
         ..state
     })
+}
+
+/// Esplora may not see a just-broadcast transaction yet, so it is not treated as dropped at once.
+fn broadcast_recently(pending_since: Option<u64>, now: u64) -> bool {
+    pending_since.is_some_and(|since| now.saturating_sub(since) < VANISH_GRACE_SECS)
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 pub(super) fn publish(
@@ -66,12 +87,30 @@ pub(super) fn publish(
         outpoint: previous.and_then(|state| state.outpoint),
         pending_txid: Some(txid),
         pending_collector_output: keeps_collector,
+        pending_since: Some(now_secs()),
     };
     pending.save(path)?;
 
-    esplora_provider(ctx).broadcast_transaction(transaction)?;
+    if let Err(err) = esplora_provider(ctx).broadcast_transaction(transaction) {
+        if refused(&err) {
+            match previous {
+                Some(state) => state.save(path)?,
+                None => State::remove(path)?,
+            }
+        }
+        return Err(err.into());
+    }
     tracing::info!(%txid, "broadcast collector transaction");
     Ok(())
+}
+
+/// The node turned the transaction down, so it cannot be in the mempool; a timeout, a rate limit
+/// or a server error leaves that open.
+fn refused(err: &ProviderError) -> bool {
+    matches!(
+        err,
+        ProviderError::BroadcastRejected { status, .. } if (400..500).contains(status) && *status != 429
+    )
 }
 
 fn confirm(
@@ -101,6 +140,7 @@ fn confirm(
                 outpoint: Some(outpoint),
                 pending_txid: None,
                 pending_collector_output: false,
+                pending_since: None,
             };
             state.save(path)?;
             tracing::info!(%outpoint, "collector transaction confirmed");
@@ -125,10 +165,10 @@ fn transaction_status(
     provider: &EsploraProvider,
     txid: &Txid,
 ) -> Result<Option<bool>, HarvesterError> {
+    // Esplora answers `{"confirmed": false}` for unknown txids, so only `tx/{txid}` can tell a vanished one.
     let response = esplora_get(provider, &format!("tx/{txid}/status"))?;
 
     match response.status_code {
-        404 => Ok(None),
         200 => {
             let confirmed = response
                 .json::<TxStatus>()
@@ -168,11 +208,12 @@ struct TxStatus {
 mod tests {
     use std::str::FromStr;
 
+    use simplex::provider::ProviderError;
     use simplex::simplicityhl::elements::{OutPoint, Txid};
 
     use crate::state::State;
 
-    use super::without_pending;
+    use super::{VANISH_GRACE_SECS, broadcast_recently, refused, without_pending};
 
     #[test]
     fn dropped_first_harvest_leaves_no_collector() {
@@ -180,6 +221,7 @@ mod tests {
             outpoint: None,
             pending_txid: Some(Txid::from_str(&"aa".repeat(32)).unwrap()),
             pending_collector_output: true,
+            pending_since: Some(1_700_000_000),
         };
 
         assert_eq!(without_pending(state), None);
@@ -197,6 +239,7 @@ mod tests {
                 outpoint: Some(outpoint),
                 pending_txid: Some(Txid::from_str(&"bb".repeat(32)).unwrap()),
                 pending_collector_output: keeps_collector,
+                pending_since: Some(1_700_000_000),
             };
 
             assert_eq!(
@@ -205,8 +248,37 @@ mod tests {
                     outpoint: Some(outpoint),
                     pending_txid: None,
                     pending_collector_output: false,
+                    pending_since: None,
                 })
             );
         }
+    }
+
+    #[test]
+    fn an_unknown_transaction_counts_as_dropped_only_after_the_grace_period() {
+        let since = 1_700_000_000;
+
+        assert!(broadcast_recently(Some(since), since));
+        assert!(broadcast_recently(
+            Some(since),
+            since + VANISH_GRACE_SECS - 1
+        ));
+        assert!(!broadcast_recently(Some(since), since + VANISH_GRACE_SECS));
+        assert!(broadcast_recently(Some(since), since - 5));
+        assert!(!broadcast_recently(None, since));
+    }
+
+    #[test]
+    fn only_a_client_error_means_the_broadcast_was_refused() {
+        let rejected = |status| ProviderError::BroadcastRejected {
+            status,
+            url: "http://esplora/tx".to_owned(),
+            message: "bad-txns-inputs-missingorspent".to_owned(),
+        };
+
+        assert!(refused(&rejected(400)));
+        assert!(!refused(&rejected(429)));
+        assert!(!refused(&rejected(502)));
+        assert!(!refused(&ProviderError::Request("timed out".to_owned())));
     }
 }

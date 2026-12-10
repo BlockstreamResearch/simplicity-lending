@@ -57,6 +57,8 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
         return Ok(Vec::new());
     }
 
+    // Index earlier blocks first: the height bump at the end skips only the funding block.
+    env.sync_indexer().await?;
     let network = *env.context.get_network();
     let tip = env.context.get_default_provider().fetch_tip_height()?;
     let mut prepared = Vec::with_capacity(specs.len());
@@ -85,6 +87,7 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
     } else {
         Some(fund_scripts(env.funder(), env.principal_asset, &funded)?)
     };
+    let height = env.context.get_default_provider().fetch_tip_height()?;
 
     let mut sql_tx = env.pool.begin().await?;
     let factory_id = if let Some(id) = env.factory_id.get().copied() {
@@ -115,12 +118,19 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
             }
         };
 
-        let mut offer = OfferModel::new(&vault.params, factory_id, u64::from(tip), random_txid()?);
+        let mut offer =
+            OfferModel::new(&vault.params, factory_id, u64::from(height), random_txid()?);
         offer.current_debt = 0;
         let offer_id = insert_offer(&mut sql_tx, &offer)
             .await?
             .context("offer insert returned no id")?;
-        update_offer_status(&mut sql_tx, offer_id, OfferStatus::Repaid, u64::from(tip)).await?;
+        update_offer_status(
+            &mut sql_tx,
+            offer_id,
+            OfferStatus::Repaid,
+            u64::from(height),
+        )
+        .await?;
 
         let supply_goal = vault.params.offer_parameters.get_total_protocol_fee() as i64;
         insert_offer_vault(
@@ -134,8 +144,8 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
                 amount: vault.spec.indexed_amount.unwrap_or(vault.spec.amount) as i64,
                 already_supplied: supply_goal,
                 is_finalized: true,
-                created_at_height: i64::from(tip),
-                updated_at_height: i64::from(tip),
+                created_at_height: i64::from(height),
+                updated_at_height: i64::from(height),
                 spent_txid: None,
                 spent_at_height: None,
             },
@@ -153,9 +163,7 @@ pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<V
     if env.factory_id.get().is_none() {
         let _ = env.factory_id.set(factory_id);
     }
-    env.indexed_height.set(u64::from(
-        env.context.get_default_provider().fetch_tip_height()?,
-    ));
+    env.indexed_height.set(u64::from(height));
 
     Ok(seeded)
 }

@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -34,7 +33,6 @@ pub struct TestEnv {
     pub(super) indexed_height: Cell<u64>,
     pub(super) factory_id: OnceLock<uuid::Uuid>,
     api_handle: JoinHandle<()>,
-    previous_state_path: Option<OsString>,
     _temp_dir: TempDir,
 }
 
@@ -75,12 +73,6 @@ impl TestEnv {
         let indexer = IndexerClient::new(&indexer_url)?;
 
         let state_path = temp_dir.path().join("state.json");
-        let previous_state_path = std::env::var_os("HARVESTER_STATE_PATH");
-        // Tests are `#[serial]`, so this process-global override is exclusive to the current test.
-        unsafe {
-            std::env::set_var("HARVESTER_STATE_PATH", &state_path);
-        }
-
         let indexed_height = u64::from(context.get_default_provider().fetch_tip_height()?);
 
         Ok(Self {
@@ -100,7 +92,6 @@ impl TestEnv {
             indexed_height: Cell::new(indexed_height),
             factory_id: OnceLock::new(),
             api_handle,
-            previous_state_path,
             _temp_dir: temp_dir,
         })
     }
@@ -113,13 +104,5 @@ impl TestEnv {
 impl Drop for TestEnv {
     fn drop(&mut self) {
         self.api_handle.abort();
-        match &self.previous_state_path {
-            Some(path) => unsafe {
-                std::env::set_var("HARVESTER_STATE_PATH", path);
-            },
-            None => unsafe {
-                std::env::remove_var("HARVESTER_STATE_PATH");
-            },
-        }
     }
 }

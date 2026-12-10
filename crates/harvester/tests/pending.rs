@@ -1,5 +1,7 @@
 mod common;
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use lending_contracts::utils::get_random_seed;
 use lending_harvester::commands::harvest;
 use lending_harvester::error::HarvesterError;
@@ -61,6 +63,7 @@ async fn vanished_first_harvest_is_replaced() -> anyhow::Result<()> {
         outpoint: None,
         pending_txid: Some(vanished),
         pending_collector_output: true,
+        pending_since: None,
     })?;
 
     harvest(&ctx).await?;
@@ -75,6 +78,34 @@ async fn vanished_first_harvest_is_replaced() -> anyhow::Result<()> {
     assert_eq!(state.outpoint, Some(collector[0].outpoint));
     assert_eq!(state.pending_txid, None);
     assert!(!state.pending_collector_output);
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[serial]
+async fn a_just_broadcast_transaction_unknown_to_esplora_stays_pending() -> anyhow::Result<()> {
+    let env = TestEnv::setup().await?;
+    seed_vaults(&env, &[VaultSpec::new(1_000, env.keeper_asset)]).await?;
+    let ctx = env.ctx()?;
+    let unknown = Txid::from_byte_array(get_random_seed());
+    let state = State {
+        outpoint: None,
+        pending_txid: Some(unknown),
+        pending_collector_output: true,
+        pending_since: Some(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs()),
+    };
+    env.write_state(&state)?;
+    let mempool = mempool_txids(&env.esplora_url)?;
+
+    let error = harvest(&ctx).await.unwrap_err();
+
+    assert!(matches!(
+        &error,
+        HarvesterError::PendingInMempool { txid } if *txid == unknown.to_string()
+    ));
+    assert_eq!(env.state()?, Some(state));
+    assert_eq!(mempool_txids(&env.esplora_url)?, mempool);
 
     Ok(())
 }
