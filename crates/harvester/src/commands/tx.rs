@@ -63,21 +63,12 @@ pub(super) fn prepare_harvest(
             };
             let keeper_choice = choose_keeper(&attached_keepers, wallet_has_utxo, keeper_asset);
             if keeper_choice == KeeperChoice::Missing {
-                tracing::info!(
+                tracing::warn!(
                     offer_id = %vault.offer_id,
                     asset = %vault.protocol_fee_keeper_asset,
                     "skipping vault: no keeper UTXO"
                 );
                 return Ok(BuildStep::Skip);
-            }
-
-            if let Some(collector_utxo) = &collector_utxo
-                && collector_utxo
-                    .explicit_amount()
-                    .checked_add(total_amount)
-                    .is_none()
-            {
-                return vault_fault(&vault.offer_id, HarvesterError::AmountOverflow);
             }
 
             let indexed_amount = amounts[index];
@@ -115,6 +106,20 @@ pub(super) fn prepare_harvest(
                     on_chain,
                     indexed = indexed_amount,
                     "skipping vault: on-chain amount does not match the indexer"
+                );
+                return Ok(BuildStep::Skip);
+            }
+
+            if let Some(collector_utxo) = &collector_utxo
+                && collector_utxo
+                    .explicit_amount()
+                    .checked_add(total_amount)
+                    .is_none()
+            {
+                tracing::warn!(
+                    offer_id = %vault.offer_id,
+                    %outpoint,
+                    "skipping vault: collector amount would overflow"
                 );
                 return Ok(BuildStep::Skip);
             }
@@ -335,7 +340,7 @@ mod tests {
     use crate::error::HarvesterError;
 
     #[test]
-    fn a_bad_vault_field_is_skipped_and_a_provider_failure_stops_the_batch() {
+    fn a_bad_vault_field_is_skipped_and_a_signer_failure_stops_the_batch() {
         let skipped = super::vault_fault::<()>(
             "1",
             HarvesterError::InvalidVaultField {
@@ -356,10 +361,17 @@ mod tests {
         .unwrap();
         assert!(matches!(bad_txid, BuildStep::Skip));
 
-        let stopped = super::vault_fault::<()>("1", HarvesterError::AmountOverflow).unwrap();
+        let stopped = super::vault_fault::<()>(
+            "1",
+            HarvesterError::InsufficientFeeFunds {
+                wallet: "harvest",
+                required_fee: 1,
+            },
+        )
+        .unwrap();
         assert!(matches!(
             stopped,
-            BuildStep::Stop(HarvesterError::AmountOverflow)
+            BuildStep::Stop(HarvesterError::InsufficientFeeFunds { .. })
         ));
     }
 

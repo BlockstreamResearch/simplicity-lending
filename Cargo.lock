@@ -2029,11 +2029,15 @@ dependencies = [
  "rustls 0.23.47",
  "serde",
  "serde_json",
+ "serial_test",
  "smplx-std",
+ "sqlx",
+ "tempfile",
  "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

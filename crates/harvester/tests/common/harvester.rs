@@ -1,0 +1,101 @@
+use anyhow::Context;
+use lending_contracts::programs::fee_collector::{FeeCollector, FeeCollectorParameters};
+use lending_contracts::programs::program::SimplexProgram;
+use lending_harvester::AppContext;
+use lending_harvester::commands::harvest;
+use lending_harvester::config::{
+    CollectorSettings, EsploraSettings, HarvestSettings, IndexerSettings, ScheduleSettings,
+    Settings, WithdrawSettings,
+};
+use lending_harvester::state::State;
+use lending_indexer::client::IndexerClient;
+use simplex::simplicityhl::elements::{OutPoint, Script, Txid};
+use simplex::transaction::UTXO;
+
+use super::{TestEnv, mine, scripthash_utxos, wait_in_mempool};
+
+impl TestEnv {
+    pub fn ctx(&self) -> anyhow::Result<AppContext> {
+        let settings = Settings {
+            indexer: IndexerSettings {
+                base_url: self.indexer_url.clone(),
+            },
+            esplora: EsploraSettings::new(self.esplora_url.clone(), "regtest")?,
+            schedule: ScheduleSettings {
+                interval_secs: 86_400,
+            },
+            harvest: HarvestSettings {
+                min_vaults_per_tx: 1,
+                max_vaults_per_tx: 25,
+                mnemonic: self.harvest_mnemonic.clone(),
+            },
+            principal_asset: self.principal_asset.to_string(),
+            collector: CollectorSettings {
+                withdraw_pubkey: self.withdraw.get_schnorr_public_key().to_string(),
+            },
+            withdraw: WithdrawSettings {
+                mnemonic: self.withdraw_mnemonic.clone(),
+                destination_address: self.destination.get_address().to_string(),
+            },
+        };
+        Ok(AppContext {
+            indexer: IndexerClient::new(&settings.indexer.base_url)?,
+            settings,
+            state_path: self.state_path.clone(),
+        })
+    }
+
+    pub fn state(&self) -> anyhow::Result<Option<State>> {
+        Ok(State::load(&self.state_path)?)
+    }
+
+    pub fn write_state(&self, state: &State) -> anyhow::Result<()> {
+        Ok(state.save(&self.state_path)?)
+    }
+
+    pub fn pending_txid(&self) -> anyhow::Result<Txid> {
+        self.state()?
+            .and_then(|state| state.pending_txid)
+            .context("collector state has no pending transaction")
+    }
+
+    pub fn collector_script(&self) -> Script {
+        FeeCollector::new(FeeCollectorParameters {
+            withdrawal_pubkey: self.withdraw.get_schnorr_public_key(),
+            network: *self.context.get_network(),
+        })
+        .get_script_pubkey()
+    }
+
+    pub fn collector_utxos(&self) -> anyhow::Result<Vec<UTXO>> {
+        scripthash_utxos(&self.context, &self.collector_script())
+    }
+
+    /// Mines the pending transaction and settles it with a harvest pass, which also harvests any
+    /// claimable vaults.
+    pub async fn settle(&self, ctx: &AppContext) -> anyhow::Result<Option<State>> {
+        let txid = self.pending_txid()?;
+        wait_in_mempool(&self.esplora_url, txid).await?;
+        mine(&self.context, 1)?;
+        self.sync_indexer().await?;
+        harvest(ctx).await?;
+        self.state()
+    }
+
+    pub async fn harvest_round(&self, ctx: &AppContext) -> anyhow::Result<(Txid, OutPoint)> {
+        harvest(ctx).await?;
+        let txid = self.pending_txid()?;
+        let state = self
+            .settle(ctx)
+            .await?
+            .context("collector state is missing")?;
+        anyhow::ensure!(
+            state.pending_txid.is_none(),
+            "settle pass broadcast another collector transaction"
+        );
+        let outpoint = state
+            .outpoint
+            .context("confirmed collector outpoint is missing")?;
+        Ok((txid, outpoint))
+    }
+}

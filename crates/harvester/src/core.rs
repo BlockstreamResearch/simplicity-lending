@@ -8,6 +8,7 @@ use crate::config::Settings;
 pub struct AppContext {
     pub settings: Settings,
     pub indexer: IndexerClient,
+    pub state_path: PathBuf,
 }
 
 impl AppContext {

@@ -15,7 +15,6 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-anyhow = "1"
 bip39 = "2.2"
 clap = { version = "4.5", features = ["derive", "env"] }
 libc = "0.2"
@@ -33,3 +32,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 lending-contracts = { path = "../contracts" }
 lending-indexer = { path = "../indexer" }
+
+[dev-dependencies]
+anyhow = "1"
+smplx-std = { workspace = true, features = ["test"] }
+serial_test = "3"
+sqlx = { version = "0.8.3", features = ["postgres", "runtime-tokio-rustls", "migrate"] }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }

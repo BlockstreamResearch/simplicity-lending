@@ -42,16 +42,23 @@ pub enum HarvesterError {
     #[error("collector transaction {txid} is still in the mempool")]
     PendingInMempool { txid: String },
 
+    #[error(
+        "withdraw mnemonic key {signer_key} does not match the configured collector.withdraw_pubkey {configured}"
+    )]
+    WithdrawKeyMismatch {
+        signer_key: String,
+        configured: String,
+    },
+
     #[error("withdraw destination address is not set")]
     MissingDestination,
 
     #[error("invalid destination address `{address}`")]
     InvalidAddress { address: String },
 
-    #[error("amount overflows u64")]
-    AmountOverflow,
-
-    #[error("{wallet} wallet has no L-BTC to pay the transaction fee; {required_fee} is required")]
+    #[error(
+        "{wallet} wallet does not have enough L-BTC to pay the transaction fee; {required_fee} is required"
+    )]
     InsufficientFeeFunds {
         wallet: &'static str,
         required_fee: u64,
@@ -67,9 +74,7 @@ pub enum HarvesterError {
         value: String,
     },
 
-    #[error(
-        "saved collector outpoint {outpoint} is spent and the collector script has no unspent UTXO"
-    )]
+    #[error("saved collector outpoint {outpoint} is not an unspent fee collector UTXO")]
     MissingCollectorUtxo { outpoint: String },
 
     #[error("transaction {txid} has {count} fee collector outputs")]

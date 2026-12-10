@@ -108,6 +108,9 @@ jobs:
       - name: Run session tests
         run: cargo test -p lending-session
 
+      - name: Run harvester tests
+        run: cargo test -p lending-harvester
+
       - name: Run simplex tests
         shell: bash
         run: |
