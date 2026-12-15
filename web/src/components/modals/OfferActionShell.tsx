@@ -108,7 +108,7 @@ export default function OfferActionShell({
       onOpenChange={handleOpenChange}
       isDismissable={!isProcessing}
       showCloseButton={!isProcessing}
-      size='lg'
+      dialogClassName='max-w-162'
       title={
         <span key={view.isTxActive ? 'tx' : 'form'} className='animate-modal-view-in block'>
           {view.isTxActive ? (
@@ -137,6 +137,7 @@ export default function OfferActionShell({
         view.isTxActive ? (
           <UiButton
             className='w-full'
+            size='lg'
             variant='primary'
             isDisabled={isProcessing}
             onPress={() => handleOpenChange(false)}
@@ -146,6 +147,7 @@ export default function OfferActionShell({
         ) : action ? (
           <UiButton
             className='w-full'
+            size='lg'
             variant={action.variant ?? 'primary'}
             isDisabled={action.disabled}
             onPress={action.onConfirm}

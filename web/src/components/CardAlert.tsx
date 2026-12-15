@@ -25,7 +25,7 @@ export default function CardAlert({
   onAction,
 }: {
   variant: CardAlertVariant
-  title: string
+  title?: string
   description: string
   actionLabel?: string
   isDisabled?: boolean
@@ -40,9 +40,13 @@ export default function CardAlert({
         role={role}
         className={`flex items-center gap-3 rounded-sm border-2 p-2.5 text-sm ${FILLED_VARIANT_CLASS_CONFIG[variant]}`}
       >
-        <TriangleExclamationIcon className='size-6 shrink-0' />
+        {variant === 'accent' ? (
+          <CircleInfoIcon className='size-6 shrink-0' />
+        ) : (
+          <TriangleExclamationIcon className='size-6 shrink-0' />
+        )}
         <div className='flex flex-1 flex-col'>
-          <p className='font-bold'>{title}</p>
+          {title && <p className='font-bold'>{title}</p>}
           <p className='font-medium'>{description}</p>
         </div>
       </div>
@@ -61,11 +65,13 @@ export default function CardAlert({
     >
       <Icon className={`mt-3 size-5 shrink-0 ${severityClass}`} />
       <div className='min-w-0 flex-1 pt-3'>
-        <p
-          className={`text-sm font-medium ${isDanger ? 'text-danger' : isWarning ? 'text-warning' : 'text-foreground'}`}
-        >
-          {title}
-        </p>
+        {title && (
+          <p
+            className={`text-sm font-medium ${isDanger ? 'text-danger' : isWarning ? 'text-warning' : 'text-foreground'}`}
+          >
+            {title}
+          </p>
+        )}
         <p className={`text-muted text-sm ${clampDescription ? 'line-clamp-2' : ''}`}>
           {description}
         </p>

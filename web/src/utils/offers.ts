@@ -1,5 +1,6 @@
 import type { AssetAmount, OfferShort } from '@/api/indexer/schemas'
 import { BLOCKS_PER_DAY, BLOCKS_PER_YEAR } from '@/constants/blocks'
+import { NETWORK_CONFIG } from '@/constants/network-config'
 import {
   BPS_DIVISOR,
   HIGH_RISK_LTV,
@@ -10,7 +11,7 @@ import {
 } from '@/constants/offers'
 import { getTotalFee, getTotalProtocolFee } from '@/simplicity/lending/utils'
 
-import { DISPLAY_LOCALE, formatTermLeft } from './format'
+import { DISPLAY_LOCALE, formatBlocksDuration, formatTermLeft } from './format'
 import { normalizeHex } from './hex'
 import { toUint16, toUint64 } from './uint'
 
@@ -99,6 +100,24 @@ export function computeLtv({
   return principalValue / collateralValue
 }
 
+export function getLenderPayout(offer: OfferShort): bigint {
+  return offer.principal_amount + getLenderNetInterest(offer)
+}
+
+export function formatLtvPercent(ltv: number): string {
+  return `${Math.floor(ltv * 100).toLocaleString(DISPLAY_LOCALE)}%`
+}
+
+export function getOfferLtv(offer: OfferShort, collateralPriceUsd: number | null): number | null {
+  return computeLtv({
+    principal: offer.current_debt,
+    principalDecimals: NETWORK_CONFIG.principalAsset.decimals,
+    collateral: offer.collateral_remaining,
+    collateralDecimals: NETWORK_CONFIG.collateralAsset.decimals,
+    collateralUsd: collateralPriceUsd,
+  })
+}
+
 export type LoanRiskLevel = 'low' | 'medium' | 'high' | 'veryHigh' | 'critical'
 
 export function getLoanRiskLevel(ltv: number): LoanRiskLevel {
@@ -136,6 +155,11 @@ export function getLtvThresholdPrice({
 
 export function getOfferTermLeft(offer: OfferShort, currentBlockHeight: number): number {
   return offer.loan_expiration_height - currentBlockHeight
+}
+
+export function formatOfferTimeLeft(offer: OfferShort, currentBlockHeight: number): string | null {
+  const blocksLeft = getOfferTermLeft(offer, currentBlockHeight)
+  return currentBlockHeight > 0 && blocksLeft > 0 ? formatBlocksDuration(blocksLeft) : null
 }
 
 export function formatOfferTermLeft(offer: OfferShort, currentBlockHeight: number | null): string {
