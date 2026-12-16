@@ -26,17 +26,17 @@ A SimplicityHL program takes two kinds of input, and the difference between them
 
 ## What a contract can see
 
-A contract does not look up an account balance or a price. It inspects the transaction in front of it: the asset and the amount on each input and output, the script guarding an output, and the block height the transaction is valid at. Everything this documentation describes a contract as "checking" is one of those inspections. Requiring the borrower NFT on a given input means comparing that input's asset and amount with the values stored in the contract. A deadline means comparing the transaction's block height with the height stored as a parameter.
+A contract does not look up an account balance or a price. It inspects the transaction in front of it: the asset and the amount on each input and output, the assets an input issues, the script guarding an output, and the block height the transaction is valid at. It can also verify a signature over that transaction. Everything this documentation describes a contract as "checking" is one of these. Requiring the borrower NFT on a given input means comparing that input's asset and amount with the values stored in the contract. A deadline means comparing the transaction's block height with the height stored as a parameter.
 
 ## Several contracts in one transaction
 
-The protocol is five contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract checks only the input it guards.
+The protocol is six contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract checks only the input it guards.
 
-[Lending](./contracts/lending.md) is the offer. The [issuance factory](./contracts/issuance-factory.md) creates the role tokens for an account. [Script auth](./contracts/script-auth.md) holds a token until one specific contract spends it. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [Contracts](./contracts/lending.md) section describes each of them.
+[Lending](./contracts/lending.md) is the offer. The [issuance factory](./contracts/issuance-factory.md) creates the role tokens for an account. [Script auth](./contracts/script-auth.md) holds a token until one specific contract spends it. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [fee collector](./contracts/fee-collector.md) accumulates the protocol fees. The [Contracts](./contracts/lending.md) section describes each of them.
 
 :::warning[Send explicit amounts only]
 
-Liquid can hide the asset and the amount of an output. These contracts read both in the open, and a confidential value fails the check. An output like that, paid to one of these contracts, can never be spent, so the funds in it stay where they are. Only send these contracts outputs whose asset and amount are visible.
+Liquid can hide the asset and the amount of an output. These contracts expect both in the open, and almost every spending path fails on a confidential value. An output like that, paid to one of these contracts, can become impossible to spend, with the funds stuck in it. Only send these contracts outputs whose asset and amount are visible.
 
 :::
 

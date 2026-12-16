@@ -62,7 +62,7 @@ const sidebars: SidebarsConfig = {
         type: 'generated-index',
         title: 'Contracts',
         description:
-          'The five programs that guard the outputs a loan moves through, and what each one checks before it lets an output be spent.',
+          'The six programs that guard the outputs a loan and its protocol fee move through, and what each one checks before it lets an output be spent.',
         slug: '/contracts',
       },
       items: [
@@ -71,6 +71,7 @@ const sidebars: SidebarsConfig = {
         {type: 'doc', id: 'contracts/asset-auth-vault', label: '🏦 Asset auth vault'},
         {type: 'doc', id: 'contracts/script-auth', label: '📜 Script auth'},
         {type: 'doc', id: 'contracts/issuance-factory', label: '🏭 Issuance factory'},
+        {type: 'doc', id: 'contracts/fee-collector', label: '🪙 Fee collector'},
       ],
     },
     {
