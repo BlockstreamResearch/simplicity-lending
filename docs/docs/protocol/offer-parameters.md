@@ -10,7 +10,7 @@ On Liquid testnet the collateral asset is [tL-BTC](https://blockstream.info/liqu
 
 ## Collateral
 
-The collateral is the amount of tL-BTC the borrower locks in the contract. It stays there until the offer is cancelled, repaid in full, or liquidated. The lender is paid from it only in that last case.
+The collateral is the amount of tL-BTC the borrower locks in the contract. Each repayment releases a share of it, and the rest stays there until the offer is cancelled, repaid in full, or liquidated. The lender is paid from it only in that last case.
 
 ## Principal
 
@@ -18,7 +18,7 @@ The principal is the amount of TEST the borrower wants to receive. The app requi
 
 ## Fee
 
-The fee is an interest rate in basis points, fixed for the whole term. A basis point is a hundredth of a percent, and 10000 of them make 100%, so the amount owed on top of the principal is `principal × rate ÷ 10000`. A rate of 500 is 5%: 1000 TEST borrowed costs 50 TEST, and the borrower repays 1050 TEST. The rate does not accrue. Repaying on the first day costs the same as repaying on the last.
+The fee is an interest rate in basis points, fixed for the whole term. A basis point is a hundredth of a percent, and 10000 of them make 100%, so the amount owed on top of the principal is `principal × rate ÷ 10000`. A rate of 500 is 5%: 1000 TEST borrowed costs 50 TEST, and the borrower repays 1050 TEST. The rate does not accrue. Repaying on the first day costs the same as repaying on the last, and [repaying in parts](../borrower/repay.md#repay-a-part) costs the same as repaying at once.
 
 The app lets the borrower type the fee as an amount. It divides that amount by the principal, keeps the whole number of basis points, and stores the rate. Both that division and the contract's own multiplication round down, so the fee the contract actually collects can come out slightly below the amount that was typed. The smallest fee the app accepts is 0.1 TEST.
 

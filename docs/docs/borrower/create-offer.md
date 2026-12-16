@@ -4,7 +4,7 @@ description: "Publish an offer: lock the collateral and fix the principal, fee, 
 
 # Create an offer
 
-The borrower publishes an offer and locks the collateral that backs it. The collateral stays in the [lending](../contracts/lending.md) output until the offer is repaid, cancelled, or liquidated. The principal is paid out only after a lender funds the offer.
+The borrower publishes an offer and locks the collateral that backs it. The collateral stays in the [lending](../contracts/lending.md) output until a repayment or a cancellation releases it, or a liquidation takes it. The principal is paid out only after a lender funds the offer.
 
 The borrower needs an [account](./create-account.md) first. The fields fixed by this transaction are the ones in [Offer parameters](../protocol/offer-parameters.md): the collateral amount, the principal, the fee rate, and the deadline. The deadline is the current block height plus the chosen term.
 
