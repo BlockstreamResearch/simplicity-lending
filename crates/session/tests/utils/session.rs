@@ -1,15 +1,13 @@
 use lending_session::{IndexerClient, Session};
 use simplex::provider::{EsploraProvider, ProviderTrait, SimplexProvider};
 use simplex::signer::Signer;
-use sqlx::PgPool;
-
-use super::db::setup_test_pool;
 
 fn context_config_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("session-test-{}.toml", uuid::Uuid::new_v4()))
 }
 
-fn new_context() -> anyhow::Result<simplex::TestContext> {
+/// A fresh regtest network: its own `elementsd` and `electrs`, so tests can run in parallel.
+pub fn setup_it_context() -> anyhow::Result<simplex::TestContext> {
     let config_path = context_config_path();
     simplex::TestConfig::default().to_file(&config_path)?;
     let context = simplex::TestContext::new(config_path.clone())
@@ -38,10 +36,4 @@ pub fn build_session_with_signer(
     let provider = EsploraProvider::new(esplora_url_from_signer(&signer), *context.get_network());
     let indexer = IndexerClient::new(indexer_base_url).expect("build indexer client");
     Session::new(provider, signer, indexer)
-}
-
-pub async fn setup_it_context_pool() -> anyhow::Result<(simplex::TestContext, PgPool)> {
-    let pool = setup_test_pool().await?;
-    let context = new_context()?;
-    Ok((context, pool))
 }

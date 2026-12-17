@@ -7,6 +7,7 @@ mod session;
 
 #[allow(unused_imports)]
 pub use asset::{fund_asset_outputs, fund_policy_output, issue_asset};
+pub use db::MIGRATOR;
 #[allow(unused_imports)]
 pub use factory::{
     FACTORY_ISSUING_UTXOS_COUNT, FACTORY_REISSUANCE_FLAGS, IndexedFactoryState,
@@ -23,4 +24,4 @@ pub use offer::{
     seed_pending_offer, setup_pending_offer, setup_pending_offer_with_existing_factory,
 };
 #[allow(unused_imports)]
-pub use session::{build_session, build_session_with_signer, setup_it_context_pool};
+pub use session::{build_session, build_session_with_signer, setup_it_context};

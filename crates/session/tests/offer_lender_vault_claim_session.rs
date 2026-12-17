@@ -4,22 +4,20 @@ use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::update_offer_status;
 use lending_session::SessionError;
 use lending_session::indexer::{IndexerClient, OfferStatus, VaultType};
-use serial_test::serial;
+use sqlx::PgPool;
 
 use utils::{
     DEFAULT_LOAN_EXPIRATION_OFFSET, TEST_PRINCIPAL_AMOUNT, accept_pending_offer,
     assert_offer_status, build_session, build_session_with_signer, claim_lender_vault,
     dummy_principal_asset_id, fund_asset_outputs, issue_asset, liquidate_active_offer,
-    offer_params, repay_active_offer, setup_it_context_pool, setup_pending_offer,
-    start_indexer_api,
+    offer_params, repay_active_offer, setup_it_context, setup_pending_offer, start_indexer_api,
 };
 
 const BORROWER_PRINCIPAL_ASSET_SUPPLY: u64 = 30_000;
 
-#[tokio::test]
-#[serial]
-async fn repaid_offer_api_returns_lender_vault_for_claim() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn repaid_offer_api_returns_lender_vault_for_claim(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -69,10 +67,9 @@ async fn repaid_offer_api_returns_lender_vault_for_claim() -> anyhow::Result<()>
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_burns_nft_and_unlocks_principal() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_burns_nft_and_unlocks_principal(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -178,10 +175,11 @@ async fn claim_lender_vault_burns_nft_and_unlocks_principal() -> anyhow::Result<
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_returns_offer_not_repaid_for_pending_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_returns_offer_not_repaid_for_pending_offer(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
 
@@ -204,10 +202,11 @@ async fn claim_lender_vault_returns_offer_not_repaid_for_pending_offer() -> anyh
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_returns_lender_vault_not_found_when_missing() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_returns_lender_vault_not_found_when_missing(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
 
@@ -234,10 +233,9 @@ async fn claim_lender_vault_returns_lender_vault_not_found_when_missing() -> any
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_fails_on_pending_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_fails_on_pending_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -263,10 +261,9 @@ async fn claim_lender_vault_fails_on_pending_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_fails_on_active_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_fails_on_active_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -302,10 +299,9 @@ async fn claim_lender_vault_fails_on_active_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_fails_on_already_claimed_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_fails_on_already_claimed_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -347,10 +343,9 @@ async fn claim_lender_vault_fails_on_already_claimed_offer() -> anyhow::Result<(
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claim_lender_vault_fails_on_liquidated_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claim_lender_vault_fails_on_liquidated_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -394,10 +389,9 @@ async fn claim_lender_vault_fails_on_liquidated_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_cannot_claim_lender_vault_on_repaid_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn borrower_cannot_claim_lender_vault_on_repaid_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);

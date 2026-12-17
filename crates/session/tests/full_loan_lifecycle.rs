@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use anyhow::Context;
 use lending_indexer::models::OfferStatus;
 use lending_session::{Session, SessionError};
-use serial_test::serial;
 use simplex::simplicityhl::elements::AssetId;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -16,7 +15,7 @@ use utils::{
     cancel_pending_offer, claim_borrower_principal, claim_lender_vault, create_active_factory,
     fund_asset_outputs, fund_policy_output, issue_asset, liquidate_active_offer, offer_params,
     partially_repay_active_offer, remove_factory_and_index_it, repay_active_offer,
-    setup_it_context_pool, setup_pending_offer, setup_pending_offer_with_existing_factory,
+    setup_it_context, setup_pending_offer, setup_pending_offer_with_existing_factory,
     start_indexer_api, transfer_factory_auth_and_index,
 };
 
@@ -53,10 +52,11 @@ async fn setup_pending_offer_using_first_active_factory(
     Ok((offer_id, offer, factory_id))
 }
 
-#[tokio::test]
-#[serial]
-async fn full_loan_cycle_with_claim_principal_completes_to_claimed() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn full_loan_cycle_with_claim_principal_completes_to_claimed(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -96,10 +96,11 @@ async fn full_loan_cycle_with_claim_principal_completes_to_claimed() -> anyhow::
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn full_loan_cycle_without_claim_principal_completes_to_claimed() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn full_loan_cycle_without_claim_principal_completes_to_claimed(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -138,10 +139,11 @@ async fn full_loan_cycle_without_claim_principal_completes_to_claimed() -> anyho
 
 // The first partial repayment covers the whole fee and creates both vaults, the second one only
 // supplies the lender vault, and the full repayment finalizes it.
-#[tokio::test]
-#[serial]
-async fn full_loan_cycle_with_partial_repayments_completes_to_claimed() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn full_loan_cycle_with_partial_repayments_completes_to_claimed(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -193,10 +195,9 @@ async fn full_loan_cycle_with_partial_repayments_completes_to_claimed() -> anyho
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn pending_offer_can_be_cancelled_by_borrower() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn pending_offer_can_be_cancelled_by_borrower(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
 
@@ -220,10 +221,9 @@ async fn pending_offer_can_be_cancelled_by_borrower() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn expired_active_offer_can_be_liquidated_by_lender() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn expired_active_offer_can_be_liquidated_by_lender(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -262,10 +262,11 @@ async fn expired_active_offer_can_be_liquidated_by_lender() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn claimed_principal_then_expired_offer_can_be_liquidated() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn claimed_principal_then_expired_offer_can_be_liquidated(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -307,10 +308,9 @@ async fn claimed_principal_then_expired_offer_can_be_liquidated() -> anyhow::Res
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn same_factory_supports_two_sequential_full_loan_cycles() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn same_factory_supports_two_sequential_full_loan_cycles(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -350,10 +350,11 @@ async fn same_factory_supports_two_sequential_full_loan_cycles() -> anyhow::Resu
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn parallel_pending_offers_cancel_one_does_not_block_the_other() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn parallel_pending_offers_cancel_one_does_not_block_the_other(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -402,10 +403,11 @@ async fn parallel_pending_offers_cancel_one_does_not_block_the_other() -> anyhow
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn transferred_factory_auth_allows_create_offer_and_remove() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn transferred_factory_auth_allows_create_offer_and_remove(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let factory_owner = build_session(&context, &indexer_url);
     let borrower = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -450,10 +452,9 @@ async fn transferred_factory_auth_allows_create_offer_and_remove() -> anyhow::Re
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factories_interleaved_with_create_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factories_interleaved_with_create_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let donor_a = build_session_with_signer(&context, context.random_signer(), &indexer_url);
@@ -515,10 +516,9 @@ async fn remove_factories_interleaved_with_create_offer() -> anyhow::Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn recreate_factory_after_remove_allows_create_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn recreate_factory_after_remove_allows_create_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
 
