@@ -27,6 +27,6 @@ This value is fixed when the output is created. Changing it produces a different
 
 ## Source
 
-- [`crates/contracts/simf/fee_collector.simf`](https://github.com/BlockstreamResearch/simplicity-lending/blob/main/crates/contracts/simf/fee_collector.simf)
-- [`crates/contracts/src/programs/fee_collector/params.rs`](https://github.com/BlockstreamResearch/simplicity-lending/blob/main/crates/contracts/src/programs/fee_collector/params.rs)
-- [`crates/contracts/src/programs/fee_collector/witness.rs`](https://github.com/BlockstreamResearch/simplicity-lending/blob/main/crates/contracts/src/programs/fee_collector/witness.rs)
+- `crates/contracts/simf/fee_collector.simf`
+- `crates/contracts/src/programs/fee_collector/params.rs`
+- `crates/contracts/src/programs/fee_collector/witness.rs`
