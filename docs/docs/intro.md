@@ -19,7 +19,7 @@ The protocol is a demo running on Liquid testnet. It is being actively tested an
 3. **The borrower repays.** The borrower repays the principal plus the fee, in one transaction or in several. Each payment releases a share of the collateral back to them, and the last one releases the rest.
 4. **Or the term expires.** If the debt has not been cleared by the deadline, the lender can liquidate the position and claim the collateral that is left.
 
-The fee is a single rate, fixed for the whole term, and the lender receives 90% of it. How that rate is stored, and what the protocol keeps, is in [Offer parameters](./protocol/offer-parameters.md).
+The fee is a single rate, fixed for the whole term. The lender receives it minus the protocol's share, which the app sets to 10%. How both rates are stored is in [Offer parameters](./protocol/offer-parameters.md).
 
 Collateral never moves to the counterparty or to the protocol. It sits in a contract output, and a role token in your own wallet is what lets you act on the loan. [Roles](./protocol/roles.md) explains that token. [Actions](./protocol/actions.md) lists what it authorizes.
 

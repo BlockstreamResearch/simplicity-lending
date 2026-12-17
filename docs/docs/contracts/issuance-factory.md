@@ -16,7 +16,7 @@ These values are fixed when the output is created. Changing either of them produ
 
 | Parameter | Type | What it fixes |
 | --- | --- | --- |
-| `ISSUING_UTXOS_COUNT` | `u8` | How many assets this output issues in one transaction. |
+| `ISSUING_UTXOS_COUNT` | `u8` | How many assets the spending transaction issues. The first is issued by this output's own input, and the others by the inputs right after it, one each. |
 | `REISSUANCE_FLAGS` | `u64` | One bit per issued asset. A set bit requires a non-zero reissuance token. A clear bit requires a reissuance amount of zero. |
 
 ## Spending paths
@@ -24,7 +24,7 @@ These values are fixed when the output is created. Changing either of them produ
 | Path | Witness | What it checks |
 | --- | --- | --- |
 | [Issue](../borrower/create-offer.md) | `output_index: u32` | The authorization token and the factory output each move through at amount 1, on the same asset, and the factory output keeps its script. Each of the `ISSUING_UTXOS_COUNT` issuances appears as an explicit output of the same amount. The reissuance amount follows the bit of `REISSUANCE_FLAGS` for that asset. |
-| Remove | `output_index: u32` | The factory output and the authorization token are burned. No new assets are issued. |
+| Remove | `output_index: u32` | The factory output and the authorization token are burned. |
 
 ## Source
 
