@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            offer_id AS \"offer_id!\",\n            participant_type AS \"participant_type!: ParticipantType\",\n            script_pubkey AS \"script_pubkey!\",\n            txid AS \"txid!\",\n            vout AS \"vout!\",\n            created_at_height AS \"created_at_height!\",\n            spent_txid,\n            spent_at_height\n        FROM latest_offer_participants\n        WHERE offer_id = $1\n        ORDER BY participant_type\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "offer_id!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "participant_type!: ParticipantType",
+        "type_info": {
+          "Custom": {
+            "name": "participant_type",
+            "kind": {
+              "Enum": [
+                "borrower",
+                "lender"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "script_pubkey!",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "txid!",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "vout!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at_height!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "spent_txid",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 7,
+        "name": "spent_at_height",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9344c659dbffa18ec1bb0adff10eab18415cac842a111461214ab8466d4820ff"
+}

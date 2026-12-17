@@ -1,16 +1,18 @@
 use sqlx::PgPool;
 
-use simplex::simplicityhl::elements::hex::ToHex;
+use lending_contracts::programs::lending::OfferParameters;
 
 use crate::api::OfferListQuery;
 use crate::api::db::{AssetSumRow, asset_amounts_from_rows};
 use crate::models::{
-    OfferModel, OfferParticipantModel, OfferStatus, OfferUtxoModel, ParticipantType, UtxoType,
+    OfferModel, OfferParticipantModel, OfferRepaymentModel, OfferStatus, OfferUtxoModel,
+    OfferVaultModel, OfferVaultWithdrawalModel, ParticipantType, UtxoType, VaultType,
 };
 
 use super::dto::{
-    OfferDetailsResponse, OfferListItemFull, OfferListResponse, OfferUtxoDto, OffersOverview,
-    ParticipantDto, borrower_principal_outpoint_from_utxos,
+    OfferDetailsResponse, OfferListItemFull, OfferListResponse, OfferRepaymentDto, OfferUtxoDto,
+    OfferVaultDto, OfferVaultWithdrawalDto, OffersOverview, ParticipantDto,
+    borrower_principal_outpoint_from_utxos,
 };
 use super::list_query::fetch_all_offers_list;
 
@@ -21,7 +23,7 @@ pub async fn fetch_overview(db: &PgPool) -> Result<OffersOverview, sqlx::Error> 
     let (collateral_rows, principal_rows, active_loans_count) = tokio::try_join!(
         sqlx::query_as::<_, AssetSumRow>(
             r#"
-            SELECT collateral_asset_id AS asset_id, SUM(collateral_amount)::BIGINT AS amount
+            SELECT collateral_asset_id AS asset_id, SUM(collateral_remaining)::BIGINT AS amount
             FROM offers
             WHERE current_status = ANY($1)
             GROUP BY collateral_asset_id
@@ -31,7 +33,7 @@ pub async fn fetch_overview(db: &PgPool) -> Result<OffersOverview, sqlx::Error> 
         .fetch_all(db),
         sqlx::query_as::<_, AssetSumRow>(
             r#"
-            SELECT principal_asset_id AS asset_id, SUM(principal_amount)::BIGINT AS amount
+            SELECT principal_asset_id AS asset_id, SUM(current_debt)::BIGINT AS amount
             FROM offers
             WHERE current_status = $1
             GROUP BY principal_asset_id
@@ -78,11 +80,11 @@ pub async fn fetch_list(
     fetch_all_offers_list(db, &query).await
 }
 
-async fn fetch_full_info_by_id(
+async fn fetch_offer_model_by_id(
     db: &PgPool,
     offer_id: i64,
-) -> Result<Option<OfferListItemFull>, sqlx::Error> {
-    let model = sqlx::query_as!(
+) -> Result<Option<OfferModel>, sqlx::Error> {
+    sqlx::query_as!(
         OfferModel,
         r#"
         SELECT
@@ -96,7 +98,10 @@ async fn fetch_full_info_by_id(
             protocol_fee_keeper_asset_id,
             collateral_amount,
             principal_amount,
+            current_debt,
+            collateral_remaining,
             interest_rate,
+            protocol_fee_rate,
             loan_expiration_time,
             updated_at_height,
             created_at_height,
@@ -107,9 +112,7 @@ async fn fetch_full_info_by_id(
         offer_id,
     )
     .fetch_optional(db)
-    .await?;
-
-    Ok(model.map(OfferListItemFull::from))
+    .await
 }
 
 async fn fetch_latest_participants(
@@ -119,18 +122,18 @@ async fn fetch_latest_participants(
     let rows = sqlx::query_as!(
         OfferParticipantModel,
         r#"
-        SELECT DISTINCT ON (participant_type)
-            offer_id,
-            participant_type AS "participant_type: ParticipantType",
-            script_pubkey,
-            txid,
-            vout,
-            created_at_height,
+        SELECT
+            offer_id AS "offer_id!",
+            participant_type AS "participant_type!: ParticipantType",
+            script_pubkey AS "script_pubkey!",
+            txid AS "txid!",
+            vout AS "vout!",
+            created_at_height AS "created_at_height!",
             spent_txid,
             spent_at_height
-        FROM offer_participants
+        FROM latest_offer_participants
         WHERE offer_id = $1
-        ORDER BY participant_type, created_at_height DESC
+        ORDER BY participant_type
         "#,
         offer_id,
     )
@@ -140,7 +143,7 @@ async fn fetch_latest_participants(
     Ok(rows.into_iter().map(ParticipantDto::from).collect())
 }
 
-async fn fetch_unspent_utxos(db: &PgPool, offer_id: i64) -> Result<Vec<OfferUtxoDto>, sqlx::Error> {
+async fn fetch_offer_utxos(db: &PgPool, offer_id: i64) -> Result<Vec<OfferUtxoDto>, sqlx::Error> {
     let rows = sqlx::query_as!(
         OfferUtxoModel,
         r#"
@@ -154,7 +157,6 @@ async fn fetch_unspent_utxos(db: &PgPool, offer_id: i64) -> Result<Vec<OfferUtxo
             spent_at_height
         FROM offer_utxos
         WHERE offer_id = $1
-          AND spent_txid IS NULL
         ORDER BY created_at_height ASC
         "#,
         offer_id,
@@ -163,6 +165,106 @@ async fn fetch_unspent_utxos(db: &PgPool, offer_id: i64) -> Result<Vec<OfferUtxo
     .await?;
 
     Ok(rows.into_iter().map(OfferUtxoDto::from).collect())
+}
+
+async fn fetch_offer_repayments(
+    db: &PgPool,
+    offer_id: i64,
+    offer_parameters: &OfferParameters,
+) -> Result<Vec<OfferRepaymentDto>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        OfferRepaymentModel,
+        r#"
+        SELECT
+            id,
+            offer_id,
+            txid,
+            height,
+            amount_repaid,
+            collateral_unlocked,
+            debt_before,
+            debt_after,
+            collateral_before,
+            collateral_after,
+            is_full
+        FROM offer_repayments
+        WHERE offer_id = $1
+        ORDER BY height DESC, id DESC
+        "#,
+        offer_id,
+    )
+    .fetch_all(db)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| OfferRepaymentDto::from_model(row, offer_parameters))
+        .collect())
+}
+
+async fn fetch_active_vaults(
+    db: &PgPool,
+    offer_id: i64,
+) -> Result<Vec<OfferVaultDto>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        OfferVaultModel,
+        r#"
+        SELECT
+            id,
+            offer_id,
+            vault_type AS "vault_type: VaultType",
+            txid,
+            vout,
+            amount,
+            already_supplied,
+            is_finalized,
+            created_at_height,
+            updated_at_height,
+            spent_txid,
+            spent_at_height
+        FROM offer_vaults
+        WHERE offer_id = $1
+          AND spent_txid IS NULL
+        ORDER BY vault_type ASC, created_at_height ASC
+        "#,
+        offer_id,
+    )
+    .fetch_all(db)
+    .await?;
+
+    Ok(rows.into_iter().map(OfferVaultDto::from).collect())
+}
+
+async fn fetch_offer_vault_withdrawals(
+    db: &PgPool,
+    offer_id: i64,
+) -> Result<Vec<OfferVaultWithdrawalDto>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        OfferVaultWithdrawalModel,
+        r#"
+        SELECT
+            id,
+            offer_id,
+            vault_type AS "vault_type: VaultType",
+            txid,
+            height,
+            is_full,
+            amount_withdrawn,
+            vault_amount_before,
+            vault_amount_after
+        FROM offer_vault_withdrawals
+        WHERE offer_id = $1
+        ORDER BY height DESC, id DESC
+        "#,
+        offer_id,
+    )
+    .fetch_all(db)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(OfferVaultWithdrawalDto::from)
+        .collect())
 }
 
 #[tracing::instrument(
@@ -174,13 +276,19 @@ pub async fn fetch_details_by_id(
     db: &PgPool,
     offer_id: i64,
 ) -> Result<Option<OfferDetailsResponse>, sqlx::Error> {
-    let Some(info) = fetch_full_info_by_id(db, offer_id).await? else {
+    let Some(model) = fetch_offer_model_by_id(db, offer_id).await? else {
         return Ok(None);
     };
 
-    let (participants, utxos) = tokio::try_join!(
+    let offer_parameters = model.offer_parameters();
+    let info = OfferListItemFull::from(model);
+
+    let (participants, utxos, vaults, repayments, withdrawals) = tokio::try_join!(
         fetch_latest_participants(db, offer_id),
-        fetch_unspent_utxos(db, offer_id),
+        fetch_offer_utxos(db, offer_id),
+        fetch_active_vaults(db, offer_id),
+        fetch_offer_repayments(db, offer_id, &offer_parameters),
+        fetch_offer_vault_withdrawals(db, offer_id),
     )?;
 
     let mut info = info;
@@ -190,13 +298,16 @@ pub async fn fetch_details_by_id(
         info,
         participants,
         utxos,
+        vaults,
+        repayments,
+        withdrawals,
     }))
 }
 
 #[tracing::instrument(
     name = "Fetching offer ids by script from DB",
     skip(db, script_pubkey),
-    fields(script_pubkey = %script_pubkey.to_hex())
+    fields(script_pubkey = %hex::encode(script_pubkey))
 )]
 pub async fn fetch_ids_by_script(
     db: &PgPool,

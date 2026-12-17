@@ -2,8 +2,6 @@ use std::collections::HashMap;
 
 use sqlx::{PgPool, Postgres, QueryBuilder};
 
-use simplex::simplicityhl::elements::hex::ToHex;
-
 use crate::api::OfferListQuery;
 use crate::api::query::{
     attach_latest_participant_offers_scope, attach_offer_list_filters, attach_offer_list_order_by,
@@ -24,7 +22,10 @@ const OFFERS_SHORT_LIST_SELECT: &str = r#"
         principal_asset_id,
         collateral_amount,
         principal_amount,
+        current_debt,
+        collateral_remaining,
         interest_rate,
+        protocol_fee_rate,
         loan_expiration_time,
         updated_at_height,
         created_at_height,
@@ -141,13 +142,9 @@ async fn enrich_offer_list_items(
 
     let participant_rows = sqlx::query_as::<_, ParticipantListRow>(
         r#"
-        SELECT DISTINCT ON (offer_id, participant_type)
-            offer_id,
-            participant_type,
-            script_pubkey
-        FROM offer_participants
+        SELECT offer_id, participant_type, script_pubkey
+        FROM latest_offer_participants
         WHERE offer_id = ANY($1)
-        ORDER BY offer_id, participant_type, created_at_height DESC
         "#,
     )
     .bind(&offer_ids)
@@ -176,7 +173,7 @@ async fn enrich_offer_list_items(
             .or_default()
             .push(ParticipantShort {
                 participant_type: row.participant_type,
-                script_pubkey: row.script_pubkey.to_hex(),
+                script_pubkey: hex::encode(&row.script_pubkey),
             });
     }
 

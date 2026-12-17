@@ -1,9 +1,7 @@
 use simplex::signer::Signer;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
 use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{
-    FinalTransaction, PartialInput, PartialOutput, RequiredSignature, UTXO,
-};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
 
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
@@ -35,7 +33,7 @@ pub(super) fn setup_issuance_factory(
     let issuance_details = ft.add_issuance_input(
         PartialInput::new(signer_policy_utxo),
         IssuanceInput::new_issuance(issuance_factory_asset_amount, 0, issuance_factory_entropy),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     ft.add_output(PartialOutput::new(
@@ -62,19 +60,16 @@ pub(super) fn fund_lender(
     let principal_utxo = signer.get_utxos_asset(principal_asset_id)?[0].clone();
     let policy_utxo = signer.get_utxos_asset(context.get_network().policy_asset())?[0].clone();
 
-    let principal_utxo_amount = principal_utxo.explicit_amount();
-    let policy_amount_to_send = policy_utxo.explicit_amount() / 2;
+    let principal_utxo_amount = principal_utxo.amount()?;
+    let policy_amount_to_send = policy_utxo.amount()? / 2;
 
     let mut ft = FinalTransaction::new();
 
     ft.add_input(
         PartialInput::new(principal_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
-    ft.add_input(
-        PartialInput::new(policy_utxo),
-        RequiredSignature::NativeEcdsa,
-    );
+    ft.add_input(PartialInput::new(policy_utxo), Some(NativeSignature::Ecdsa));
 
     ft.add_output(PartialOutput::new(
         lender.get_address().script_pubkey(),
@@ -106,15 +101,12 @@ pub(super) fn make_confidential(signer: &Signer, asset_utxo: UTXO) -> anyhow::Re
     ft.add_output(
         PartialOutput::new(
             signer.get_confidential_address().script_pubkey(),
-            asset_utxo.explicit_amount(),
-            asset_utxo.explicit_asset(),
+            asset_utxo.amount()?,
+            asset_utxo.asset()?,
         )
         .with_blinding_key(signer.get_blinding_public_key()),
     );
-    ft.add_input(
-        PartialInput::new(asset_utxo),
-        RequiredSignature::NativeEcdsa,
-    );
+    ft.add_input(PartialInput::new(asset_utxo), Some(NativeSignature::Ecdsa));
 
     signer.broadcast(&ft)?.wait()?;
 
@@ -157,7 +149,7 @@ pub(super) fn setup_pending_offer(
 
     ft.add_input(
         PartialInput::new(factory_auth_nft_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         signer.get_address().script_pubkey(),
@@ -173,7 +165,7 @@ pub(super) fn setup_pending_offer(
     let lender_nft_issuance_details = ft.add_issuance_input(
         PartialInput::new(collateral_utxo),
         IssuanceInput::new_issuance(1, 0, nfts_entropy),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     let lending_offer_parameters = LendingOfferParameters {
@@ -234,7 +226,7 @@ pub(super) fn accept_pending_offer(
 
     ft.add_input(
         PartialInput::new(lender_principal_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     ft.add_output(PartialOutput::new(
@@ -273,26 +265,29 @@ pub(super) fn partial_repay_offer(
     let borrower_nft_utxo =
         borrower.get_utxos_asset(active_offer_parameters.borrower_nft_asset_id)?[0].clone();
     let (lender_vault_utxo, protocol_fee_vault_utxo) =
-        get_active_offer_vaults_utxos(context, active_offer_parameters)?;
+        get_active_offer_vaults_utxos(context, active_offer)?;
 
-    let borrower_principal_utxo =
-        borrower.get_utxos_asset(active_offer_parameters.principal_asset_id)?[0].clone();
+    let borrower_principal_utxo = borrower
+        .get_utxos_asset(active_offer_parameters.principal_asset_id)?
+        .into_iter()
+        .max_by_key(|utxo| utxo.explicit_amount())
+        .expect("Borrower has no principal UTXOs");
 
     let principal_utxo_amount = borrower_principal_utxo.explicit_amount();
 
     assert!(principal_utxo_amount >= amount_to_repay);
 
-    let collateral_to_unlock = amount_to_repay
-        * active_offer_parameters.offer_parameters.collateral_amount
-        / active_offer_parameters
-            .offer_parameters
-            .get_total_amount_to_repay();
+    let terms = active_offer_parameters.offer_parameters;
+    let current_debt = active_offer.get_current_debt();
+    let collateral_to_unlock = terms
+        .get_already_unlocked_collateral(current_debt - amount_to_repay)
+        - terms.get_already_unlocked_collateral(current_debt);
 
     let mut ft = FinalTransaction::new();
 
     ft.add_input(
         PartialInput::new(borrower_nft_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         borrower.get_address().script_pubkey(),
@@ -310,7 +305,7 @@ pub(super) fn partial_repay_offer(
 
     ft.add_input(
         PartialInput::new(borrower_principal_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     ft.add_output(
@@ -331,6 +326,63 @@ pub(super) fn partial_repay_offer(
     }
 
     borrower.broadcast(&ft)?.wait()?;
+
+    Ok(())
+}
+
+pub(super) fn full_repay_offer(
+    context: &simplex::TestContext,
+    offer: &mut LendingOffer,
+    borrower: &Signer,
+) -> anyhow::Result<()> {
+    let provider = context.get_default_provider();
+    let params = *offer.get_parameters();
+    let debt = offer.get_current_debt();
+
+    let offer_utxo = provider.fetch_scripthash_utxos(&offer.get_script_pubkey())?[0].clone();
+    let collateral_left = offer_utxo.explicit_amount();
+    let borrower_nft = borrower.get_utxos_asset(params.borrower_nft_asset_id)?[0].clone();
+    let principal_utxo = borrower
+        .get_utxos_asset(params.principal_asset_id)?
+        .into_iter()
+        .max_by_key(|utxo| utxo.explicit_amount())
+        .unwrap();
+    let principal_amount = principal_utxo.explicit_amount();
+    let (lender_vault, fee_vault) = get_active_offer_vaults_utxos(context, offer)?;
+
+    let mut ft = FinalTransaction::new();
+
+    ft.add_input(
+        PartialInput::new(borrower_nft),
+        Some(NativeSignature::Ecdsa),
+    );
+    offer.attach_full_repayment(&mut ft, offer_utxo, lender_vault, fee_vault);
+    ft.add_input(
+        PartialInput::new(principal_utxo),
+        Some(NativeSignature::Ecdsa),
+    );
+    // The unlocked collateral from partial repayments is confidential, and the signer may pick
+    // it to pay the fee, so at least one output has to stay confidential as well.
+    ft.add_output(
+        PartialOutput::new(
+            borrower.get_address().script_pubkey(),
+            collateral_left,
+            params.collateral_asset_id,
+        )
+        .with_blinding_key(borrower.get_blinding_public_key()),
+    );
+
+    if principal_amount > debt {
+        ft.add_output(PartialOutput::new(
+            borrower.get_address().script_pubkey(),
+            principal_amount - debt,
+            params.principal_asset_id,
+        ));
+    }
+
+    borrower.broadcast(&ft)?.wait()?;
+
+    assert_eq!(offer.get_current_debt(), 0);
 
     Ok(())
 }
@@ -382,25 +434,9 @@ pub(super) fn get_lender_vault_utxo(
     offer: &LendingOffer,
 ) -> anyhow::Result<UTXO> {
     let provider = context.get_default_provider();
-    let offer_parameters = offer.get_parameters();
+    let lender_vault = offer.get_lender_vault();
 
-    let lender_vault_utxo = if offer.get_current_debt() > 0 {
-        provider.fetch_scripthash_utxos(
-            &offer_parameters
-                .get_active_lender_vault()
-                .get_script_pubkey(),
-        )?[0]
-            .clone()
-    } else {
-        provider.fetch_scripthash_utxos(
-            &offer_parameters
-                .get_finalized_lender_vault()
-                .get_script_pubkey(),
-        )?[0]
-            .clone()
-    };
-
-    Ok(lender_vault_utxo)
+    Ok(provider.fetch_scripthash_utxos(&lender_vault.get_script_pubkey())?[0].clone())
 }
 
 pub(super) fn get_protocol_fee_vault_utxo(
@@ -408,50 +444,36 @@ pub(super) fn get_protocol_fee_vault_utxo(
     offer: &LendingOffer,
 ) -> anyhow::Result<UTXO> {
     let provider = context.get_default_provider();
-    let offer_parameters = offer.get_parameters();
+    let protocol_fee_vault = offer.get_protocol_fee_vault();
 
-    let total_amount_to_repay = offer_parameters
-        .offer_parameters
-        .get_total_amount_to_repay();
-    let total_fee_to_repay = offer_parameters.offer_parameters.get_total_fee();
-
-    let protocol_fee_vault_utxo =
-        if offer.get_current_debt() >= total_amount_to_repay - total_fee_to_repay {
-            provider.fetch_scripthash_utxos(
-                &offer_parameters
-                    .get_active_protocol_fee_vault()
-                    .get_script_pubkey(),
-            )?[0]
-                .clone()
-        } else {
-            provider.fetch_scripthash_utxos(
-                &offer_parameters
-                    .get_finalized_protocol_fee_vault()
-                    .get_script_pubkey(),
-            )?[0]
-                .clone()
-        };
-
-    Ok(protocol_fee_vault_utxo)
+    Ok(provider.fetch_scripthash_utxos(&protocol_fee_vault.get_script_pubkey())?[0].clone())
 }
 
 pub(super) fn get_active_offer_vaults_utxos(
     context: &simplex::TestContext,
-    offer_parameters: LendingOfferParameters,
+    offer: &LendingOffer,
 ) -> anyhow::Result<(Option<UTXO>, Option<UTXO>)> {
     let provider = context.get_default_provider();
 
-    let active_lender_vault = offer_parameters.get_active_lender_vault();
-    let active_protocol_fee_vault = offer_parameters.get_active_protocol_fee_vault();
+    let lender_vault = offer.get_lender_vault();
+    let lender_vault_utxo = if lender_vault.is_active_offer() {
+        provider
+            .fetch_scripthash_utxos(&lender_vault.get_script_pubkey())?
+            .first()
+            .cloned()
+    } else {
+        None
+    };
 
-    let lender_vault_utxo = provider
-        .fetch_scripthash_utxos(&active_lender_vault.get_script_pubkey())?
-        .first()
-        .cloned();
-    let protocol_fee_vault_utxo = provider
-        .fetch_scripthash_utxos(&active_protocol_fee_vault.get_script_pubkey())?
-        .first()
-        .cloned();
+    let protocol_fee_vault = offer.get_protocol_fee_vault();
+    let protocol_fee_vault_utxo = if protocol_fee_vault.is_active_offer() {
+        provider
+            .fetch_scripthash_utxos(&protocol_fee_vault.get_script_pubkey())?
+            .first()
+            .cloned()
+    } else {
+        None
+    };
 
     Ok((lender_vault_utxo, protocol_fee_vault_utxo))
 }

@@ -2,6 +2,7 @@ import { type ComponentProps, useCallback, useEffect, useMemo, useState } from '
 import { Controller, type Resolver, useForm } from 'react-hook-form'
 import { z as zod } from 'zod'
 
+import { resolveActiveOutpoint, resolveLenderNftOutpoint } from '@/api/indexer/utils'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
@@ -14,6 +15,7 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 import { formatCollateralUtxoOption } from './helpers'
+import { OfferIdAutofill } from './OfferIdAutofill'
 import { TxResult } from './TxResult'
 
 const outpointSchema = (label: string) =>
@@ -37,10 +39,13 @@ const txidSchema = (label: string) =>
     .regex(/^[0-9a-fA-F]{64}$/, `${label} must be a 64-char hex txid`)
     .transform(value => value.toLowerCase())
 
+const optionalUint64Schema = zod.string().trim().regex(/^\d*$/, 'Must be a whole number')
+
 const liquidateOfferFormSchema = zod.object({
   activeOfferOutpoint: outpointSchema('Active offer outpoint'),
   createOfferTxid: txidSchema('Create-offer txid'),
   lenderNftOutpoint: outpointSchema('Lender NFT outpoint'),
+  currentDebt: optionalUint64Schema.optional(),
   feeOutpoints: outpointListSchema(`Fee ${NETWORK_CONFIG.collateralAsset.symbol} outpoint`),
 })
 
@@ -88,6 +93,7 @@ const EMPTY_FORM: LiquidateOfferForm = {
   activeOfferOutpoint: '',
   createOfferTxid: '',
   lenderNftOutpoint: '',
+  currentDebt: '',
   feeOutpoints: '',
 }
 
@@ -102,7 +108,7 @@ export default function LiquidateOfferDemo() {
   const { connectionStatus, getBlindedWalletUtxos, syncing, syncWallet } = useWallet()
   const { liquidateOffer } = useLiquidateOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
-  const { control, handleSubmit } = useForm<LiquidateOfferForm>({
+  const { control, handleSubmit, setValue } = useForm<LiquidateOfferForm>({
     defaultValues: EMPTY_FORM,
     mode: 'onSubmit',
     resolver: liquidateOfferFormResolver,
@@ -203,6 +209,20 @@ export default function LiquidateOfferDemo() {
         from the offer metadata.
       </p>
 
+      <OfferIdAutofill
+        onResolve={offer => {
+          const activeOfferOutpoint = resolveActiveOutpoint(offer)
+          if (!activeOfferOutpoint) throw new Error('Active offer UTXO not found')
+          const lenderNftOutpoint = resolveLenderNftOutpoint(offer)
+          if (!lenderNftOutpoint) throw new Error('Lender NFT UTXO not found')
+
+          setValue('activeOfferOutpoint', activeOfferOutpoint)
+          setValue('createOfferTxid', offer.created_at_txid)
+          setValue('lenderNftOutpoint', lenderNftOutpoint)
+          setValue('currentDebt', offer.current_debt.toString())
+        }}
+      />
+
       <div className='mt-4 flex flex-col gap-3'>
         {renderTextField({
           name: 'activeOfferOutpoint',
@@ -222,6 +242,13 @@ export default function LiquidateOfferDemo() {
           label: 'Lender NFT outpoint',
           placeholder: 'accept-offer-txid:2 or current location',
           description: 'Wallet-owned Lender NFT UTXO received during offer acceptance',
+        })}
+        {renderTextField({
+          name: 'currentDebt',
+          label: 'Current offer debt (optional)',
+          placeholder: 'Leave blank for a fresh offer (defaults to principal + full interest)',
+          description:
+            'Only needed after a prior partial repayment — the debt remaining at expiration',
         })}
         {renderTextField({
           name: 'feeOutpoints',

@@ -2,6 +2,7 @@ use simplex::provider::ProviderError;
 use simplex::signer::SignerError;
 
 use lending_contracts::programs::issuance_factory::IssuanceFactoryError;
+use lending_contracts::programs::lending::LendingOfferError;
 
 use crate::indexer::IndexerClientError;
 
@@ -31,8 +32,14 @@ pub enum SessionError {
     #[error("Offer is not pending")]
     OfferNotPending,
 
+    #[error("Borrower cannot accept own offer")]
+    BorrowerCannotAcceptOwnOffer,
+
     #[error("Offer is not active")]
     OfferNotActive,
+
+    #[error("Offer is not repaid")]
+    OfferNotRepaid,
 
     #[error("Pending offer UTXO not found")]
     PendingOfferUtxoNotFound,
@@ -52,8 +59,17 @@ pub enum SessionError {
     #[error("Principal UTXOs with sufficient amount not found in wallet")]
     PrincipalUtxoNotFound,
 
+    #[error("Borrower principal UTXO not found")]
+    BorrowerPrincipalUtxoNotFound,
+
+    #[error("Lender vault not found")]
+    LenderVaultNotFound,
+
     #[error("Indexer returned invalid `{field}` value for offer: {value}")]
     InvalidOfferData { field: &'static str, value: String },
+
+    #[error("Indexer offer parameters do not match the offer creation transaction")]
+    OfferParametersMismatch,
 
     #[error(transparent)]
     Indexer(#[from] IndexerClientError),
@@ -66,4 +82,7 @@ pub enum SessionError {
 
     #[error(transparent)]
     Factory(#[from] IssuanceFactoryError),
+
+    #[error(transparent)]
+    Offer(#[from] LendingOfferError),
 }

@@ -7,15 +7,14 @@ use lending_session::SessionError;
 use serial_test::serial;
 use simplex::provider::SimplicityNetwork;
 use simplex::signer::Signer;
-use simplex::simplicityhl::elements::hashes::Hash;
 use simplex::simplicityhl::elements::{AssetId, Txid};
 use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, RequiredSignature};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use utils::{
     FACTORY_ISSUING_UTXOS_COUNT, FACTORY_REISSUANCE_FLAGS, build_session,
-    build_session_with_signer, create_and_broadcast_factory, issuance_factory_for_network,
-    seed_active_factory, setup_it_context_pool, start_indexer_api,
+    build_session_with_signer, create_active_factory, create_and_broadcast_factory,
+    issuance_factory_for_network, seed_active_factory, setup_it_context_pool, start_indexer_api,
 };
 
 fn issue_only_program_factory_utxo(
@@ -34,7 +33,7 @@ fn issue_only_program_factory_utxo(
     let issuance = tx.add_issuance_input(
         PartialInput::new(policy_utxo),
         IssuanceInput::new_issuance(1, 0, get_random_seed()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     tx.add_output(PartialOutput::new(
         factory_program_script.clone(),
@@ -46,7 +45,7 @@ fn issue_only_program_factory_utxo(
     let txid = receipt.txid();
     receipt.wait()?;
 
-    let chain_tx = signer.get_provider().fetch_transaction(&txid)?;
+    let chain_tx = signer.get_provider()?.fetch_transaction(&txid)?;
     let program_vout = chain_tx
         .output
         .iter()
@@ -136,8 +135,8 @@ async fn create_factory_rejects_when_indexer_reports_existing_factory() -> anyho
 
     let signer = context.create_signer(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
-    let existing_factory_asset = AssetId::from_slice(&[7_u8; 32]).expect("valid asset id");
-    let fake_txid = Txid::from_slice(&[0x11_u8; 32]).expect("valid txid");
+    let existing_factory_asset = AssetId::from_byte_array([7_u8; 32]);
+    let fake_txid = Txid::from_byte_array([0x11_u8; 32]);
     let program_script = issuance_factory_for_network(*context.get_network())
         .get_script_pubkey()
         .to_bytes();
@@ -170,36 +169,40 @@ async fn create_factory_rejects_when_indexer_reports_existing_factory() -> anyho
 
 #[tokio::test]
 #[serial]
+async fn create_factory_fails_when_factory_already_exists() -> anyhow::Result<()> {
+    let (context, pool) = setup_it_context_pool().await?;
+    let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
+    let session = build_session(&context, &indexer_url);
+
+    create_active_factory(&session, &pool).await?;
+
+    let result = session.create_factory().await;
+    assert!(matches!(
+        result,
+        Err(SessionError::BorrowerAccountAlreadyExists)
+    ));
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
 async fn remove_factory_builds_and_broadcasts_transaction_when_factory_exists() -> anyhow::Result<()>
 {
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
-    let (factory_asset_id, creation_txid, auth_vout, program_vout, program_script) =
-        create_and_broadcast_factory(&session).await?;
-    let signer_script = session.signer().get_address().script_pubkey().to_bytes();
+    let factory = create_active_factory(&session, &pool).await?;
 
-    seed_active_factory(
-        &pool,
-        signer_script,
-        factory_asset_id,
-        program_script,
-        FACTORY_ISSUING_UTXOS_COUNT as i16,
-        FACTORY_REISSUANCE_FLAGS as i64,
-        creation_txid,
-        (creation_txid, auth_vout),
-        (creation_txid, program_vout),
-    )
-    .await?;
-
-    let remove_tx = session.remove_factory(factory_asset_id).await?;
+    let remove_tx = session.remove_factory(factory.asset_id).await?;
     assert_eq!(remove_tx.n_inputs(), 2);
 
     let remove_receipt = session.signer().broadcast(&remove_tx)?;
     remove_receipt.wait()?;
 
-    let auth_nft_utxos_after = session.signer().get_utxos_asset(factory_asset_id)?;
+    let auth_nft_utxos_after = session.signer().get_utxos_asset(factory.asset_id)?;
     assert!(
         auth_nft_utxos_after.is_empty(),
         "auth NFT should be consumed by remove transaction"
@@ -284,8 +287,8 @@ async fn remove_factory_returns_invalid_state_for_oversized_issuing_utxos_count(
 
     let signer = context.create_signer(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
-    let factory_asset_id = AssetId::from_slice(&[0x13_u8; 32]).expect("valid asset id");
-    let fake_txid = Txid::from_slice(&[0x23_u8; 32]).expect("valid txid");
+    let factory_asset_id = AssetId::from_byte_array([0x13_u8; 32]);
+    let fake_txid = Txid::from_byte_array([0x23_u8; 32]);
     let program_script = issuance_factory_for_network(*context.get_network())
         .get_script_pubkey()
         .to_bytes();
@@ -320,7 +323,7 @@ async fn remove_factory_reports_not_found_for_missing_asset() -> anyhow::Result<
     let (indexer_url, server_handle) = start_indexer_api(pool).await?;
 
     let session = build_session(&context, &indexer_url);
-    let unknown_factory_asset = AssetId::from_slice(&[9_u8; 32]).expect("valid asset id");
+    let unknown_factory_asset = AssetId::from_byte_array([9_u8; 32]);
     let result = session.remove_factory(unknown_factory_asset).await;
 
     assert!(matches!(result, Err(SessionError::FactoryNotFound)));

@@ -1,14 +1,13 @@
+use std::collections::BTreeSet;
+
 use uuid::Uuid;
 
 use simplex::{
     provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Transaction, hex::ToHex},
+    simplicityhl::elements::{AssetId, Transaction},
 };
 
-use lending_contracts::programs::{
-    lending::{LendingOffer, LendingOfferParameters},
-    program::SimplexProgram,
-};
+use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 
 use crate::{
     api::utils::format_hex,
@@ -16,8 +15,7 @@ use crate::{
     events::{IndexerEvent, notify_indexer_event},
     indexer::{
         AssetContractKind, AssetRegistration, OfferCreationOutputs, OfferParticipantsTracker,
-        OffersTracker, ParticipantCreationUtxo, scan_offer_creation_outputs,
-        trackers::offers_creation::insert_offer,
+        OffersTracker, ParticipantCreationUtxo, trackers::offers_creation::insert_offer,
     },
     models::{OfferModel, ParticipantType},
 };
@@ -29,6 +27,7 @@ struct ParsedOfferCreation {
 
 pub struct OfferCreationsTracker {
     protocol_fee_keeper_asset_id: AssetId,
+    allowed_protocol_fee_rates: BTreeSet<u16>,
     network: SimplicityNetwork,
     asset_registration: Option<AssetRegistration>,
 }
@@ -36,11 +35,13 @@ pub struct OfferCreationsTracker {
 impl OfferCreationsTracker {
     pub fn new(
         protocol_fee_keeper_asset_id: AssetId,
+        allowed_protocol_fee_rates: BTreeSet<u16>,
         network: SimplicityNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> Self {
         Self {
             protocol_fee_keeper_asset_id,
+            allowed_protocol_fee_rates,
             network,
             asset_registration,
         }
@@ -108,7 +109,7 @@ impl OfferCreationsTracker {
                 issuance_factory_id: factory_id,
                 height: block_height,
                 created_at_txid: format_hex(offer_model.created_at_txid),
-                borrower_script_pubkey: creation.outputs.borrower_nft_script_pubkey.to_hex(),
+                borrower_script_pubkey: hex::encode(&creation.outputs.borrower_nft_script_pubkey),
             },
         )
         .await?;
@@ -166,11 +167,28 @@ impl OfferCreationsTracker {
     }
 
     fn parse_offer_creation_tx(&self, tx: &Transaction) -> Option<ParsedOfferCreation> {
-        let offer =
+        let created =
             LendingOffer::try_from_tx(tx, self.protocol_fee_keeper_asset_id, self.network).ok()?;
 
-        let parameters = *offer.get_parameters();
-        let outputs = scan_offer_creation_outputs(&parameters, &offer.get_script_pubkey(), tx)?;
+        let parameters = *created.offer.get_parameters();
+
+        let protocol_fee_rate = parameters.offer_parameters.protocol_fee_rate;
+        if !self.allowed_protocol_fee_rates.contains(&protocol_fee_rate) {
+            tracing::debug!(
+                txid = %tx.txid(),
+                %protocol_fee_rate,
+                "Offer created with a protocol fee rate that is not allowed, skipping"
+            );
+            return None;
+        }
+
+        let outputs = OfferCreationOutputs {
+            pending_offer_vout: created.pending_offer_vout,
+            borrower_nft_vout: created.borrower_nft_vout,
+            borrower_nft_script_pubkey: created.borrower_nft_script_pubkey.to_bytes(),
+            lender_nft_vout: created.lender_nft_vout,
+            lender_nft_script_pubkey: created.lender_nft_script_pubkey.to_bytes(),
+        };
 
         Some(ParsedOfferCreation {
             parameters,

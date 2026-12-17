@@ -1,11 +1,14 @@
 use std::str::FromStr;
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use simplex::simplicityhl::elements::{Txid, hashes::Hash};
-
-use lending_contracts::programs::lending::LendingOfferParameters;
+use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
+use simplex::{
+    provider::SimplicityNetwork,
+    simplicityhl::elements::{AssetId, Txid},
+};
 
 use crate::models::{ParticipantType, UtxoType};
 
@@ -84,7 +87,10 @@ pub struct OfferModel {
     pub protocol_fee_keeper_asset_id: Vec<u8>,
     pub collateral_amount: i64,
     pub principal_amount: i64,
+    pub current_debt: i64,
+    pub collateral_remaining: i64,
     pub interest_rate: i32,
+    pub protocol_fee_rate: i32,
     pub loan_expiration_time: i32,
     pub current_status: OfferStatus,
     pub updated_at_height: i64,
@@ -99,31 +105,107 @@ impl OfferModel {
         block_height: u64,
         txid: Txid,
     ) -> Self {
+        let collateral_amount = offer_parameters.offer_parameters.collateral_amount as i64;
+        let current_debt = offer_parameters
+            .offer_parameters
+            .get_total_amount_to_repay() as i64;
+
         Self {
             id: 0,
             issuance_factory_id: factory_id,
-            collateral_asset_id: offer_parameters.collateral_asset_id.into_inner().0.to_vec(),
-            principal_asset_id: offer_parameters.principal_asset_id.into_inner().0.to_vec(),
+            collateral_asset_id: offer_parameters
+                .collateral_asset_id
+                .to_byte_array()
+                .to_vec(),
+            principal_asset_id: offer_parameters.principal_asset_id.to_byte_array().to_vec(),
             borrower_nft_asset_id: offer_parameters
                 .borrower_nft_asset_id
-                .into_inner()
-                .0
+                .to_byte_array()
                 .to_vec(),
-            lender_nft_asset_id: offer_parameters.lender_nft_asset_id.into_inner().0.to_vec(),
+            lender_nft_asset_id: offer_parameters
+                .lender_nft_asset_id
+                .to_byte_array()
+                .to_vec(),
             protocol_fee_keeper_asset_id: offer_parameters
                 .protocol_fee_keeper_asset_id
-                .into_inner()
-                .0
+                .to_byte_array()
                 .to_vec(),
-            collateral_amount: offer_parameters.offer_parameters.collateral_amount as i64,
+            collateral_amount,
             principal_amount: offer_parameters.offer_parameters.principal_amount as i64,
+            current_debt,
+            collateral_remaining: collateral_amount,
             interest_rate: offer_parameters.offer_parameters.principal_interest_rate as i32,
+            protocol_fee_rate: offer_parameters.offer_parameters.protocol_fee_rate as i32,
             loan_expiration_time: offer_parameters.offer_parameters.loan_expiration_time as i32,
             current_status: OfferStatus::Pending,
             updated_at_height: block_height as i64,
             created_at_height: block_height as i64,
             created_at_txid: txid.as_byte_array().to_vec(),
         }
+    }
+
+    pub fn to_lending_offer_parameters(
+        &self,
+        network: SimplicityNetwork,
+    ) -> anyhow::Result<LendingOfferParameters> {
+        let asset = |bytes: &[u8], field: &str| -> anyhow::Result<AssetId> {
+            let raw: [u8; 32] = bytes
+                .try_into()
+                .map_err(|e| anyhow::anyhow!("invalid {field}: {e}"))?;
+
+            Ok(AssetId::from_byte_array(raw))
+        };
+
+        let interest_rate = u16::try_from(self.interest_rate)
+            .with_context(|| format!("interest_rate out of range: {}", self.interest_rate))?;
+        let protocol_fee_rate = u16::try_from(self.protocol_fee_rate).with_context(|| {
+            format!("protocol_fee_rate out of range: {}", self.protocol_fee_rate)
+        })?;
+        let loan_expiration_time = u32::try_from(self.loan_expiration_time).with_context(|| {
+            format!(
+                "loan_expiration_time out of range: {}",
+                self.loan_expiration_time
+            )
+        })?;
+
+        Ok(LendingOfferParameters {
+            collateral_asset_id: asset(&self.collateral_asset_id, "collateral_asset_id")?,
+            principal_asset_id: asset(&self.principal_asset_id, "principal_asset_id")?,
+            borrower_nft_asset_id: asset(&self.borrower_nft_asset_id, "borrower_nft_asset_id")?,
+            lender_nft_asset_id: asset(&self.lender_nft_asset_id, "lender_nft_asset_id")?,
+            protocol_fee_keeper_asset_id: asset(
+                &self.protocol_fee_keeper_asset_id,
+                "protocol_fee_keeper_asset_id",
+            )?,
+            offer_parameters: OfferParameters {
+                collateral_amount: self.collateral_amount as u64,
+                principal_amount: self.principal_amount as u64,
+                loan_expiration_time,
+                principal_interest_rate: interest_rate,
+                protocol_fee_rate,
+            },
+            network,
+        })
+    }
+
+    /// Numeric offer terms used by contract math (repayment phase, fees).
+    pub fn offer_parameters(&self) -> OfferParameters {
+        OfferParameters {
+            collateral_amount: self.collateral_amount as u64,
+            principal_amount: self.principal_amount as u64,
+            loan_expiration_time: self.loan_expiration_time as u32,
+            principal_interest_rate: self.interest_rate as u16,
+            protocol_fee_rate: self.protocol_fee_rate as u16,
+        }
+    }
+
+    pub fn to_active_lending_offer(
+        &self,
+        network: SimplicityNetwork,
+    ) -> anyhow::Result<LendingOffer> {
+        let params = self.to_lending_offer_parameters(network)?;
+
+        Ok(LendingOffer::new_active(params, self.current_debt as u64))
     }
 }
 
@@ -135,7 +217,10 @@ pub struct OfferModelShort {
     pub principal_asset_id: Vec<u8>,
     pub collateral_amount: i64,
     pub principal_amount: i64,
+    pub current_debt: i64,
+    pub collateral_remaining: i64,
     pub interest_rate: i32,
+    pub protocol_fee_rate: i32,
     pub loan_expiration_time: i32,
     pub current_status: OfferStatus,
     pub updated_at_height: i64,
@@ -149,22 +234,23 @@ mod tests {
     use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
     use simplex::{
         provider::SimplicityNetwork,
-        simplicityhl::elements::{AssetId, Txid, hashes::Hash},
+        simplicityhl::elements::{AssetId, Txid},
     };
     use uuid::Uuid;
 
     fn make_offer_params() -> LendingOfferParameters {
         LendingOfferParameters {
-            collateral_asset_id: AssetId::from_slice(&[1_u8; 32]).expect("asset"),
-            principal_asset_id: AssetId::from_slice(&[2_u8; 32]).expect("asset"),
-            borrower_nft_asset_id: AssetId::from_slice(&[3_u8; 32]).expect("asset"),
-            lender_nft_asset_id: AssetId::from_slice(&[4_u8; 32]).expect("asset"),
-            protocol_fee_keeper_asset_id: AssetId::from_slice(&[5_u8; 32]).expect("asset"),
+            collateral_asset_id: AssetId::from_byte_array([1_u8; 32]),
+            principal_asset_id: AssetId::from_byte_array([2_u8; 32]),
+            borrower_nft_asset_id: AssetId::from_byte_array([3_u8; 32]),
+            lender_nft_asset_id: AssetId::from_byte_array([4_u8; 32]),
+            protocol_fee_keeper_asset_id: AssetId::from_byte_array([5_u8; 32]),
             offer_parameters: OfferParameters {
                 collateral_amount: 1_000,
                 principal_amount: 500,
                 loan_expiration_time: 12_345,
                 principal_interest_rate: 250,
+                protocol_fee_rate: 1_000,
             },
             network: SimplicityNetwork::LiquidTestnet,
         }
@@ -175,39 +261,59 @@ mod tests {
         let params = make_offer_params();
         let block_height = 777_u64;
         let factory_id = Uuid::new_v4();
-        let txid = Txid::from_slice(&[10_u8; 32]).expect("txid");
+        let txid = Txid::from_byte_array([10_u8; 32]);
 
         let model = OfferModel::new(&params, factory_id, block_height, txid);
 
         assert_eq!(model.issuance_factory_id, factory_id);
         assert_eq!(
             model.collateral_asset_id,
-            params.collateral_asset_id.into_inner().0.to_vec()
+            params.collateral_asset_id.to_byte_array().to_vec()
         );
         assert_eq!(
             model.principal_asset_id,
-            params.principal_asset_id.into_inner().0.to_vec()
+            params.principal_asset_id.to_byte_array().to_vec()
         );
         assert_eq!(
             model.borrower_nft_asset_id,
-            params.borrower_nft_asset_id.into_inner().0.to_vec()
+            params.borrower_nft_asset_id.to_byte_array().to_vec()
         );
         assert_eq!(
             model.lender_nft_asset_id,
-            params.lender_nft_asset_id.into_inner().0.to_vec()
+            params.lender_nft_asset_id.to_byte_array().to_vec()
         );
         assert_eq!(
             model.protocol_fee_keeper_asset_id,
-            params.protocol_fee_keeper_asset_id.into_inner().0.to_vec()
+            params.protocol_fee_keeper_asset_id.to_byte_array().to_vec()
         );
         assert_eq!(model.collateral_amount, 1_000);
         assert_eq!(model.principal_amount, 500);
+        assert_eq!(model.current_debt, 512);
+        assert_eq!(model.collateral_remaining, 1_000);
         assert_eq!(model.interest_rate, 250);
         assert_eq!(model.loan_expiration_time, 12_345);
         assert_eq!(model.current_status, OfferStatus::Pending);
         assert_eq!(model.updated_at_height, block_height as i64);
         assert_eq!(model.created_at_height, block_height as i64);
         assert_eq!(model.created_at_txid, txid.as_byte_array().to_vec());
+    }
+
+    #[test]
+    fn offer_model_to_active_lending_offer_roundtrips_script_and_debt() {
+        use lending_contracts::programs::{lending::LendingOffer, program::SimplexProgram};
+
+        let params = make_offer_params();
+        let debt = params.offer_parameters.get_total_amount_to_repay();
+        let mut model = OfferModel::new(&params, Uuid::nil(), 0, Txid::from_byte_array([0u8; 32]));
+        model.current_debt = debt as i64;
+
+        let from_model = model
+            .to_active_lending_offer(SimplicityNetwork::LiquidTestnet)
+            .unwrap();
+        let expected = LendingOffer::new_active(params, debt);
+
+        assert_eq!(from_model.get_script_pubkey(), expected.get_script_pubkey());
+        assert_eq!(from_model.get_current_debt(), expected.get_current_debt());
     }
 
     #[test]

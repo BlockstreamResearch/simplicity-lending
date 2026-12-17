@@ -29,7 +29,7 @@ export default defineConfig(({ command, mode }) => {
       lwkBuildCheckPlugin(root),
       publicUrlPlugin(configEnv.VITE_PUBLIC_URL),
       simplicitySourcesPlugin({
-        configPath: './simplicity-covenants.config.json',
+        sourcesPath: '../crates/contracts/src/artifacts/metadata.json',
       }),
       react(),
       checker({

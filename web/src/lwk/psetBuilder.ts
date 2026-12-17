@@ -55,8 +55,8 @@ interface PsetOutputSpec {
 }
 
 // `local`: blind here with the inputs' secrets (seed, Jade).
-// `wallet`: leave blinding to the wallet that owns the `walletCoin` inputs (e.g. Humid, which
-// does not share its blinding secrets).
+// `wallet`: leave blinding to the wallet that owns the `walletCoin` inputs (extension wallets,
+// which do not share their blinding secrets).
 const MAX_FEE_RATE_SAT_PER_KVB = 1_000_000
 
 export type PsetBlinding = 'local' | 'wallet'

@@ -1,24 +1,20 @@
 use simplex::{
     program::Program,
     provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, LockTime, Script, Sequence, Transaction},
+    simplicityhl::elements::{LockTime, Script, Sequence},
     transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO},
 };
 
 use crate::{
     artifacts::lending::LendingProgram,
     programs::{
-        lending::{
-            LendingOfferError, LendingOfferParameters, LendingOfferWitnessBranch, OfferParameters,
-            OfferRepaymentPhase,
-        },
+        asset_auth_vault::AssetAuthVault,
+        asset_auth_vault::AssetAuthVaultParameters,
+        lending::{LendingOfferParameters, LendingOfferWitnessBranch},
         program::{MetadataProgram, SimplexProgram},
         script_auth::{ScriptAuth, ScriptAuthWitnessParams},
     },
-    utils::op_return_payload,
 };
-
-const CREATION_METADATA_OUTPUT_INDEX: usize = 4;
 
 pub struct LendingOfferStorage {
     pub is_active: bool,
@@ -55,6 +51,29 @@ pub struct LendingOffer {
 }
 
 impl LendingOffer {
+    /// Output indexes in a canonical offer creation tx:
+    /// borrower NFT @2, lender NFT @3, metadata @4, pending offer @5.
+    pub const CREATION_BORROWER_NFT_OUTPUT_INDEX: usize = 2;
+    pub const CREATION_LENDER_NFT_OUTPUT_INDEX: usize = 3;
+    pub const CREATION_METADATA_OUTPUT_INDEX: usize = 4;
+    pub const CREATION_PENDING_OFFER_OUTPUT_INDEX: usize = 5;
+
+    /// Acceptance and cancellation spend the pending offer from input 0.
+    pub const PENDING_OFFER_SPEND_INPUT_INDEX: u32 = 0;
+    /// Acceptance outputs: active offer @0, borrower principal @1.
+    pub const ACCEPTANCE_ACTIVE_OFFER_OUTPUT_INDEX: u32 = 0;
+    pub const ACCEPTANCE_BORROWER_PRINCIPAL_OUTPUT_INDEX: u32 = 1;
+    /// Cancellation outputs: lender NFT burn @0, borrower NFT burn @1.
+    pub const CANCELLATION_LENDER_NFT_BURN_OUTPUT_INDEX: u32 = 0;
+    pub const CANCELLATION_BORROWER_NFT_BURN_OUTPUT_INDEX: u32 = 1;
+    /// Repayments move the borrower NFT from input 0 to output 0 and spend the offer from input 1.
+    pub const REPAYMENT_BORROWER_NFT_INPUT_INDEX: u32 = 0;
+    pub const REPAYMENT_BORROWER_NFT_OUTPUT_INDEX: u32 = 0;
+    pub const REPAYMENT_OFFER_INPUT_INDEX: u32 = 1;
+    /// Liquidation spends the offer from input 0 and burns the lender NFT at output 0.
+    pub const LIQUIDATION_OFFER_INPUT_INDEX: u32 = 0;
+    pub const LIQUIDATION_LENDER_NFT_BURN_OUTPUT_INDEX: u32 = 0;
+
     pub fn new_pending(parameters: LendingOfferParameters) -> Self {
         let storage = LendingOfferStorage {
             is_active: false,
@@ -79,6 +98,11 @@ impl LendingOffer {
     }
 
     fn new(parameters: LendingOfferParameters, storage: LendingOfferStorage) -> Self {
+        assert!(
+            parameters.offer_parameters.has_valid_protocol_fee_rate(),
+            "Protocol fee rate can't be higher than 100%"
+        );
+
         let mut lending_offer_program =
             LendingProgram::new(parameters.build_arguments()).with_storage_capacity(2);
 
@@ -91,51 +115,29 @@ impl LendingOffer {
         }
     }
 
-    pub fn try_from_tx(
-        tx: &Transaction,
-        protocol_fee_keeper_asset_id: AssetId,
-        network: SimplicityNetwork,
-    ) -> Result<Self, LendingOfferError> {
-        if tx.output.len() <= 6 || !tx.output[CREATION_METADATA_OUTPUT_INDEX].is_null_data() {
-            return Err(LendingOfferError::NotALendingOfferCreationTx(tx.txid()));
-        }
-
-        let op_return_bytes =
-            op_return_payload(&tx.output[CREATION_METADATA_OUTPUT_INDEX].script_pubkey)
-                .ok_or_else(|| LendingOfferError::NotALendingOfferCreationTx(tx.txid()))?;
-
-        let creation_metadata = LendingOffer::decode_metadata_op_return(op_return_bytes.to_vec())?;
-
-        if creation_metadata.program_id != Self::get_program_id() {
-            return Err(LendingOfferError::NotALendingOfferCreationTx(tx.txid()));
-        }
-
-        let borrower_nft_tx_out = tx.output[2].clone();
-        let lender_nft_tx_out = tx.output[3].clone();
-        let pending_offer_tx_out = tx.output[5].clone();
-
-        let offer_parameters = OfferParameters {
-            collateral_amount: pending_offer_tx_out.value.explicit().unwrap(),
-            principal_amount: creation_metadata.principal_amount,
-            loan_expiration_time: creation_metadata.loan_expiration_time,
-            principal_interest_rate: creation_metadata.principal_interest_rate,
-        };
-
-        let offer_parameters = LendingOfferParameters {
-            collateral_asset_id: pending_offer_tx_out.asset.explicit().unwrap(),
-            principal_asset_id: creation_metadata.principal_asset_id,
-            protocol_fee_keeper_asset_id,
-            borrower_nft_asset_id: borrower_nft_tx_out.asset.explicit().unwrap(),
-            lender_nft_asset_id: lender_nft_tx_out.asset.explicit().unwrap(),
-            offer_parameters,
-            network,
-        };
-
-        Ok(Self::new_pending(offer_parameters))
-    }
-
     pub fn get_parameters(&self) -> &LendingOfferParameters {
         &self.parameters
+    }
+
+    pub fn get_lender_vault(&self) -> AssetAuthVault {
+        self.parameters.get_lender_vault(self.get_current_debt())
+    }
+
+    pub fn get_protocol_fee_vault(&self) -> AssetAuthVault {
+        self.parameters
+            .get_protocol_fee_vault(self.get_current_debt())
+    }
+
+    pub fn has_lender_vault(&self) -> bool {
+        self.parameters
+            .offer_parameters
+            .has_lender_vault(self.get_current_debt())
+    }
+
+    pub fn has_protocol_fee_vault(&self) -> bool {
+        self.parameters
+            .offer_parameters
+            .has_protocol_fee_vault(self.get_current_debt())
     }
 
     pub fn is_active_offer(&self) -> bool {
@@ -287,14 +289,24 @@ impl LendingOffer {
                 .expect("Unable to find borrower nft output index")
         };
 
-        let current_collateral_amount = active_offer_utxo.amount();
+        let current_collateral_amount = active_offer_utxo.amount().expect("Unknown amount");
 
         self.add_program_input(ft, active_offer_utxo, witness_branch.build_witness());
 
         self.update_offer_debt(current_debt - amount_to_repay);
 
         if amount_to_repay < current_debt {
-            let collateral_to_unlock = amount_to_repay * current_collateral_amount / current_debt;
+            let already_unlocked_collateral_before = self
+                .parameters
+                .offer_parameters
+                .get_already_unlocked_collateral(current_debt);
+            let already_unlocked_collateral_after = self
+                .parameters
+                .offer_parameters
+                .get_already_unlocked_collateral(self.get_current_debt());
+
+            let collateral_to_unlock =
+                already_unlocked_collateral_after - already_unlocked_collateral_before;
 
             self.add_program_output(
                 ft,
@@ -354,134 +366,64 @@ impl LendingOffer {
         lender_vault_utxo: Option<UTXO>,
         protocol_fee_vault_utxo: Option<UTXO>,
         borrower_nft_indexes: (u32, u32),
-        current_borrower_debt: u64,
+        borrower_debt_before: u64,
         amount_to_repay: u64,
     ) {
-        match self
-            .parameters
-            .offer_parameters
-            .get_repayment_phase(current_borrower_debt)
-        {
-            OfferRepaymentPhase::NoRepayments => {
-                self.attach_vaults_for_no_repayments_phase(
-                    ft,
-                    current_borrower_debt,
-                    amount_to_repay,
-                );
-            }
-            OfferRepaymentPhase::RepayingOfferFee => {
-                self.attach_vaults_for_repaying_offer_fee_phase(
-                    ft,
-                    lender_vault_utxo.unwrap(),
-                    protocol_fee_vault_utxo.unwrap(),
-                    borrower_nft_indexes,
-                    current_borrower_debt,
-                    amount_to_repay,
-                );
-            }
-            OfferRepaymentPhase::RepayingPrincipal => {
-                self.attach_vaults_for_repaying_principal_phase(
-                    ft,
-                    lender_vault_utxo.unwrap(),
-                    borrower_nft_indexes,
-                    current_borrower_debt,
-                    amount_to_repay,
-                );
-            }
-            OfferRepaymentPhase::Repaid => {}
-        }
-    }
+        let offer_parameters = &self.parameters.offer_parameters;
 
-    fn attach_vaults_for_no_repayments_phase(
-        &self,
-        ft: &mut FinalTransaction,
-        current_borrower_debt: u64,
-        amount_to_repay: u64,
-    ) {
-        let repaid_protocol_fee = self
-            .parameters
-            .offer_parameters
-            .get_repaid_protocol_fee(current_borrower_debt, amount_to_repay);
+        let protocol_fee_repaid =
+            offer_parameters.get_repaid_protocol_fee(borrower_debt_before, amount_to_repay);
+        let lender_amount = amount_to_repay - protocol_fee_repaid;
 
-        if amount_to_repay < current_borrower_debt {
-            self.parameters
-                .get_active_lender_vault()
-                .attach_creation(ft, amount_to_repay - repaid_protocol_fee);
-        } else {
-            self.parameters
-                .get_finalized_lender_vault()
-                .attach_creation(ft, amount_to_repay - repaid_protocol_fee);
-        }
+        assert!(
+            lender_amount > 0,
+            "Repayment amount is too small: it would leave nothing for the lender"
+        );
 
-        if repaid_protocol_fee < self.parameters.offer_parameters.get_total_protocol_fee() {
-            self.parameters
-                .get_active_protocol_fee_vault()
-                .attach_creation(ft, repaid_protocol_fee);
-        } else {
-            self.parameters
-                .get_finalized_protocol_fee_vault()
-                .attach_creation(ft, repaid_protocol_fee);
-        }
-    }
-
-    fn attach_vaults_for_repaying_offer_fee_phase(
-        &self,
-        ft: &mut FinalTransaction,
-        lender_vault_utxo: UTXO,
-        protocol_fee_vault_utxo: UTXO,
-        borrower_debt_nft_indexes: (u32, u32),
-        current_borrower_debt: u64,
-        amount_to_repay: u64,
-    ) {
-        let repaid_protocol_fee = self
-            .parameters
-            .offer_parameters
-            .get_repaid_protocol_fee(current_borrower_debt, amount_to_repay);
-        let protocol_fee_left = self
-            .parameters
-            .offer_parameters
-            .get_protocol_fee_to_repay(current_borrower_debt);
-
-        let active_lender_vault = self.parameters.get_active_lender_vault();
-        let active_protocol_fee_vault = self.parameters.get_active_protocol_fee_vault();
-
-        active_lender_vault.attach_supplying_with_goal(
+        Self::attach_vault_supply(
             ft,
+            self.parameters.get_lender_vault_parameters(),
+            self.parameters.get_lender_vault(borrower_debt_before),
+            offer_parameters.has_lender_vault(borrower_debt_before),
             lender_vault_utxo,
-            borrower_debt_nft_indexes.0,
-            borrower_debt_nft_indexes.1,
-            amount_to_repay - repaid_protocol_fee,
-            current_borrower_debt - protocol_fee_left,
+            borrower_nft_indexes,
+            lender_amount,
         );
 
-        active_protocol_fee_vault.attach_supplying_with_goal(
-            ft,
-            protocol_fee_vault_utxo,
-            borrower_debt_nft_indexes.0,
-            borrower_debt_nft_indexes.1,
-            repaid_protocol_fee,
-            protocol_fee_left,
-        );
+        if protocol_fee_repaid > 0 {
+            Self::attach_vault_supply(
+                ft,
+                self.parameters.get_protocol_fee_vault_parameters(),
+                self.parameters.get_protocol_fee_vault(borrower_debt_before),
+                offer_parameters.has_protocol_fee_vault(borrower_debt_before),
+                protocol_fee_vault_utxo,
+                borrower_nft_indexes,
+                protocol_fee_repaid,
+            );
+        }
     }
 
-    fn attach_vaults_for_repaying_principal_phase(
-        &self,
+    fn attach_vault_supply(
         ft: &mut FinalTransaction,
-        lender_vault_utxo: UTXO,
-        borrower_debt_nft_indexes: (u32, u32),
-        current_borrower_debt: u64,
-        amount_to_repay: u64,
+        vault_parameters: AssetAuthVaultParameters,
+        mut vault_before: AssetAuthVault,
+        vault_exists: bool,
+        vault_utxo: Option<UTXO>,
+        borrower_nft_indexes: (u32, u32),
+        amount_to_supply: u64,
     ) {
-        let active_lender_vault = self.parameters.get_active_lender_vault();
-
-        active_lender_vault.attach_supplying_with_goal(
-            ft,
-            lender_vault_utxo,
-            borrower_debt_nft_indexes.0,
-            borrower_debt_nft_indexes.1,
-            amount_to_repay,
-            current_borrower_debt,
-        );
+        if vault_exists {
+            vault_before.attach_supplying(
+                ft,
+                vault_utxo.expect("Existing vault UTXO is required for this repayment"),
+                borrower_nft_indexes.0,
+                borrower_nft_indexes.1,
+                amount_to_supply,
+            );
+        } else {
+            AssetAuthVault::new_with_supplied(vault_parameters, amount_to_supply)
+                .attach_creation(ft);
+        }
     }
 
     fn update_offer_status(&mut self, new_status: bool) {

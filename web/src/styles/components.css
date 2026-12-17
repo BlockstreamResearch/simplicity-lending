@@ -32,6 +32,10 @@
     @apply rounded-2xl;
   }
 
+  .modal__dialog {
+    @apply rounded-[1.75rem];
+  }
+
   /* Figma chip padding 4px 12px; HeroUI defaults are 8px horizontal. */
   .chip {
     @apply px-3;

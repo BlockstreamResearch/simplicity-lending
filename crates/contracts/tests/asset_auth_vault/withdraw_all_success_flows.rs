@@ -1,11 +1,9 @@
-use lending_contracts::programs::asset_auth_vault::{
-    FinalizedAssetAuthVault, FinalizedAssetAuthVaultParameters,
-};
+use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
 use simplex::signer::Signer;
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, RequiredSignature};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use super::setup::{
     final_supply, fund_keeper, issue_auth_assets, prepare_vault_asset, setup_asset_auth_vault,
@@ -17,29 +15,31 @@ fn default_vault_withdrawing_all_setup(
     vault_asset_amounts: Vec<u64>,
     amount_to_supply: u64,
     with_keeper_asset_burn: bool,
-) -> anyhow::Result<(FinalizedAssetAuthVault, FinalizedAssetAuthVaultParameters)> {
+) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
     let (supplier_asset_id, keeper_asset_id) = issue_auth_assets(context, 1, 1)?;
 
     let vault_asset_amount = 1_000_000;
     let vault_asset_id = prepare_vault_asset(context, vault_asset_amount, vault_asset_amounts)?;
 
-    let vault_parameters = FinalizedAssetAuthVaultParameters {
+    let vault_parameters = AssetAuthVaultParameters {
         vault_asset_id,
         keeper_asset_id,
         supplier_asset_id,
-        keeper_min_asset_amount: 1,
+        supply_goal: amount_to_supply,
+        liquidation_height: 0,
         with_keeper_asset_burn,
         with_supplier_asset_burn: false,
         network: *context.get_network(),
     };
 
-    let asset_auth_vault = setup_asset_auth_vault(context, vault_parameters)?;
+    let mut asset_auth_vault =
+        setup_asset_auth_vault(context, vault_parameters, amount_to_supply / 2)?;
 
-    let finalized_vault = final_supply(context, &asset_auth_vault, amount_to_supply)?;
+    final_supply(context, &mut asset_auth_vault)?;
 
     fund_keeper(context, keeper, vault_parameters.keeper_asset_id)?;
 
-    Ok((finalized_vault, vault_parameters))
+    Ok((asset_auth_vault, vault_parameters))
 }
 
 #[simplex::test]
@@ -63,7 +63,7 @@ fn withdraw_all_succeeds_with_one_explicit_output_without_keeper_asset_burn(
 
     ft.add_input(
         PartialInput::new(keeper_auth_utxo.clone()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         keeper.get_address().script_pubkey(),
@@ -105,7 +105,7 @@ fn withdraw_all_succeeds_with_one_explicit_output_with_keeper_asset_burn(
 
     ft.add_input(
         PartialInput::new(keeper_auth_utxo.clone()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         Script::new_op_return(b"burn"),
@@ -147,7 +147,7 @@ fn withdraw_all_succeeds_with_one_explicit_output(
 
     ft.add_input(
         PartialInput::new(keeper_auth_utxo.clone()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         keeper.get_address().script_pubkey(),
@@ -189,7 +189,7 @@ fn withdraw_all_succeeds_with_several_explicit_outputs(
 
     ft.add_input(
         PartialInput::new(keeper_auth_utxo.clone()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         keeper.get_address().script_pubkey(),
@@ -236,7 +236,7 @@ fn withdraw_all_succeeds_with_confidential_output(
 
     ft.add_input(
         PartialInput::new(keeper_auth_utxo.clone()),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
     ft.add_output(PartialOutput::new(
         keeper.get_address().script_pubkey(),

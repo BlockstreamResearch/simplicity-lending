@@ -9,7 +9,7 @@ import {
 
 import { fetchFeeRateSatPerKvbAbovePending } from '@/api/esplora/fee'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
+import { buildPset } from '@/lwk/psetBuilder'
 import {
   assertDistinctOutpoints,
   assertExplicitAmount,
@@ -31,12 +31,15 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useWallet } from '@/providers/wallet/useWallet'
 import {
   ASSET_AUTH_VAULT_MAX_WEIGHT_TO_SATISFY,
+  buildAssetAuthVaultSpendInfo,
   buildAssetAuthVaultWitness,
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
-import { buildCovenantSpendInfo } from '@/simplicity/taproot'
+import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
+import { getTotalAmountToRepay, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
+import { getPsetBlinding } from '@/utils/psetBlinding'
 import { toBytes32, toUint32, toUint64 } from '@/utils/uint'
 
 const NFT_AMOUNT = 1n
@@ -48,6 +51,7 @@ const LENDER_NFT_BURN_OUTPUT_INDEX = 0
 export interface LenderVaultClaimParams {
   lenderVaultOutpoint: string
   lenderNftOutpoint: string
+  createOfferTxid: string
   feeOutpoints: string[]
   principalRecipientAddress?: string
 }
@@ -96,9 +100,10 @@ export function useLenderVaultClaim() {
     if (feeUtxos.some(utxo => !isPolicyAssetUtxo(utxo, lwkNetwork.policyAsset()))) {
       throw new Error(`Fee outpoints must be wallet ${NETWORK_CONFIG.collateralAsset.symbol} UTXOs`)
     }
-    const [lenderVaultTx, lenderNftTx, feeTxs, feeRate] = await Promise.all([
+    const [lenderVaultTx, lenderNftTx, createOfferTx, feeTxs, feeRate] = await Promise.all([
       fetchTransaction(lenderVaultOutpoint),
       fetchTransaction(lenderNftOutpoint),
+      fetchTransaction(new OutPoint(`${params.createOfferTxid}:0`)),
       Promise.all(feeOutpoints.map(o => fetchTransaction(o))),
       fetchFeeRateSatPerKvbAbovePending(getProcessingTxids(pendingTxs)),
     ])
@@ -124,17 +129,30 @@ export function useLenderVaultClaim() {
     const lenderNftAsset = requireExplicitAsset(lenderNftTxOut, 'Lender NFT')
     const borrowerNftAsset = requireExplicitAsset(borrowerNftPreRepayTxOut, 'Borrower NFT')
     assertExplicitAmount(lenderNftTxOut, NFT_AMOUNT, 'Lender NFT')
+
+    const metadata = await findPendingOfferMetadata(createOfferTx)
+    const offerParameters = {
+      principalAmount: metadata.principalAmount,
+      principalInterestRate: metadata.principalInterestRate,
+      protocolFeeRate: metadata.protocolFeeRate,
+    }
+    const lenderVaultSupplyGoal = toUint64(
+      getTotalAmountToRepay(offerParameters) - getTotalProtocolFee(offerParameters),
+      'lenderVaultSupplyGoal',
+    )
     const lenderVaultProgram = loadAssetAuthVaultProgram({
       vaultAssetId: toBytes32(principalAsset.toBytes(), 'principalAssetId'),
       keeperAuthAssetId: toBytes32(lenderNftAsset.toBytes(), 'lenderNftAssetId'),
-      keeperAuthAssetAmount: toUint64(NFT_AMOUNT, 'lenderNftAmount'),
-      withKeeperAssetBurn: true,
       supplierAuthAssetId: toBytes32(borrowerNftAsset.toBytes(), 'borrowerNftAssetId'),
+      supplyGoal: lenderVaultSupplyGoal,
+      withKeeperAssetBurn: true,
       withSupplierAssetBurn: true,
-      finalizedVaultCovHash: toBytes32(new Uint8Array(32)),
-      isActive: false,
+      liquidationHeight: metadata.loanExpirationTime,
     })
-    const lenderVaultSpendInfo = buildCovenantSpendInfo(lenderVaultProgram)
+    const lenderVaultSpendInfo = buildAssetAuthVaultSpendInfo(lenderVaultProgram, {
+      isActive: false,
+      alreadySupplied: lenderVaultSupplyGoal,
+    })
 
     assertScriptMatches(
       lenderVaultTxOut.scriptPubkey(),
@@ -143,7 +161,7 @@ export function useLenderVaultClaim() {
     )
     const burnScript = Script.newOpReturn(BURN_PAYLOAD)
     if (feeUtxos.length === 0) throw new Error('At least one fee UTXO is required')
-    const blinding: PsetBlinding = signerType === 'humid' ? 'wallet' : 'local'
+    const blinding = getPsetBlinding(signerType)
 
     const changeAddress = await getChangeAddress()
     const { pset } = buildPset({

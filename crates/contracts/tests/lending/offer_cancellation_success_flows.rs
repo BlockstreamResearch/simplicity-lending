@@ -1,4 +1,4 @@
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, RequiredSignature};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
 
@@ -23,6 +23,7 @@ fn default_offer_cancellation_setup(
         principal_amount: 10000,
         loan_expiration_time: current_height + 60,
         principal_interest_rate: 1000,
+        protocol_fee_rate: 1_000,
     };
 
     let (pending_offer_creation_txid, pending_offer, offer_parameters) = setup_pending_offer(
@@ -42,7 +43,7 @@ fn default_offer_cancellation_setup(
 
     ft.add_input(
         PartialInput::new(borrower_nft),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     Ok((ft, offer_parameters))

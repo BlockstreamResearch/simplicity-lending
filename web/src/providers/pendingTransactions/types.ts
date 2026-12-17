@@ -8,6 +8,7 @@ export type PendingTxKind =
   | 'claim_principal'
   | 'repay_offer'
   | 'claim_interest'
+  | 'withdraw_part'
   | 'liquidate_offer'
 
 export type PendingTxConfirmationStatus = 'processing' | 'confirmed' | 'finalized' | 'failed'
@@ -19,6 +20,7 @@ export interface PendingTxRecord {
   offerId?: string
   previousOfferStatus?: OfferStatus
   expectedOfferStatus?: OfferStatus
+  amount?: bigint
   confirmationStatus: PendingTxConfirmationStatus
   confirmations: number | null
   createdAt: number
@@ -36,6 +38,7 @@ export interface AddPendingTxInput {
   offerId?: string
   previousOfferStatus?: OfferStatus
   expectedOfferStatus?: OfferStatus
+  amount?: bigint
 }
 
 export interface PendingTransactionsContextValue {

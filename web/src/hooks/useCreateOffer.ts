@@ -13,8 +13,9 @@ import {
 import { fetchFeeRateSatPerKvbAbovePending } from '@/api/esplora/fee'
 import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import { NETWORK_CONFIG } from '@/constants/network-config'
+import { PROTOCOL_FEE_BPS } from '@/constants/offers'
 import { AssetKind, buildAssetContract, contractHashOrEmpty } from '@/lwk/assetContract'
-import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
+import { buildPset } from '@/lwk/psetBuilder'
 import {
   assertExplicitAmount,
   fetchTransaction,
@@ -46,6 +47,7 @@ import { loadScriptAuthProgram } from '@/simplicity/script-auth/program'
 import { buildCovenantSpendInfo, UNSPENDABLE_TAPROOT_PUBKEY } from '@/simplicity/taproot'
 import { bytesToHex, hexToBytes } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
+import { getPsetBlinding } from '@/utils/psetBlinding'
 import { toBytes32, toUint8, toUint16, toUint32, toUint64 } from '@/utils/uint'
 
 const ISSUING_UTXOS_COUNT = 2
@@ -186,6 +188,7 @@ export function useCreateOffer() {
       principalAmount: toUint64(params.principalAmount, 'principalAmount'),
       principalInterestRate: toUint16(params.principalInterestRate, 'principalInterestRate'),
       loanExpirationTime: toUint32(currentBlockHeight + loanDurationBlocks, 'loanExpirationTime'),
+      protocolFeeRate: toUint16(PROTOCOL_FEE_BPS, 'protocolFeeRate'),
     }
     const collateralAssetId = toBytes32(
       AssetId.fromString(policyAssetString).toBytes(),
@@ -231,13 +234,14 @@ export function useCreateOffer() {
       principalAmount: offerParameters.principalAmount,
       loanExpirationTime: offerParameters.loanExpirationTime,
       principalInterestRate: offerParameters.principalInterestRate,
+      protocolFeeRate: offerParameters.protocolFeeRate,
     })
     const pendingOfferMetadataScript = Script.newOpReturn(pendingOfferMetadataPayload)
 
     const factoryAsset = AssetId.fromString(factoryAssetString)
     const policyAsset = lwkNetwork.policyAsset()
     const receiveExplicitScript = receiveExplicitAddress.scriptPubkey()
-    const blinding: PsetBlinding = signerType === 'humid' ? 'wallet' : 'local'
+    const blinding = getPsetBlinding(signerType)
 
     const changeAddress = await getChangeAddress()
     const { pset } = buildPset({
@@ -346,13 +350,9 @@ export function useCreateOffer() {
             },
             scripts: {
               lendingScriptHash: bytesToHex(lendingScriptHash),
-              lenderVaultCovHash: bytesToHex(derivedLendingParams.lenderVaultCovHash),
-              finalizedLenderVaultCovHash: bytesToHex(
-                derivedLendingParams.finalizedLenderVaultCovHash,
-              ),
-              protocolFeeVaultCovHash: bytesToHex(derivedLendingParams.protocolFeeVaultCovHash),
-              finalizedProtocolFeeVaultCovHash: bytesToHex(
-                derivedLendingParams.finalizedProtocolFeeVaultCovHash,
+              lenderVaultTapleafHash: bytesToHex(derivedLendingParams.lenderVaultTapleafHash),
+              protocolFeeVaultTapleafHash: bytesToHex(
+                derivedLendingParams.protocolFeeVaultTapleafHash,
               ),
               principalOutputScriptHash: bytesToHex(derivedLendingParams.principalOutputScriptHash),
             },

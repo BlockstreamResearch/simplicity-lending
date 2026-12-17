@@ -1,15 +1,17 @@
+use std::collections::BTreeSet;
+
 use sqlx::PgPool;
 
 use simplex::{
     provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Transaction, hex::ToHex},
+    simplicityhl::elements::{AssetId, Transaction},
 };
 
 use crate::{
     db::DbTx,
     indexer::{
         AssetRegistration, FactoriesTracker, FactoryAuthsTracker, FactoryCreationsTracker,
-        OfferCreationsTracker, OfferParticipantsTracker, OffersTracker,
+        OfferCreationsTracker, OfferParticipantsTracker, OffersTracker, VaultsTracker,
     },
 };
 
@@ -17,6 +19,7 @@ pub struct TrackerRegistry {
     factories: FactoriesTracker,
     factory_auths: FactoryAuthsTracker,
     factory_creations: FactoryCreationsTracker,
+    vaults: VaultsTracker,
     offers: OffersTracker,
     participants: OfferParticipantsTracker,
     creations: OfferCreationsTracker,
@@ -26,12 +29,13 @@ impl TrackerRegistry {
     pub async fn load(
         db_pool: &PgPool,
         protocol_fee_keeper_asset_id: AssetId,
+        allowed_protocol_fee_rates: BTreeSet<u16>,
         network: SimplicityNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> anyhow::Result<Self> {
         // TODO: move factory parameters to config
         Ok(Self {
-            factories: FactoriesTracker::load(db_pool).await?,
+            factories: FactoriesTracker::load(db_pool, network).await?,
             factory_auths: FactoryAuthsTracker::load(db_pool).await?,
             factory_creations: FactoryCreationsTracker::new(
                 2,
@@ -39,10 +43,12 @@ impl TrackerRegistry {
                 network,
                 asset_registration.clone(),
             ),
-            offers: OffersTracker::load(db_pool).await?,
+            vaults: VaultsTracker::load(db_pool, network).await?,
+            offers: OffersTracker::load(db_pool, network).await?,
             participants: OfferParticipantsTracker::load(db_pool).await?,
             creations: OfferCreationsTracker::new(
                 protocol_fee_keeper_asset_id,
+                allowed_protocol_fee_rates,
                 network,
                 asset_registration,
             ),
@@ -52,6 +58,7 @@ impl TrackerRegistry {
     pub fn begin_block(&mut self) {
         self.factories.begin_block();
         self.factory_auths.begin_block();
+        self.vaults.begin_block();
         self.offers.begin_block();
         self.participants.begin_block();
     }
@@ -59,6 +66,7 @@ impl TrackerRegistry {
     pub fn commit_block(&mut self) {
         self.factories.commit_block();
         self.factory_auths.commit_block();
+        self.vaults.commit_block();
         self.offers.commit_block();
         self.participants.commit_block();
     }
@@ -66,6 +74,7 @@ impl TrackerRegistry {
     pub fn abort_block(&mut self) {
         self.factories.abort_block();
         self.factory_auths.abort_block();
+        self.vaults.abort_block();
         self.offers.abort_block();
         self.participants.abort_block();
     }
@@ -73,7 +82,7 @@ impl TrackerRegistry {
     #[tracing::instrument(
         name = "Processing utxo tracking",
         skip(self, sql_tx, tx, block_height),
-        fields(txid = %tx.txid().to_hex())
+        fields(txid = %tx.txid())
     )]
     pub async fn process_tx(
         &mut self,
@@ -89,9 +98,16 @@ impl TrackerRegistry {
             .process_tx_spends(sql_tx, tx, block_height)
             .await?;
 
+        let vault_snapshots = self.offers.vault_snapshots_for_tx(tx, &self.vaults);
+        let repaying_offer_id = self.offers.repaying_offer_id(tx);
+
+        self.vaults
+            .process_tx_spends(sql_tx, tx, block_height, repaying_offer_id)
+            .await?;
+
         let offer_spent = self
             .offers
-            .process_tx_spends(sql_tx, tx, block_height)
+            .process_tx_spends(sql_tx, tx, block_height, &mut self.vaults, &vault_snapshots)
             .await?;
         self.participants
             .process_tx_spends(sql_tx, tx, block_height)

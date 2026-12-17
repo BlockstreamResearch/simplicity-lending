@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use simplex::simplicityhl::elements::{AssetId, Txid, hashes::Hash};
+use simplex::simplicityhl::elements::{AssetId, Txid};
 
 use lending_contracts::programs::{issuance_factory::IssuanceFactory, program::SimplexProgram};
 
@@ -9,6 +9,8 @@ use lending_contracts::programs::{issuance_factory::IssuanceFactory, program::Si
 pub struct FactoryIdentity {
     pub factory_asset_id: Vec<u8>,
     pub program_script_pubkey: Vec<u8>,
+    pub issuing_utxos_count: i16,
+    pub reissuance_flags: i64,
 }
 
 impl FactoryIdentity {
@@ -16,6 +18,8 @@ impl FactoryIdentity {
         Self {
             factory_asset_id: model.factory_asset_id.clone(),
             program_script_pubkey: model.program_script_pubkey.clone(),
+            issuing_utxos_count: model.issuing_utxos_count,
+            reissuance_flags: model.reissuance_flags,
         }
     }
 }
@@ -53,7 +57,7 @@ impl FactoryModel {
 
         Self {
             id: Uuid::new_v4(),
-            factory_asset_id: factory_asset_id.into_inner().0.to_vec(),
+            factory_asset_id: factory_asset_id.to_byte_array().to_vec(),
             program_script_pubkey: issuance_factory.get_script_pubkey().to_bytes(),
             issuing_utxos_count: factory_parameters.issuing_utxos_count as i16,
             reissuance_flags: factory_parameters.reissuance_flags as i64,

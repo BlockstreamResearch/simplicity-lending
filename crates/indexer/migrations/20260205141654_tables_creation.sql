@@ -79,6 +79,7 @@ CREATE TABLE offers (
     collateral_amount BIGINT NOT NULL,
     principal_amount BIGINT NOT NULL,
     interest_rate INTEGER NOT NULL,
+    protocol_fee_rate INTEGER NOT NULL,
     loan_expiration_time INTEGER NOT NULL,
     current_status offer_status NOT NULL DEFAULT 'pending',
     updated_at_height BIGINT NOT NULL,
@@ -91,11 +92,9 @@ CREATE INDEX idx_offers_updated_at_height ON offers (updated_at_height DESC);
 CREATE TYPE utxo_type AS ENUM (
     'pending_offer',
     'active_offer',
+    'borrower_principal',
     'cancellation',
-    'repayment',
-    'liquidation',
-    'claim',
-    'borrower_principal'
+    'liquidation'
 );
 
 CREATE TABLE offer_utxos (

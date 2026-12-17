@@ -10,7 +10,7 @@ use lending_indexer::models::{
     ParticipantType, UtxoType,
 };
 use simplex::simplicityhl::elements::{
-    AssetId, LockTime, OutPoint, Script, Transaction, TxIn, TxOut, Txid, confidential, hashes::Hash,
+    AssetId, LockTime, OutPoint, Script, Transaction, TxIn, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -29,6 +29,9 @@ pub async fn test_pool() -> anyhow::Result<PgPool> {
     sqlx::query(
         r#"
         TRUNCATE TABLE
+            offer_vault_withdrawals,
+            offer_vaults,
+            offer_repayments,
             offer_participants,
             offer_utxos,
             offers,
@@ -109,7 +112,10 @@ pub fn offer_model(
         protocol_fee_keeper_asset_id: vec![5; 32],
         collateral_amount: 1_000,
         principal_amount: 500,
+        current_debt: 506,
+        collateral_remaining: 1_000,
         interest_rate: 120,
+        protocol_fee_rate: 1_000,
         loan_expiration_time: 1_234_567,
         current_status: OfferStatus::Pending,
         updated_at_height: created_at_height,
@@ -129,6 +135,16 @@ pub async fn seed_factory_row(pool: &PgPool, factory: &FactoryModel) -> anyhow::
 }
 
 pub async fn seed_offer_row(pool: &PgPool, offer: &mut OfferModel) -> anyhow::Result<i64> {
+    let is_open = matches!(
+        offer.current_status,
+        OfferStatus::Pending | OfferStatus::Active
+    );
+
+    if !is_open {
+        offer.current_debt = 0;
+        offer.collateral_remaining = 0;
+    }
+
     let mut sql_tx = pool.begin().await?;
     let Some(id) = insert_offer(&mut sql_tx, offer).await? else {
         anyhow::bail!("offer with the same created_at_txid already exists");
@@ -248,7 +264,7 @@ pub fn spent_participant(
 
 pub fn outpoint_with_txid_byte(txid_byte: u8, vout: u32) -> OutPoint {
     OutPoint {
-        txid: Txid::from_slice(&[txid_byte; 32]).expect("valid txid bytes"),
+        txid: Txid::from_byte_array([txid_byte; 32]),
         vout,
     }
 }
@@ -261,7 +277,7 @@ pub fn outpoint_from_offer_id(offer_id: i64, vout: u32) -> OutPoint {
     // Perturb first byte so UTXO txid differs from offer's created_at_txid.
     txid_bytes[0] ^= 0x5a;
     OutPoint {
-        txid: Txid::from_slice(&txid_bytes).expect("valid txid bytes"),
+        txid: Txid::from_byte_array(txid_bytes),
         vout,
     }
 }
@@ -320,12 +336,14 @@ pub fn padded_tx_with_inputs(known_inputs: Vec<OutPoint>, outputs: Vec<TxOut>) -
     tx_with_inputs(inputs, outputs)
 }
 
+pub mod vault_tracking;
+
 pub fn explicit_asset_output(asset_byte: u8, script_pubkey: Script) -> TxOut {
     let mut output = TxOut {
         script_pubkey,
         ..Default::default()
     };
-    let asset_id = AssetId::from_slice(&[asset_byte; 32]).expect("valid asset id");
+    let asset_id = AssetId::from_byte_array([asset_byte; 32]);
     output.asset = confidential::Asset::Explicit(asset_id);
     output
 }

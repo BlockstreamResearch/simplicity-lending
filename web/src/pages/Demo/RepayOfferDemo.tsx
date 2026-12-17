@@ -2,10 +2,16 @@ import { type ComponentProps, useCallback, useEffect, useMemo, useState } from '
 import { Controller, type Resolver, useForm } from 'react-hook-form'
 import { z as zod } from 'zod'
 
+import {
+  resolveActiveLenderVaultOutpoint,
+  resolveActiveOutpoint,
+  resolveActiveProtocolFeeVaultOutpoint,
+  resolveBorrowerNftOutpoint,
+} from '@/api/indexer/utils'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiTextField } from '@/components/ui/UiTextField'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { type RepayOfferSummary, useRepayOffer } from '@/hooks/useRepayOffer'
+import { type PartialRepayOfferSummary, usePartialRepayOffer } from '@/hooks/usePartialRepayOffer'
 import { useStandardTransactionFlow } from '@/hooks/useStandardTransactionFlow'
 import { useTxStatus } from '@/hooks/useTxStatus'
 import type { WalletCoin } from '@/lib/wallet-core/types'
@@ -14,6 +20,7 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { useWallet } from '@/providers/wallet/useWallet'
 
 import { formatCollateralUtxoOption } from './helpers'
+import { OfferIdAutofill } from './OfferIdAutofill'
 import { TxResult } from './TxResult'
 
 const outpointSchema = (label: string) =>
@@ -30,9 +37,32 @@ const outpointListSchema = (label: string) =>
     .transform(value => value.split(/[\s,]+/).filter(Boolean))
     .pipe(zod.array(outpointSchema(label)).min(1, `${label}: at least one outpoint required`))
 
+const txidSchema = (label: string) =>
+  zod
+    .string()
+    .trim()
+    .regex(/^[0-9a-fA-F]{64}$/, `${label} must be a 64-char hex txid`)
+    .transform(value => value.toLowerCase())
+
 const repayOfferFormSchema = zod.object({
   activeOfferOutpoint: outpointSchema('Active offer outpoint'),
+  createOfferTxid: txidSchema('Create-offer txid'),
   borrowerNftOutpoint: outpointSchema('Borrower NFT outpoint'),
+  currentDebt: zod
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'Current debt must be a whole number')
+    .refine(value => BigInt(value) > 0n, 'Current debt must be greater than zero'),
+  lenderVaultOutpoint: zod
+    .string()
+    .trim()
+    .regex(/^([0-9a-fA-F]{64}:\d+)?$/, 'Lender vault outpoint must have txid:vout format')
+    .optional(),
+  protocolFeeVaultOutpoint: zod
+    .string()
+    .trim()
+    .regex(/^([0-9a-fA-F]{64}:\d+)?$/, 'Protocol fee vault outpoint must have txid:vout format')
+    .optional(),
   collateralRecipientAddress: zod.string().trim().optional(),
   principalOutpoints: outpointListSchema('Principal outpoint'),
   feeOutpoints: outpointListSchema(`Fee ${NETWORK_CONFIG.collateralAsset.symbol} outpoint`),
@@ -70,7 +100,7 @@ const repayOfferFormResolver: Resolver<RepayOfferForm> = async values => {
 interface BroadcastState {
   busy: boolean
   error: string | null
-  result: { txid: string; summary: RepayOfferSummary } | null
+  result: { txid: string; summary: PartialRepayOfferSummary } | null
 }
 
 interface WalletUtxosState {
@@ -80,7 +110,11 @@ interface WalletUtxosState {
 
 const EMPTY_FORM: RepayOfferForm = {
   activeOfferOutpoint: '',
+  createOfferTxid: '',
   borrowerNftOutpoint: '',
+  currentDebt: '',
+  lenderVaultOutpoint: '',
+  protocolFeeVaultOutpoint: '',
   collateralRecipientAddress: '',
   principalOutpoints: '',
   feeOutpoints: '',
@@ -95,9 +129,9 @@ const INITIAL_STATE: BroadcastState = {
 export default function RepayOfferDemo() {
   const { lwkNetwork } = useLwk()
   const { connectionStatus, getBlindedWalletUtxos, syncing, syncWallet } = useWallet()
-  const { repayOffer } = useRepayOffer()
+  const { partialRepayOffer } = usePartialRepayOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
-  const { control, handleSubmit } = useForm<RepayOfferForm>({
+  const { control, handleSubmit, setValue } = useForm<RepayOfferForm>({
     defaultValues: EMPTY_FORM,
     mode: 'onSubmit',
     resolver: repayOfferFormResolver,
@@ -183,7 +217,9 @@ export default function RepayOfferDemo() {
         throw new Error(result.error.issues.map(issue => issue.message).join('; '))
       }
 
-      const { txid, summary } = await runStandardTransactionFlow(() => repayOffer(result.data))
+      const { txid, summary } = await runStandardTransactionFlow(() =>
+        partialRepayOffer({ ...result.data, amountToRepay: result.data.currentDebt }),
+      )
 
       setState({ busy: false, error: null, result: { txid, summary } })
     } catch (err) {
@@ -221,6 +257,22 @@ export default function RepayOfferDemo() {
         the principal must be claimed beforehand.
       </p>
 
+      <OfferIdAutofill
+        onResolve={offer => {
+          const activeOfferOutpoint = resolveActiveOutpoint(offer)
+          if (!activeOfferOutpoint) throw new Error('Active offer UTXO not found')
+          const borrowerNftOutpoint = resolveBorrowerNftOutpoint(offer)
+          if (!borrowerNftOutpoint) throw new Error('Borrower NFT UTXO not found')
+
+          setValue('activeOfferOutpoint', activeOfferOutpoint)
+          setValue('createOfferTxid', offer.created_at_txid)
+          setValue('borrowerNftOutpoint', borrowerNftOutpoint)
+          setValue('currentDebt', offer.current_debt.toString())
+          setValue('lenderVaultOutpoint', resolveActiveLenderVaultOutpoint(offer) ?? '')
+          setValue('protocolFeeVaultOutpoint', resolveActiveProtocolFeeVaultOutpoint(offer) ?? '')
+        }}
+      />
+
       <div className='mt-4 flex flex-col gap-3'>
         {renderTextField({
           name: 'activeOfferOutpoint',
@@ -229,11 +281,38 @@ export default function RepayOfferDemo() {
           description: 'AcceptOfferDemo places the active Lending covenant at vout 0',
         })}
         {renderTextField({
+          name: 'createOfferTxid',
+          label: 'Create-offer txid',
+          placeholder: '64 hex chars',
+          description: 'Used to recover offer parameters and (if touched) the active vaults',
+        })}
+        {renderTextField({
           name: 'borrowerNftOutpoint',
           label: 'Borrower NFT outpoint',
           placeholder: 'claim-principal-txid:0',
           description:
             'ClaimPrincipalDemo outputs the Borrower NFT at vout 0 — use that outpoint here; repayment burns it',
+        })}
+        {renderTextField({
+          name: 'currentDebt',
+          label: 'Current offer debt',
+          placeholder: 'e.g. 11000',
+          description:
+            'Principal + full interest for a fresh offer, or the remaining debt after a prior partial repayment. Repaid in full.',
+        })}
+        {renderTextField({
+          name: 'lenderVaultOutpoint',
+          label: 'Lender vault outpoint (optional)',
+          placeholder: 'txid:vout',
+          description:
+            'Needed only if a prior partial repayment already created an active lender vault',
+        })}
+        {renderTextField({
+          name: 'protocolFeeVaultOutpoint',
+          label: 'Protocol fee vault outpoint (optional)',
+          placeholder: 'txid:vout',
+          description:
+            'Needed only if a prior partial repayment already created an active protocol-fee vault',
         })}
         {renderTextField({
           name: 'collateralRecipientAddress',

@@ -1,183 +1,36 @@
-// Helper getters
+use std::lib::asserts::assert_eq_32;
+use std::lib::u64::math::{add_64, sub_64};
+use std::lib::u64::mul_div::mul_div_64;
+use std::lib::u64::convert::u64_to_u256;
+use std::lib::u32::math::add_32;
 
-fn get_script_hash(index: u32, is_input_index: bool) -> u256 {
-    let script_hash: u256 = match is_input_index {
-        true => unwrap(jet::input_script_hash(index)),
-        false => unwrap(jet::output_script_hash(index)),
-    };
+use crate::helper::{get_input_explicit_asset_and_amount, check_asset_amounts_eq, check_assets_eq};
 
-    script_hash
-}
+use crate::checks::{
+    ensure_non_zero_amount,
+    ensure_input_script_hash,
+    ensure_output_script_hash,
+    ensure_script_hash_transition,
+    ensure_input_asset_and_amount,
+    ensure_output_asset_and_amount,
+    ensure_io_asset_and_amount_eq,
+    ensure_input_asset_and_amount_burn,
+    ensure_asset_transition_with_additional_amount
+};
 
-fn get_explicit_asset_and_amount(index: u32, is_input_index: bool) -> (u256, u64) {
-    let pair: (Asset1, Amount1) = match is_input_index {
-        true => unwrap(jet::input_amount(index)),
-        false => unwrap(jet::output_amount(index)),
-    };
-    let (asset, amount): (Asset1, Amount1) = pair;
-    let asset_bits: u256 = unwrap_right::<(u1, u256)>(asset);
-    let amount: u64 = unwrap_right::<(u1, u256)>(amount);
-    (asset_bits, amount)
-}
-
-fn is_op_return(output_index: u32) -> bool {
-    match jet::output_null_datum(output_index, 0) {
-        Some(entry: Option<Either<(u2, u256), Either<u1, u4>>>) => true,
-        None => false,
-    }
-}
-
-// Check helpers
-
-fn check_asset_amounts_eq(asset_amount_1: u64, asset_amount_2: u64) {
-    assert!(jet::eq_64(asset_amount_1, asset_amount_2));
-}
-
-fn check_assets_eq(asset_bits_1: u256, asset_bits_2: u256) {
-    assert!(jet::eq_256(asset_bits_1, asset_bits_2));
-}
-
-fn check_script_hashes_eq(script_1: u256, script_2: u256) {
-    assert!(jet::eq_256(script_1, script_2));
-}
-
-fn check_flags_eq(flag_1: bool, flag_2: bool) {
-    assert!(jet::eq_1(<bool>::into(flag_1), <bool>::into(flag_2)));
-}
+use crate::storage::{get_bool_slot_leaf, get_u64_slot_leaf, get_script_hash_from_tap_node};
 
 // Math helpers
-
-fn safe_add_64(first: u64, second: u64) -> u64 {
-    let (carry, result): (bool, u64) = jet::add_64(first, second);
-
-    check_flags_eq(carry, false);
-
-    result
-}
-
-fn safe_add_32(first: u32, second: u32) -> u32 {
-    let (carry, result): (bool, u32) = jet::add_32(first, second);
-
-    check_flags_eq(carry, false);
-
-    result
-}
-
-fn safe_sub_64(first: u64, second: u64) -> u64 {
-    let (carry, result): (bool, u64) = jet::subtract_64(first, second);
-
-    check_flags_eq(carry, false);
-
-    result
-}
 
 fn min_64(first: u64, second: u64) -> u64 {
     match jet::lt_64(first, second) {
-        true => first,
-        false => second,
+        true => {
+            first
+        },
+        false => {
+            second
+        }
     }
-}
-
-// Ensure functions
-
-fn ensure_output_is_op_return(index: u32) {
-    check_flags_eq(is_op_return(index), true);
-}
-
-fn ensure_input_script_hash(input_index: u32, expected_script_hash: u256) {
-    let script_hash: u256 = get_script_hash(input_index, true);
-
-    check_script_hashes_eq(script_hash, expected_script_hash);
-}
-
-fn ensure_output_script_hash(output_index: u32, expected_script_hash: u256) {
-    let script_hash: u256 = get_script_hash(output_index, false);
-
-    check_script_hashes_eq(script_hash, expected_script_hash);
-}
-
-fn ensure_script_hash_transition(
-    input_index: u32,
-    output_index: u32,
-    expected_input_script_hash: u256,
-    expected_output_script_hash: u256
-) {
-    ensure_input_script_hash(input_index, expected_input_script_hash);
-    ensure_output_script_hash(output_index, expected_output_script_hash);
-}
-
-fn ensure_input_asset_and_amount(input_index: u32, expected_asset_bits: u256, expected_amount: u64) {
-    let (asset_bits, amount): (u256, u64) = get_explicit_asset_and_amount(input_index, true);
-
-    check_assets_eq(asset_bits, expected_asset_bits);
-    check_asset_amounts_eq(amount, expected_amount);
-}
-
-fn ensure_output_asset_and_amount(output_index: u32, expected_asset_bits: u256, expected_amount: u64) {
-    let (asset_bits, amount): (u256, u64) = get_explicit_asset_and_amount(output_index, false);
-
-    check_assets_eq(asset_bits, expected_asset_bits);
-    check_asset_amounts_eq(amount, expected_amount);
-}
-
-fn ensure_io_asset_eq(input_index: u32, output_index: u32, expected_asset_bits: u256) -> (u64, u64) {
-    let (input_asset_bits, input_amount): (u256, u64) = get_explicit_asset_and_amount(input_index, true);
-    let (output_asset_bits, output_amount): (u256, u64) = get_explicit_asset_and_amount(output_index, false);
-
-    check_assets_eq(input_asset_bits, expected_asset_bits);
-    check_assets_eq(input_asset_bits, output_asset_bits);
-
-    (input_amount, output_amount)
-}
-
-fn ensure_io_asset_and_amount_eq(
-    input_index: u32,
-    output_index: u32,
-    expected_asset_bits: u256,
-    expected_amount: u64
-) {
-    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
-
-    check_asset_amounts_eq(input_amount, expected_amount);
-    check_asset_amounts_eq(input_amount, output_amount);
-}
-
-fn ensure_input_asset_and_amount_burn(
-    input_index: u32,
-    output_index: u32,
-    expected_asset_bits: u256,
-    expected_asset_amount: u64
-) {
-    ensure_io_asset_and_amount_eq(input_index, output_index, expected_asset_bits, expected_asset_amount);
-
-    ensure_output_is_op_return(output_index);
-}
-
-fn ensure_asset_transition_with_additional_amount(
-    input_index: u32,
-    output_index: u32,
-    expected_asset_bits: u256,
-    additional_amount: u64
-) {
-    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
-
-    let new_asset_amount: u64 = safe_add_64(input_amount, additional_amount);
-
-    check_asset_amounts_eq(output_amount, new_asset_amount);
-}
-
-// Math helpers
-
-fn mul_div(x: u64, y: u64, denominator: u64) -> u64 {
-    let product: u128 = jet::multiply_64(x, y);
-
-    // TODO: Handle case when hi > 0
-    let (hi, lo): (u64, u64) = <u128>::into(product);
-    check_asset_amounts_eq(hi, 0);
-
-    let result: u64 = jet::divide_64(lo, denominator);
-
-    result
 }
 
 // Basis points math
@@ -187,190 +40,204 @@ fn get_max_basis_points() -> u64 {
 }
 
 fn apply_basis_points(amount: u64, bps: u64) -> u64 {
-    mul_div(amount, bps, get_max_basis_points())
+    mul_div_64(amount, bps, get_max_basis_points())
 }
 
 // Storage helpers
 
-fn get_is_active_slot_leaf(is_active: bool) -> u256 {
-    let is_active_num: u64 = jet::left_pad_low_1_64(<bool>::into(is_active));
-    let is_active_num: u256 = <(u128, u128)>::into((0, <(u64, u64)>::into((0, is_active_num))));
+fn get_script_hash_for_vault_storage(vault_tapleaf_hash: u256, is_active: bool, already_supplied: u64) -> u256 {
+    let is_active_slot_leaf: u256 = get_bool_slot_leaf(is_active);
+    let already_supplied_slot_leaf: u256 = get_u64_slot_leaf(already_supplied);
 
-    let state_ctx1: Ctx8 = jet::tapdata_init();
-    let state_ctx2: Ctx8 = jet::sha_256_ctx_8_add_32(state_ctx1, is_active_num);
+    let first_tap_node: u256 = jet::build_tapbranch(vault_tapleaf_hash, is_active_slot_leaf);
+    let tap_node: u256 = jet::build_tapbranch(first_tap_node, already_supplied_slot_leaf);
 
-    jet::sha_256_ctx_8_finalize(state_ctx2)
+    get_script_hash_from_tap_node(tap_node)
 }
 
-fn get_borrower_debt_slot_leaf(borrower_debt: u64) -> u256 {
-    let borrower_debt: u256 = <(u128, u128)>::into((0, <(u64, u64)>::into((0, borrower_debt))));
-
-    let state_ctx1: Ctx8 = jet::tapdata_init();
-    let state_ctx2: Ctx8 = jet::sha_256_ctx_8_add_32(state_ctx1, borrower_debt);
-
-    jet::sha_256_ctx_8_finalize(state_ctx2)
-}
-
-fn get_script_hash_for_storage(is_active: bool, borrower_debt: u64) -> u256 {
-    let is_active_slot_leaf: u256 = get_is_active_slot_leaf(is_active);
-    let borrower_debt_slot_leaf: u256 = get_borrower_debt_slot_leaf(borrower_debt);
+fn get_script_hash_for_offer_storage(is_active: bool, borrower_debt: u64) -> u256 {
+    let is_active_slot_leaf: u256 = get_bool_slot_leaf(is_active);
+    let borrower_debt_slot_leaf: u256 = get_u64_slot_leaf(borrower_debt);
 
     let first_tap_node: u256 = jet::build_tapbranch(jet::tapleaf_hash(), is_active_slot_leaf);
     let tap_node: u256 = jet::build_tapbranch(first_tap_node, borrower_debt_slot_leaf);
 
-    // Compute a TapTweak
-    let bip0341_key: u256 = 0x50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0;
-    let tweaked_key: u256 = jet::build_taptweak(bip0341_key, tap_node);
-
-    // Turn the TapTweak into a script hash
-    let hash_ctx1: Ctx8 = jet::sha_256_ctx_8_init();
-    let hash_ctx2: Ctx8 = jet::sha_256_ctx_8_add_2(hash_ctx1, 0x5120); // Segwit v1, length 32
-    let hash_ctx3: Ctx8 = jet::sha_256_ctx_8_add_32(hash_ctx2, tweaked_key);
-
-    jet::sha_256_ctx_8_finalize(hash_ctx3)
+    get_script_hash_from_tap_node(tap_node)
 }
 
 // Main paths helpers
 
-fn get_protocol_fee_bps() -> u64 {
-    1_000 // 10%
-}
-
 fn get_protocol_fee_amount(fee_amount: u64) -> u64 {
-    apply_basis_points(fee_amount, get_protocol_fee_bps())
+    apply_basis_points(fee_amount, param::PROTOCOL_FEE_RATE)
 }
 
 fn get_total_fee_amount() -> u64 {
     apply_basis_points(param::PRINCIPAL_AMOUNT, param::PRINCIPAL_INTEREST_RATE)
 }
 
-fn get_total_amount_to_repay() -> u64 {
-    safe_add_64(param::PRINCIPAL_AMOUNT, get_total_fee_amount())
+// Simplicity charges every call site of the worst-case path taken anywhere in the pruned program,
+// so the fee and the total debt are computed once per spend and passed down. Recomputing them
+// pushes the partial repayment over its budget as soon as `mul_div_64` takes the 128-bit path.
+fn get_total_amount_to_repay(total_fee_amount: u64) -> u64 {
+    add_64(param::PRINCIPAL_AMOUNT, total_fee_amount)
 }
 
-fn get_collateral_for_principal(principal_amount: u64) -> u64 {
-    mul_div(principal_amount, param::COLLATERAL_AMOUNT, get_total_amount_to_repay())
+fn get_collateral_for_principal(principal_amount: u64, total_amount_to_repay: u64) -> u64 {
+    mul_div_64(principal_amount, param::COLLATERAL_AMOUNT, total_amount_to_repay)
 }
 
-fn split_repayment_by_fees(fee_left: u64, amount_to_repay: u64) -> (u64, u64) {
-    let fee_repaid: u64 = min_64(fee_left, amount_to_repay);
-    let protocol_fee_repaid: u64 = get_protocol_fee_amount(fee_repaid);
+fn get_repaid_protocol_fee(total_fee_amount: u64, already_repaid_amount: u64) -> u64 {
+    let fee_repaid: u64 = min_64(total_fee_amount, already_repaid_amount);
 
-    (fee_repaid, protocol_fee_repaid)
+    get_protocol_fee_amount(fee_repaid)
 }
 
-fn validate_collateral_input(input_index: u32, current_debt: u64) -> u64 {
-    let (asset_bits, current_collateral_amount): (u256, u64) = get_explicit_asset_and_amount(input_index, true);
+fn validate_collateral_input(
+    input_index: u32,
+    current_debt: u64,
+    total_amount_to_repay: u64
+) -> (u64, u64) {
+    let (
+        asset_bits,
+        current_collateral_amount
+    ): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
 
-    let already_paid_debt: u64 = safe_sub_64(get_total_amount_to_repay(), current_debt);
-    let already_unlocked_collateral: u64 = get_collateral_for_principal(already_paid_debt);
-    let total_collateral_amount: u64 = safe_add_64(current_collateral_amount, already_unlocked_collateral);
+    let already_paid_debt: u64 = sub_64(total_amount_to_repay, current_debt);
+    let already_unlocked_collateral: u64 = get_collateral_for_principal(
+        already_paid_debt,
+        total_amount_to_repay
+    );
+
+    let total_collateral_amount: u64 = add_64(
+        current_collateral_amount,
+        already_unlocked_collateral
+    );
 
     check_assets_eq(asset_bits, param::COLLATERAL_ASSET_ID);
     check_asset_amounts_eq(total_collateral_amount, param::COLLATERAL_AMOUNT);
 
-    current_collateral_amount
+    (current_collateral_amount, already_unlocked_collateral)
+}
+
+// A vault exists exactly when something has already been supplied to it: the first non-zero
+// supply creates it as a plain output, every later one moves it from input to output. A zero
+// supply never reaches this function, so no zero-value vault output is ever required.
+fn validate_vault_supply(
+    vault_tapleaf_hash: u256,
+    vault_indexes: (u32, u32),
+    already_supplied_before: u64,
+    amount_to_supply: u64,
+    is_final_supply: bool
+) {
+    let (vault_input_index, vault_output_index): (u32, u32) = vault_indexes;
+
+    // A finalized vault stores its supply goal, which is exactly the amount supplied after the final supply.
+    let already_supplied_after: u64 = add_64(already_supplied_before, amount_to_supply);
+    let new_vault_cov_hash: u256 = match is_final_supply {
+        true => get_script_hash_for_vault_storage(vault_tapleaf_hash, false, already_supplied_after),
+        false => get_script_hash_for_vault_storage(vault_tapleaf_hash, true, already_supplied_after),
+    };
+
+    match jet::some_64(already_supplied_before) {
+        true => {
+            let current_vault_cov_hash: u256 = get_script_hash_for_vault_storage(
+                vault_tapleaf_hash,
+                true,
+                already_supplied_before
+            );
+
+            ensure_asset_transition_with_additional_amount(
+                vault_input_index,
+                vault_output_index,
+                param::PRINCIPAL_ASSET_ID,
+                amount_to_supply
+            );
+            ensure_script_hash_transition(
+                vault_input_index,
+                vault_output_index,
+                current_vault_cov_hash,
+                new_vault_cov_hash
+            );
+        },
+        false => {
+            ensure_output_asset_and_amount(
+                vault_output_index,
+                param::PRINCIPAL_ASSET_ID,
+                amount_to_supply
+            );
+            ensure_output_script_hash(vault_output_index, new_vault_cov_hash);
+        },
+    };
 }
 
 fn validate_vaults(
     lender_vault_indexes: (u32, u32),
     protocol_fee_vault_indexes: (u32, u32),
     current_borrower_debt: u64,
-    amount_to_repay: u64
+    amount_to_repay: u64,
+    total_fee_amount: u64,
+    total_amount_to_repay: u64
 ) {
-    let total_fee_amount: u64 = get_total_fee_amount();
+    let already_repaid_amount_before: u64 = sub_64(total_amount_to_repay, current_borrower_debt);
+    let already_repaid_amount_after: u64 = add_64(already_repaid_amount_before, amount_to_repay);
 
-    let already_repaid_amount: u64 = safe_sub_64(get_total_amount_to_repay(), current_borrower_debt);
+    let already_repaid_protocol_fee_before: u64 = get_repaid_protocol_fee(total_fee_amount, already_repaid_amount_before);
+    let already_repaid_protocol_fee_after: u64 = get_repaid_protocol_fee(total_fee_amount, already_repaid_amount_after);
 
-    let (
-        already_repaid_fee,
-        already_repaid_protocol_fee
-    ): (u64, u64) = split_repayment_by_fees(total_fee_amount, already_repaid_amount);
+    let protocol_fee_repaid: u64 = sub_64(already_repaid_protocol_fee_after, already_repaid_protocol_fee_before);
 
-    let fee_left: u64 = safe_sub_64(total_fee_amount, already_repaid_fee);
+    let additional_lender_vault_amount: u64 = sub_64(amount_to_repay, protocol_fee_repaid);
+    ensure_non_zero_amount(additional_lender_vault_amount);
 
-    let (fee_repaid, protocol_fee_repaid): (u64, u64) = split_repayment_by_fees(fee_left, amount_to_repay);
+    let lender_vault_already_supplied: u64 = sub_64(already_repaid_amount_before, already_repaid_protocol_fee_before);
 
-    let total_repaid_protocol_fee: u64 = safe_add_64(already_repaid_protocol_fee, protocol_fee_repaid);
-    let additional_lender_vault_amount: u64 = safe_sub_64(amount_to_repay, protocol_fee_repaid);
+    validate_vault_supply(
+        param::LENDER_VAULT_TAPLEAF_HASH,
+        lender_vault_indexes,
+        lender_vault_already_supplied,
+        additional_lender_vault_amount,
+        jet::eq_64(current_borrower_debt, amount_to_repay)
+    );
 
-    let total_protocol_fee: u64 = get_protocol_fee_amount(total_fee_amount);
-
-    let lender_vault_output_hash: u256 = match jet::eq_64(current_borrower_debt, amount_to_repay) {
-        true => param::FINALIZED_LENDER_VAULT_COV_HASH,
-        false => param::LENDER_VAULT_COV_HASH,
-    };
-    let protocol_fee_vault_output_hash: u256 = match jet::eq_64(total_repaid_protocol_fee, total_protocol_fee) {
-        true => param::FINALIZED_PROTOCOL_FEE_VAULT_COV_HASH,
-        false => param::PROTOCOL_FEE_VAULT_COV_HASH,
-    };
-
-    let (lender_vault_input_index, lender_vault_output_index): (u32, u32) = lender_vault_indexes;
-    let (protocol_fee_vault_input_index, protocol_fee_vault_output_index): (u32, u32) = protocol_fee_vault_indexes;
-
-    match jet::some_64(already_repaid_amount) {
+    // The protocol fee vault is only touched when this repayment owes the protocol something.
+    // With a zero rate, or while rounding keeps the protocol share at zero, it is not created at all.
+    match jet::some_64(protocol_fee_repaid) {
         true => {
-            ensure_asset_transition_with_additional_amount(
-                lender_vault_input_index,
-                lender_vault_output_index,
-                param::PRINCIPAL_ASSET_ID,
-                additional_lender_vault_amount
-            );
-            ensure_script_hash_transition(
-                lender_vault_input_index,
-                lender_vault_output_index,
-                param::LENDER_VAULT_COV_HASH,
-                lender_vault_output_hash
-            );
+            let total_protocol_fee: u64 = get_protocol_fee_amount(total_fee_amount);
 
-            match jet::lt_64(already_repaid_protocol_fee, total_protocol_fee) {
-                true => {
-                    ensure_asset_transition_with_additional_amount(
-                        protocol_fee_vault_input_index,
-                        protocol_fee_vault_output_index,
-                        param::PRINCIPAL_ASSET_ID,
-                        protocol_fee_repaid
-                    );
-                    ensure_script_hash_transition(
-                        protocol_fee_vault_input_index,
-                        protocol_fee_vault_output_index,
-                        param::PROTOCOL_FEE_VAULT_COV_HASH,
-                        protocol_fee_vault_output_hash
-                    );
-                },
-                false => {},
-            };
-        },
-        false => {
-            ensure_output_asset_and_amount(
-                lender_vault_output_index,
-                param::PRINCIPAL_ASSET_ID,
-                additional_lender_vault_amount
+            validate_vault_supply(
+                param::PROTOCOL_FEE_VAULT_TAPLEAF_HASH,
+                protocol_fee_vault_indexes,
+                already_repaid_protocol_fee_before,
+                protocol_fee_repaid,
+                jet::eq_64(already_repaid_protocol_fee_after, total_protocol_fee)
             );
-            ensure_output_script_hash(lender_vault_output_index, lender_vault_output_hash);
-
-            ensure_output_asset_and_amount(
-                protocol_fee_vault_output_index,
-                param::PRINCIPAL_ASSET_ID,
-                protocol_fee_repaid
-            );
-            ensure_output_script_hash(protocol_fee_vault_output_index, protocol_fee_vault_output_hash);
         },
+        false => {}
     };
 }
 
 // Partial repayment flow
 
-fn get_partial_repayment_offer_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 1), safe_add_32(start_output_index, 1))
+fn get_partial_repayment_offer_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 1), add_32(start_output_index, 1))
 }
 
-fn get_partial_repayment_lender_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 2), safe_add_32(start_output_index, 2))
+fn get_partial_repayment_lender_vault_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 2))
 }
 
-fn get_partial_repayment_protocol_fee_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 3), safe_add_32(start_output_index, 3))
+fn get_partial_repayment_protocol_fee_vault_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 3), add_32(start_output_index, 3))
 }
 
 fn partial_repay_offer(current_debt: u64, amount_to_repay: u64) {
@@ -378,24 +245,46 @@ fn partial_repay_offer(current_debt: u64, amount_to_repay: u64) {
     let (
         offer_input_index,
         offer_output_index
-    ): (u32, u32) = get_partial_repayment_offer_indexes(borrower_nft_input_index, borrower_nft_output_index);
+    ): (u32, u32) = get_partial_repayment_offer_indexes(
+        borrower_nft_input_index,
+        borrower_nft_output_index
+    );
 
-    assert!(jet::eq_32(jet::current_index(), offer_input_index));
+    assert_eq_32(jet::current_index(), offer_input_index);
 
-    let current_script_hash: u256 = get_script_hash_for_storage(true, current_debt);
+    let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
     ensure_input_script_hash(offer_input_index, current_script_hash);
 
-    assert!(jet::some_64(amount_to_repay));
+    ensure_non_zero_amount(amount_to_repay);
     assert!(jet::lt_64(amount_to_repay, current_debt));
 
-    let current_collateral_amount: u64 = validate_collateral_input(offer_input_index, current_debt);
-    let collateral_to_unlock: u64 = get_collateral_for_principal(amount_to_repay);
-    let new_collateral_amount: u64 = safe_sub_64(current_collateral_amount, collateral_to_unlock);
+    let total_fee_amount: u64 = get_total_fee_amount();
+    let total_amount_to_repay: u64 = get_total_amount_to_repay(total_fee_amount);
 
-    ensure_output_asset_and_amount(offer_output_index, param::COLLATERAL_ASSET_ID, new_collateral_amount);
+    let (
+        current_collateral_amount,
+        already_unlocked_collateral_before
+    ): (u64, u64) = validate_collateral_input(offer_input_index, current_debt, total_amount_to_repay);
 
-    let new_debt: u64 = safe_sub_64(current_debt, amount_to_repay);
-    let new_offer_script_hash: u256 = get_script_hash_for_storage(true, new_debt);
+    let already_paid_debt_before: u64 = sub_64(total_amount_to_repay, current_debt);
+    let already_paid_debt_after: u64 = add_64(already_paid_debt_before, amount_to_repay);
+
+    let already_unlocked_collateral_after: u64 = get_collateral_for_principal(
+        already_paid_debt_after,
+        total_amount_to_repay
+    );
+
+    let collateral_to_unlock: u64 = sub_64(already_unlocked_collateral_after, already_unlocked_collateral_before);
+    let new_collateral_amount: u64 = sub_64(current_collateral_amount, collateral_to_unlock);
+
+    ensure_output_asset_and_amount(
+        offer_output_index,
+        param::COLLATERAL_ASSET_ID,
+        new_collateral_amount
+    );
+
+    let new_debt: u64 = sub_64(current_debt, amount_to_repay);
+    let new_offer_script_hash: u256 = get_script_hash_for_offer_storage(true, new_debt);
 
     ensure_output_script_hash(offer_output_index, new_offer_script_hash);
 
@@ -407,37 +296,54 @@ fn partial_repay_offer(current_debt: u64, amount_to_repay: u64) {
     );
 
     validate_vaults(
-        get_partial_repayment_lender_vault_indexes(borrower_nft_input_index, borrower_nft_output_index),
-        get_partial_repayment_protocol_fee_vault_indexes(borrower_nft_input_index, borrower_nft_output_index),
+        get_partial_repayment_lender_vault_indexes(
+            borrower_nft_input_index,
+            borrower_nft_output_index
+        ),
+        get_partial_repayment_protocol_fee_vault_indexes(
+            borrower_nft_input_index,
+            borrower_nft_output_index
+        ),
         current_debt,
-        amount_to_repay
+        amount_to_repay,
+        total_fee_amount,
+        total_amount_to_repay
     );
 }
 
 // Full repayment flow
 
 fn get_full_repayment_offer_input_index(start_input_index: u32) -> u32 {
-    safe_add_32(start_input_index, 1)
+    add_32(start_input_index, 1)
 }
 
-fn get_full_repayment_lender_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 2), safe_add_32(start_output_index, 1))
+fn get_full_repayment_lender_vault_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 1))
 }
 
-fn get_full_repayment_protocol_fee_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 3), safe_add_32(start_output_index, 2))
+fn get_full_repayment_protocol_fee_vault_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 3), add_32(start_output_index, 2))
 }
 
 fn full_repay_offer(current_debt: u64) {
     let (borrower_nft_input_index, borrower_nft_output_index): (u32, u32) = (0, 0);
     let offer_input_index: u32 = get_full_repayment_offer_input_index(borrower_nft_input_index);
 
-    assert!(jet::eq_32(jet::current_index(), offer_input_index));
+    assert_eq_32(jet::current_index(), offer_input_index);
 
-    let current_script_hash: u256 = get_script_hash_for_storage(true, current_debt);
+    let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
     ensure_input_script_hash(offer_input_index, current_script_hash);
 
-    let _: u64 = validate_collateral_input(offer_input_index, current_debt);
+    let total_fee_amount: u64 = get_total_fee_amount();
+    let total_amount_to_repay: u64 = get_total_amount_to_repay(total_fee_amount);
+
+    let _: (u64, u64) = validate_collateral_input(offer_input_index, current_debt, total_amount_to_repay);
 
     ensure_input_asset_and_amount_burn(
         borrower_nft_input_index,
@@ -447,17 +353,28 @@ fn full_repay_offer(current_debt: u64) {
     );
 
     validate_vaults(
-        get_full_repayment_lender_vault_indexes(borrower_nft_input_index, borrower_nft_output_index),
-        get_full_repayment_protocol_fee_vault_indexes(borrower_nft_input_index, borrower_nft_output_index),
+        get_full_repayment_lender_vault_indexes(
+            borrower_nft_input_index,
+            borrower_nft_output_index
+        ),
+        get_full_repayment_protocol_fee_vault_indexes(
+            borrower_nft_input_index,
+            borrower_nft_output_index
+        ),
         current_debt,
-        current_debt
+        current_debt,
+        total_fee_amount,
+        total_amount_to_repay
     );
 }
 
 // Liquidation flow
 
-fn get_liquidation_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 1), start_output_index)
+fn get_liquidation_lender_nft_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 1), start_output_index)
 }
 
 fn liquidate_offer(current_debt: u64) {
@@ -467,26 +384,38 @@ fn liquidate_offer(current_debt: u64) {
         lender_nft_output_index
     ): (u32, u32) = get_liquidation_lender_nft_indexes(lending_input_index, lending_output_index);
 
-    assert!(jet::eq_32(lending_input_index, 0));
+    assert!(jet::is_zero_32(lending_input_index));
 
-    let current_script_hash: u256 = get_script_hash_for_storage(true, current_debt);
+    let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
     ensure_input_script_hash(lending_input_index, current_script_hash);
 
     jet::check_lock_height(param::LOAN_EXPIRATION_TIME);
 
-    let _: u64 = validate_collateral_input(lending_input_index, current_debt);
+    let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
 
-    ensure_input_asset_and_amount_burn(lender_nft_input_index, lender_nft_output_index, param::LENDER_NFT_ASSET_ID, 1);
+    let _: (u64, u64) = validate_collateral_input(lending_input_index, current_debt, total_amount_to_repay);
+
+    ensure_input_asset_and_amount_burn(
+        lender_nft_input_index,
+        lender_nft_output_index,
+        param::LENDER_NFT_ASSET_ID,
+        1
+    );
 }
 
 // Offer acceptance flow
 
-fn get_acceptance_principal_output_index(start_output_index: u32) -> u32 {
-    safe_add_32(start_output_index, 1)
+fn get_acceptance_principal_output_index(
+    start_output_index: u32
+) -> u32 {
+    add_32(start_output_index, 1)
 }
 
-fn get_acceptance_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 1), safe_add_32(start_output_index, 2))
+fn get_acceptance_lender_nft_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 1), add_32(start_output_index, 2))
 }
 
 fn accept_offer() {
@@ -497,11 +426,15 @@ fn accept_offer() {
     ): (u32, u32) = get_acceptance_lender_nft_indexes(lending_input_index, lending_output_index);
     let principal_output_index: u32 = get_acceptance_principal_output_index(lending_output_index);
 
-    assert!(jet::eq_32(lending_input_index, 0));
+    assert!(jet::is_zero_32(lending_input_index));
 
-    let total_amount_to_repay: u64 = get_total_amount_to_repay();
-    let current_script_hash: u256 = get_script_hash_for_storage(false, total_amount_to_repay);
-    let active_offer_script_hash: u256 = get_script_hash_for_storage(true, total_amount_to_repay);
+    // A rate above 100% makes the protocol share exceed the interest, so every repayment would
+    // underflow and the loan could only be liquidated. Rejecting it here keeps such offers pending.
+    assert!(jet::le_64(param::PROTOCOL_FEE_RATE, get_max_basis_points()));
+
+    let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
+    let current_script_hash: u256 = get_script_hash_for_offer_storage(false, total_amount_to_repay);
+    let active_offer_script_hash: u256 = get_script_hash_for_offer_storage(true, total_amount_to_repay);
 
     ensure_io_asset_and_amount_eq(
         lending_input_index,
@@ -516,20 +449,35 @@ fn accept_offer() {
         active_offer_script_hash
     );
 
-    ensure_io_asset_and_amount_eq(lender_nft_input_index, lender_nft_output_index, param::LENDER_NFT_ASSET_ID, 1);
+    ensure_io_asset_and_amount_eq(
+        lender_nft_input_index,
+        lender_nft_output_index,
+        param::LENDER_NFT_ASSET_ID,
+        1
+    );
 
-    ensure_output_asset_and_amount(principal_output_index, param::PRINCIPAL_ASSET_ID, param::PRINCIPAL_AMOUNT);
+    ensure_output_asset_and_amount(
+        principal_output_index,
+        param::PRINCIPAL_ASSET_ID,
+        param::PRINCIPAL_AMOUNT
+    );
     ensure_output_script_hash(principal_output_index, param::PRINCIPAL_OUTPUT_SCRIPT_HASH);
 }
 
 // Offer cancellation flow
 
-fn get_cancellation_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 1), start_output_index)
+fn get_cancellation_lender_nft_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 1), start_output_index)
 }
 
-fn get_cancellation_borrower_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
-    (safe_add_32(start_input_index, 2), safe_add_32(start_output_index, 1))
+fn get_cancellation_borrower_nft_indexes(
+    start_input_index: u32,
+    start_output_index: u32
+) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 1))
 }
 
 fn cancel_offer() {
@@ -543,12 +491,17 @@ fn cancel_offer() {
         borrower_nft_output_index
     ): (u32, u32) = get_cancellation_borrower_nft_indexes(lending_input_index, 0);
 
-    assert!(jet::eq_32(lending_input_index, 0));
+    assert!(jet::is_zero_32(lending_input_index));
 
-    let current_script_hash: u256 = get_script_hash_for_storage(false, get_total_amount_to_repay());
+    let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
+    let current_script_hash: u256 = get_script_hash_for_offer_storage(false, total_amount_to_repay);
     ensure_input_script_hash(lending_input_index, current_script_hash);
 
-    ensure_input_asset_and_amount(lending_input_index, param::COLLATERAL_ASSET_ID, param::COLLATERAL_AMOUNT);
+    ensure_input_asset_and_amount(
+        lending_input_index,
+        param::COLLATERAL_ASSET_ID,
+        param::COLLATERAL_AMOUNT
+    );
 
     ensure_input_asset_and_amount_burn(
         borrower_nft_input_index,
@@ -573,7 +526,7 @@ fn main() {
                 },
                 Right(params: ()) => {
                     cancel_offer();
-                },
+                }
             }
         },
         Right(active_offer_params: Either<Either<(u64, u64), u64>, u64>) => {
@@ -581,19 +534,22 @@ fn main() {
                 Left(repayment_params: Either<(u64, u64), u64>) => {
                     match repayment_params {
                         Left(partial_repayment_params: (u64, u64)) => {
-                            let (current_debt, amount_to_repay): (u64, u64) = partial_repayment_params;
+                            let (
+                                current_debt,
+                                amount_to_repay
+                            ): (u64, u64) = partial_repayment_params;
 
                             partial_repay_offer(current_debt, amount_to_repay);
                         },
                         Right(current_debt: u64) => {
                             full_repay_offer(current_debt);
-                        },
+                        }
                     }
                 },
                 Right(current_debt: u64) => {
                     liquidate_offer(current_debt);
                 }
             }
-        },
+        }
     }
 }

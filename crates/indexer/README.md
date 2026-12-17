@@ -61,37 +61,38 @@ cargo install --version='~0.8' sqlx-cli --no-default-features --features rustls,
 
 ### Configuration
 
-Create a `.env` file in the **indexer crate root** (`crates/indexer`) with your database connection string. This is required for sqlx compile-time validation and runtime connectivity.
+Configuration has two layers:
+
+1. `configuration/base.yaml` holds public defaults (Esplora endpoint, network, start height, asset registry, ...). It is committed and baked into the Docker image.
+2. The environment holds secrets and per-deployment values. It is loaded from the process environment and from a `.env` file (searched in the current directory and its parents).
+
+Create `.env` in the **indexer crate root** (`crates/indexer`) from `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+`DATABASE_URL` is required. It is used for runtime connectivity, sqlx compile-time validation, `sqlx migrate` and the integration tests:
 
 ```bash
 DATABASE_URL=postgres://username:password@localhost:5432/indexer_db
 ```
 
-Application settings are managed via YAML files in the `configuration/` folder: `base.yaml`, `local.yaml`, and `production.yaml` (selected by `APP_ENVIRONMENT`, default is `local`).
+Any key of `base.yaml` can be overridden as `INDEXER_<SECTION>__<KEY>` (nested keys are joined with `__`):
 
-```yaml
-# Example configuration structure
-application:
-  port: 8000
-  host: 127.0.0.1
-database:
-  host: "localhost"
-  port: 5432
-  username: "postgres"
-  password: "password"
-  database_name: "lending-indexer"
-esplora:
-  base_url: "https://blockstream.info/liquidtestnet/api"
-  timeout: 10
-indexer:
-  interval: 10000
-  last_indexed_height: 2309541
-  asset_registry:
-    # Issuer domain served in `.well-known` asset domain proofs (optional).
-    domain: "lending.example.com"
-    # Asset registry to submit verified contracts to (optional).
-    registry_url: "https://assets-testnet.blockstream.info"
+```bash
+INDEXER_APPLICATION__HOST=0.0.0.0
+INDEXER_ESPLORA__NETWORK=liquid
+INDEXER_INDEXER__LAST_INDEXED_HEIGHT=2601330
+# Protocol fee rates (basis points) of the offers to index; others are skipped
+INDEXER_INDEXER__ALLOWED_PROTOCOL_FEE_RATES=0,1000
+# Enables ELIP-0100 asset registration (disabled while unset)
+INDEXER_INDEXER__ASSET_REGISTRY__DOMAIN=lending.example.com
+# An empty value skips registry submission
+INDEXER_INDEXER__ASSET_REGISTRY__REGISTRY_URL=
 ```
+
+`base.yaml` is read from `./configuration`; set `INDEXER_CONFIGURATION_DIR` to use another directory.
 
 > [!TIP]
 > If `sqlx` fails to detect the `DATABASE_URL` environment variable while you are using VS Code with the `rust-analyzer` extension, you may need to restart the extension or the editor itself to refresh the environment context.
@@ -112,7 +113,7 @@ SKIP_DOCKER=true ./scripts/init_db.sh
 
 ### Running the Project
 
-Commands must be executed from the **indexer crate root** (`crates/indexer`) so that the `configuration/` folder is found. The application supports two execution modes via the `RUN_MODE` environment variable:
+Commands must be executed from the **indexer crate root** (`crates/indexer`) so that the `configuration/` folder is found (or set `INDEXER_CONFIGURATION_DIR`). The application supports two execution modes via the `RUN_MODE` environment variable:
 - `indexer`: Starts the blockchain indexing background worker.
 - `api`: Starts the REST API service (Default).
 
@@ -205,6 +206,8 @@ Event types:
 | `factory_created` | New issuance factory indexed | Refetch `GET /factories/{id}` or `/factories/by-script` |
 | `offer_created` | New offer indexed (`pending`) | Refetch `GET /borrowers/offers` when `borrower_script_pubkey` matches; or `GET /offers/{id}` |
 | `offer_status_updated` | Offer status transition | Refetch offer details and role-specific lists |
+| `offer_repayment_indexed` | Full or partial repayment indexed | Refetch `GET /offers/{id}` (debt, collateral, vaults, repayments) |
+| `offer_vault_withdrawal_indexed` | Vault `WithdrawPart` / `WithdrawAll` indexed | Refetch `GET /offers/{id}` (vaults, withdrawals; lender full withdraw may also emit `offer_status_updated` → `claimed`) |
 
 Examples:
 
@@ -220,9 +223,17 @@ data: {"type":"offer_created","id":"42","issuance_factory_id":"…","height":250
 
 event: offer_status_updated
 data: {"type":"offer_status_updated","id":"42","status":"active","height":2500005}
+
+event: offer_repayment_indexed
+data: {"type":"offer_repayment_indexed","id":"42","txid":"aabb…","height":2500010,"amount_repaid":"500","debt_after":"10500","collateral_after":"2864","is_full":false}
+
+event: offer_vault_withdrawal_indexed
+data: {"type":"offer_vault_withdrawal_indexed","id":"42","txid":"ccdd…","height":2500015,"vault_type":"lender","is_full":true,"amount_withdrawn":"10900"}
 ```
 
 Clients should treat events as signals to refetch REST resources rather than as full state snapshots. Keep-alive comments are sent periodically so proxies do not close idle connections. If an nginx (or similar) reverse proxy sits in front of the API, disable response buffering for this path.
+
+Concurrent subscriptions are capped. The bundled nginx configs allow 256 streams in total, answering `429` beyond that; the API itself answers `503` once 512 streams are open. Browsers' `EventSource` does not retry after a non-`200` response, so clients should reconnect themselves with backoff.
 
 API and indexer may run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexer`); events cross the process boundary via Postgres LISTEN/NOTIFY.
 
@@ -279,6 +290,7 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 - `collateral_asset`, `principal_asset` (hex)
 - `collateral_amount`, `principal_amount` (decimal strings, satoshi)
 - `interest_rate` (basis points, e.g. 1000 = 10%)
+- `protocol_fee_rate` (share of the interest paid to the protocol, basis points)
 - `loan_expiration_height` (block height)
 - `updated_at_height` (block height of the latest offer status update)
 - `created_at_height`, `created_at_txid` (hex)
@@ -300,45 +312,49 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 
 - `borrower_principal_utxo`: unspent `borrower_principal` UTXO outpoint (`txid`, `vout`), or omitted when none
 - `participants`: latest participant UTXO per role (`borrower`, `lender`); each entry includes `offer_id` (decimal string)
-- `utxos`: current unspent offer UTXOs only (`spent_txid IS NULL`); each entry includes `offer_id` (decimal string). Active offers may include both `active_offer` (Lending covenant) and `borrower_principal` (borrower principal AssetAuth locked until repayment).
+- `utxos`: all offer UTXOs for this offer (spent and unspent), ordered by `created_at_height` ascending; each entry includes `offer_id` (decimal string) and optional `spent_txid` / `spent_at_height`. Lifecycle typically includes `pending_offer` → `active_offer` (and continuing `active_offer` rows after partial repayments) plus `borrower_principal` while the loan is active. Convenience field `borrower_principal_utxo` still exposes only the **unspent** principal outpoint when present.
+- `current_debt` / `collateral_remaining`: remaining debt and locked collateral after any partial repayments (creation terms remain in `principal_amount` / `collateral_amount`)
+- `vaults`: current unspent lender / protocol-fee vault UTXOs only (`spent_txid IS NULL`); each entry includes `offer_id`, balances (`amount`, `already_supplied`), and `is_finalized`
+- `repayments`: history rows from `offer_repayments` (newest first), including amounts, before/after debt/collateral, `is_full`, and `phase` (`no_repayments` / `repaying_offer_fee` / `repaying_principal` / `repaid`) computed from offer terms and `debt_before`
+- `withdrawals`: history rows from `offer_vault_withdrawals` (newest first) for vault `WithdrawPart` / `WithdrawAll` — `vault_type`, `is_full`, `amount_withdrawn`, and vault balances before/after
 
 **Offers overview** (`GET /offers/overview`):
 
 ```json
 {
   "collateral_locked": [{ "asset": "…", "amount": "1000" }],
-  "active_loan_principal": [{ "asset": "…", "amount": "500" }],
+  "active_loan_principal": [{ "asset": "…", "amount": "506" }],
   "active_loans_count": 1
 }
 ```
 
-Aggregates **active** offers for `active_loan_principal` and `active_loans_count`. `collateral_locked` includes **pending** and **active** offers. Amounts are grouped by asset; each `amount` is a decimal satoshi string.
+`collateral_locked` sums `collateral_remaining` for **pending** and **active** offers. `active_loan_principal` sums outstanding `current_debt` for **active** offers (field name kept for compatibility). Amounts are grouped by asset; each `amount` is a decimal satoshi string.
 
 **Borrower overview** (`GET /borrowers/overview`):
 
 ```json
 {
   "collateral_locked": [{ "asset": "…", "amount": "1000" }],
-  "borrowings": [{ "asset": "…", "amount": "500" }],
+  "borrowings": [{ "asset": "…", "amount": "506" }],
   "active_loans": 1,
   "pending_offers": 2
 }
 ```
 
-Overview sums (`collateral_locked`, `borrowings`) are per asset across the borrower's open offers (`pending` and `active`); each `amount` is a decimal satoshi string. Counts (`active_loans`, `pending_offers`) are totals by status. Overview is not affected by offer-list filters on `GET /borrowers/offers`.
+Overview sums use remaining state (`collateral_remaining`, `current_debt`) across the borrower's open offers (`pending` and `active`); each `amount` is a decimal satoshi string. Counts (`active_loans`, `pending_offers`) are totals by status. Overview is not affected by offer-list filters on `GET /borrowers/offers`.
 
 **Lender overview** (`GET /lenders/overview`):
 
 ```json
 {
-  "supplied_loans": [{ "asset": "…", "amount": "500" }],
+  "supplied_loans": [{ "asset": "…", "amount": "506" }],
   "interest_outstanding": [{ "asset": "…", "amount": "6" }],
   "active_loans": 1,
   "to_be_claimed": 1
 }
 ```
 
-`supplied_loans` and `interest_outstanding` aggregate **active** offers only, grouped by principal asset. Interest uses the full fee formula `principal_amount * interest_rate / 10000` (basis points). `to_be_claimed` counts offers in `repaid` status. Overview is not affected by offer-list filters on `GET /lenders/offers`.
+`supplied_loans` sums outstanding `current_debt` on **active** offers. `interest_outstanding` uses contracted interest `principal_amount * interest_rate / 10000` (basis points) on active offers. `to_be_claimed` counts offers in `repaid` status. Overview is not affected by offer-list filters on `GET /lenders/offers`.
 
 ### Borrowers Endpoints
 
@@ -368,4 +384,10 @@ Overview sums (`collateral_locked`, `borrowings`) are per asset across the borro
 | `GET` | `/offers/overview` | Protocol-wide active loan totals | — |
 | `GET` | `/offers` | Paginated short offer list | offer list filters (see above) |
 | `GET` | `/offers/by-script` | Offer IDs (decimal strings) where `script_pubkey` matches an unspent participant UTXO (borrower or lender); response body is `["1", "2", …]` | `script_pubkey` (query param, hex) |
-| `GET` | `/offers/{id}` | Full offer details with latest participant UTXOs and unspent offer UTXOs; `{id}` is the numeric offer ID in the path | — |
+| `GET` | `/offers/{id}` | Full offer details with latest participant UTXOs and full offer UTXO history (spent + unspent); `{id}` is the numeric offer ID in the path | — |
+
+### Vaults Endpoints
+
+| Method | Endpoint | Description | Params / Body |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/vaults/protocol-fee` | Paginated unspent, finalized `protocol_fee` vaults for the asset, sorted by `amount` descending | `principal_asset` (query param, hex) |

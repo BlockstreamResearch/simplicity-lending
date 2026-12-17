@@ -1,8 +1,7 @@
-import { buttonVariants } from '@heroui/react'
+import { buttonVariants, Spinner } from '@heroui/react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 
-import humidIconUrl from '@/assets/wallets/humid.svg'
 import sideswapIconUrl from '@/assets/wallets/sideswap.png'
 import CopyButton from '@/components/CopyButton'
 import ArrowSquareOutIcon from '@/components/icons/ArrowSquareOutIcon'
@@ -14,7 +13,12 @@ import { MnemonicInput } from '@/components/MnemonicInput'
 import { UiButton } from '@/components/ui/UiButton'
 import { UiModal } from '@/components/ui/UiModal'
 import { env } from '@/constants/env'
-import { ExternalLink } from '@/constants/links'
+import {
+  EXTENSION_WALLET_CONFIG,
+  EXTENSION_WALLETS,
+  type ExtensionWallet,
+  isExtensionWallet,
+} from '@/constants/extension-wallets'
 import { DEFAULT_WALLET_TYPE } from '@/lib/wallet-core/types'
 import { useWallet } from '@/providers/wallet/useWallet'
 
@@ -78,14 +82,14 @@ function ModalTitle({
   backDisabled?: boolean
 }) {
   return (
-    <span className='relative flex min-h-7 items-center justify-center text-center'>
+    <span className='relative flex min-h-7 items-center justify-center pl-11 text-center'>
       {onBack && (
         <button
           type='button'
           onClick={onBack}
           disabled={backDisabled}
           aria-label='Back'
-          className='text-muted hover:text-foreground absolute -left-2 flex size-7 items-center justify-center rounded-full transition disabled:opacity-50'
+          className='text-muted hover:text-foreground absolute left-0 flex size-7 items-center justify-center rounded-full transition disabled:opacity-50'
         >
           <ChevronLeftIcon className='size-4' />
         </button>
@@ -98,12 +102,11 @@ function ModalTitle({
 export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalProps) {
   const { connect, cancelPendingRequest, connectionStatus, pendingRequest, isError, error } =
     useWallet()
-  const [mode, setMode] = useState<'choose' | 'seed' | 'sideswap' | 'humid-install'>('choose')
+  const [mode, setMode] = useState<'choose' | 'seed' | 'sideswap' | ExtensionWallet>('choose')
   const [mnemonic, setMnemonic] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [jadeConnecting, setJadeConnecting] = useState(false)
   const [sideswapConnecting, setSideswapConnecting] = useState(false)
-  const [humidConnecting, setHumidConnecting] = useState(false)
   const [wasOpen, setWasOpen] = useState(isOpen)
 
   // Reset to the picker on open, unless a SideSwap login is still pending.
@@ -154,18 +157,12 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
     }
   }
 
-  const handleHumidConnect = async () => {
-    if (humidConnecting) return
-
-    setHumidConnecting(true)
-    try {
-      await connect(DEFAULT_WALLET_TYPE, { humid: true })
-    } finally {
-      setHumidConnecting(false)
-    }
+  const handleExtensionPress = (wallet: ExtensionWallet) => {
+    setMode(wallet)
+    if (window[wallet]) void connect(DEFAULT_WALLET_TYPE, { extension: wallet })
   }
 
-  const handleSideswapCancel = async () => {
+  const handleCancel = async () => {
     await cancelPendingRequest()
     setMode('choose')
   }
@@ -174,12 +171,14 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
   const canConnect = wordCount === MNEMONIC_WORD_COUNT
   const visibleError = isError ? error : null
   const loginLink = pendingRequest?.kind === 'login' ? pendingRequest.appLink : null
-  const humidInstalled = Boolean(window.humid)
 
   return (
     <UiModal
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={open => {
+        if (!open && isExtensionWallet(mode)) void cancelPendingRequest()
+        onOpenChange(open)
+      }}
       dialogClassName={mode === 'seed' ? 'max-w-120' : 'max-w-90'}
       title={
         mode === 'seed' ? (
@@ -187,27 +186,33 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
             Connect with Seed Phrase
           </ModalTitle>
         ) : mode === 'sideswap' ? (
-          <ModalTitle onBack={() => void handleSideswapCancel()}>Connect with SideSwap</ModalTitle>
-        ) : mode === 'humid-install' ? (
-          <ModalTitle onBack={() => setMode('choose')}>Get Humid</ModalTitle>
-        ) : (
+          <ModalTitle onBack={() => void handleCancel()}>Connect with SideSwap</ModalTitle>
+        ) : mode === 'choose' ? (
           <ModalTitle>Connect Wallet</ModalTitle>
+        ) : (
+          <ModalTitle onBack={() => void handleCancel()}>
+            {window[mode] ? 'Connect with' : 'Get'} {EXTENSION_WALLET_CONFIG[mode].name}
+          </ModalTitle>
         )
       }
     >
       {mode === 'choose' ? (
         <div className='flex flex-col gap-2'>
-          <WalletOption
-            icon={<img src={humidIconUrl} alt='' className='size-full' />}
-            name='Humid'
-            tag={
-              humidInstalled
-                ? { label: 'Installed', tone: 'success' }
-                : { label: 'Experimental', tone: 'warning' }
-            }
-            disabled={humidConnecting}
-            onPress={() => (humidInstalled ? void handleHumidConnect() : setMode('humid-install'))}
-          />
+          {EXTENSION_WALLETS.map(wallet => (
+            <WalletOption
+              key={wallet}
+              icon={
+                <img src={EXTENSION_WALLET_CONFIG[wallet].iconUrl} alt='' className='size-full' />
+              }
+              name={EXTENSION_WALLET_CONFIG[wallet].name}
+              tag={
+                window[wallet]
+                  ? { label: 'Installed', tone: 'success' }
+                  : { label: 'Experimental', tone: 'warning' }
+              }
+              onPress={() => handleExtensionPress(wallet)}
+            />
+          ))}
           <WalletOption
             icon={
               <span className='flex size-full items-center justify-center bg-[#00B093]'>
@@ -261,28 +266,57 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
             Connect
           </UiButton>
         </div>
-      ) : mode === 'humid-install' ? (
+      ) : isExtensionWallet(mode) && window[mode] ? (
         <div className='flex flex-col items-center gap-4 text-center'>
-          <img src={humidIconUrl} alt='' className='size-16 rounded-2xl' />
+          <img
+            src={EXTENSION_WALLET_CONFIG[mode].iconUrl}
+            alt=''
+            className='size-16 rounded-2xl outline outline-black/10 -outline-offset-1'
+          />
+          {visibleError ? (
+            <>
+              <p className='text-danger text-sm'>{visibleError}</p>
+              <UiButton variant='primary' fullWidth onPress={() => handleExtensionPress(mode)}>
+                Try again
+              </UiButton>
+            </>
+          ) : (
+            <>
+              <Spinner size='sm' />
+              <p className='text-muted text-sm'>
+                Approve the connection in the {EXTENSION_WALLET_CONFIG[mode].name} window.
+              </p>
+              <UiButton variant='secondary' fullWidth onPress={() => void handleCancel()}>
+                Cancel
+              </UiButton>
+            </>
+          )}
+        </div>
+      ) : isExtensionWallet(mode) ? (
+        <div className='flex flex-col items-center gap-4 text-center'>
+          <img
+            src={EXTENSION_WALLET_CONFIG[mode].iconUrl}
+            alt=''
+            className='size-16 rounded-2xl outline outline-black/10 -outline-offset-1'
+          />
           <div className='flex flex-col gap-1'>
-            <p className='text-foreground text-base font-medium'>Humid isn&apos;t installed</p>
-            <p className='text-muted text-sm'>
-              Download the latest release from GitHub, unzip it and add it with Load unpacked in
-              chrome://extensions (Developer mode on). Then reload this page.
+            <p className='text-foreground text-base font-medium'>
+              {EXTENSION_WALLET_CONFIG[mode].name} is not installed
             </p>
+            <p className='text-muted text-sm'>{EXTENSION_WALLET_CONFIG[mode].install.hint}</p>
           </div>
           <div className='flex w-full flex-col gap-2'>
             <a
               className={buttonVariants({ variant: 'primary', fullWidth: true })}
-              href={ExternalLink.HumidReleases}
+              href={EXTENSION_WALLET_CONFIG[mode].install.href}
               target='_blank'
               rel='noopener noreferrer'
             >
-              Download from GitHub
+              {EXTENSION_WALLET_CONFIG[mode].install.linkLabel}
               <ArrowSquareOutIcon className='size-4' />
             </a>
             <UiButton variant='secondary' fullWidth onPress={() => window.location.reload()}>
-              I&apos;ve installed it
+              Reload page
             </UiButton>
           </div>
         </div>
@@ -307,7 +341,7 @@ export function ConnectWalletModal({ isOpen, onOpenChange }: ConnectWalletModalP
             </UiButton>
           )}
           {visibleError && <p className='text-danger text-sm'>{visibleError}</p>}
-          <UiButton variant='secondary' fullWidth onPress={() => void handleSideswapCancel()}>
+          <UiButton variant='secondary' fullWidth onPress={() => void handleCancel()}>
             Cancel
           </UiButton>
         </div>

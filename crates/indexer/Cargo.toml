@@ -1,9 +1,10 @@
 [package]
 name = "lending-indexer"
 version = "0.1.0"
-edition = "2024"
+edition.workspace = true
+rust-version.workspace = true
 description = "Simplicity Lending indexer service"
-license = "MIT OR Apache-2.0"
+license.workspace = true
 readme = "README.md"
 publish = false
 
@@ -21,7 +22,8 @@ serde_json = "1"
 
 axum = "0.8.8"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-reqwest = "0.13.1"
+reqwest = { version = "0.13.1", features = ["query"] }
+url = "2"
 tracing = "0.1"
 tracing-log = "0.2"
 tracing-bunyan-formatter = "0.3"
@@ -29,15 +31,14 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.5", features = ["trace", "request-id"] }
 uuid = { version= "1", features = ["v4", "serde"] }
 config = { version = "0.15.16", default-features = true }
-tokio = { version = "1.49.0", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.49.0", features = ["rt-multi-thread", "macros", "sync"] }
 serde = { version= "1", features = ["derive"]}
+dotenvy = "0.15"
 
 hex = { workspace = true }
 smplx-std = { workspace = true }
 
 lending-contracts = { path = "../contracts" }
-# `json-contract` enables ContractHash::from_json_contract
-elements = { version = "0.25.2", features = ["json-contract"] }
 
 utoipa = { version = "5", features = ["uuid", "axum_extras"] }
 utoipa-swagger-ui = { version = "9", features = ["axum"], optional = true }
@@ -50,7 +51,8 @@ swagger-ui = ["dep:utoipa-swagger-ui"]
 version = "0.8"
 default-features = false
 features = [
-    "runtime-tokio-rustls",
+    "runtime-tokio",
+    "tls-rustls-aws-lc-rs",
     "macros",
     "postgres",
     "uuid",
@@ -60,6 +62,6 @@ features = [
 
 [dev-dependencies]
 anyhow = "1"
-dotenvy = "0.15"
 serial_test = "3"
 serde_urlencoded = "0.7"
+wiremock = "0.6"

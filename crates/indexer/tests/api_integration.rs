@@ -15,10 +15,10 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use crate::common::{
-    factory_model, offer_model, outpoint_from_offer_id, seed_factory_row, seed_offer_row,
-    seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state, spent_offer_utxo,
-    spent_participant, test_pool, unique_32_bytes_from_uuid, unspent_offer_utxo,
-    unspent_participant,
+    factory_model, offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
+    seed_offer_row, seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state,
+    spent_offer_utxo, spent_participant, test_pool, unique_32_bytes_from_uuid, unspent_offer_utxo,
+    unspent_participant, vault_tracking,
 };
 
 fn participant_script<'a>(item: &'a Value, role: &str) -> Option<&'a str> {
@@ -180,7 +180,7 @@ async fn seed_offer_graph(
         seed_offer_utxo_row(pool, &borrower_principal).await?;
     }
 
-    let old_borrower = spent_participant(
+    let mut old_borrower = spent_participant(
         offer_id,
         ParticipantType::Borrower,
         OutPoint {
@@ -202,6 +202,8 @@ async fn seed_offer_graph(
         vec![0x52, 0xac],
         created_at_height + 4,
     );
+    // The NFT moved in the tx that created the current row.
+    old_borrower.spent_txid = Some(current_borrower.txid.clone());
     seed_participant_utxo_row(pool, &old_borrower).await?;
     seed_participant_utxo_row(pool, &current_borrower).await?;
 
@@ -209,7 +211,7 @@ async fn seed_offer_graph(
         OfferStatus::Pending => vec![0x50, 0xac],
         _ => vec![0x53, 0xac],
     };
-    let old_lender = spent_participant(
+    let mut old_lender = spent_participant(
         offer_id,
         ParticipantType::Lender,
         OutPoint {
@@ -231,6 +233,7 @@ async fn seed_offer_graph(
         current_lender_script,
         created_at_height + 4,
     );
+    old_lender.spent_txid = Some(current_lender.txid.clone());
     seed_participant_utxo_row(pool, &old_lender).await?;
     seed_participant_utxo_row(pool, &current_lender).await?;
 
@@ -592,6 +595,244 @@ async fn offers_exclude_participant_script_honors_role() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Seeds one participant row per NFT move in processing order. Each row is spent by the
+/// next move; the last one stays unspent unless `burned_at_height` is set.
+async fn seed_participant_moves(
+    pool: &PgPool,
+    offer_id: i64,
+    participant_type: ParticipantType,
+    height: i64,
+    moves: &[(u8, &str)],
+    burned_at_height: Option<i64>,
+) -> anyhow::Result<()> {
+    let vout = match participant_type {
+        ParticipantType::Borrower => 0,
+        ParticipantType::Lender => 1,
+    };
+
+    for (index, (txid_byte, script)) in moves.iter().enumerate() {
+        let outpoint = outpoint_with_txid_byte(*txid_byte, vout);
+        let script_pubkey = hex::decode(script)?;
+        let spent_by = moves
+            .get(index + 1)
+            .map(|(next_txid_byte, _)| (height, *next_txid_byte))
+            .or(burned_at_height.map(|burned_at| (burned_at, 0xee)));
+
+        let participant = match spent_by {
+            Some((spent_at_height, spent_txid_byte)) => spent_participant(
+                offer_id,
+                participant_type,
+                outpoint,
+                script_pubkey,
+                height,
+                spent_at_height,
+                spent_txid_byte,
+            ),
+            None => {
+                unspent_participant(offer_id, participant_type, outpoint, script_pubkey, height)
+            }
+        };
+        seed_participant_utxo_row(pool, &participant).await?;
+    }
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn participant_scope_follows_nft_moves_within_one_block() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+
+    let offer_a = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
+    seed_participant_moves(
+        &pool,
+        offer_a,
+        ParticipantType::Borrower,
+        100,
+        &[(0x61, "61ac"), (0x62, "62ac"), (0x63, "63ac")],
+        None,
+    )
+    .await?;
+    // The NFT returns to its previous owner.
+    let offer_b = seed_offer_row(&pool, &mut offer_model(31, factory_id, 100)).await?;
+    seed_participant_moves(
+        &pool,
+        offer_b,
+        ParticipantType::Borrower,
+        100,
+        &[(0x64, "61ac"), (0x65, "62ac"), (0x66, "61ac")],
+        None,
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    for (script, expected) in [
+        ("61ac", vec![offer_b]),
+        ("62ac", vec![]),
+        ("63ac", vec![offer_a]),
+    ] {
+        let offers = get_json(
+            &http,
+            format!("{base_url}/borrowers/offers?script_pubkey={script}"),
+        )
+        .await?;
+        assert_eq!(offers["total"], expected.len());
+        assert_ids_match_unordered(&offers["items"], &expected);
+
+        let overview = get_json(
+            &http,
+            format!("{base_url}/borrowers/overview?script_pubkey={script}"),
+        )
+        .await?;
+        assert_eq!(overview["pending_offers"], expected.len());
+    }
+
+    let exclude_current = get_json(
+        &http,
+        format!(
+            "{base_url}/offers?exclude_participant_script=63ac&exclude_participant_role=borrower"
+        ),
+    )
+    .await?;
+    assert_ids_match_unordered(offer_list_items(&exclude_current), &[offer_b]);
+
+    let exclude_previous = get_json(
+        &http,
+        format!(
+            "{base_url}/offers?exclude_participant_script=62ac&exclude_participant_role=borrower"
+        ),
+    )
+    .await?;
+    assert_ids_match_unordered(offer_list_items(&exclude_previous), &[offer_a, offer_b]);
+
+    let all = get_json(&http, format!("{base_url}/offers")).await?;
+    for (offer_id, owner) in [(offer_a, "63ac"), (offer_b, "61ac")] {
+        let item = find_list_item(offer_list_items(&all), offer_id).expect("seeded offer");
+        assert_eq!(participant_script(item, "borrower"), Some(owner));
+
+        let details = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
+        assert_eq!(participant_script(&details, "borrower"), Some(owner));
+    }
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn participant_scope_keeps_last_owner_after_nft_burn() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+
+    let mut offer = offer_model(30, factory_id, 100);
+    offer.current_status = OfferStatus::Repaid;
+    let offer_id = seed_offer_row(&pool, &mut offer).await?;
+    seed_participant_moves(
+        &pool,
+        offer_id,
+        ParticipantType::Borrower,
+        100,
+        &[(0x61, "61ac"), (0x62, "62ac")],
+        Some(200),
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let last_owner = get_json(
+        &http,
+        format!("{base_url}/borrowers/offers?script_pubkey=62ac"),
+    )
+    .await?;
+    assert_ids_match_unordered(&last_owner["items"], &[offer_id]);
+
+    let previous_owner = get_json(
+        &http,
+        format!("{base_url}/borrowers/offers?script_pubkey=61ac"),
+    )
+    .await?;
+    assert_eq!(previous_owner["total"], 0);
+
+    let details = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
+    assert_eq!(participant_script(&details, "borrower"), Some("62ac"));
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn participant_scope_separates_roles_moved_by_one_tx() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+
+    let offer_id = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
+    // Tx 0x63 moves both NFTs; 61ac goes from borrower to lender.
+    seed_participant_moves(
+        &pool,
+        offer_id,
+        ParticipantType::Borrower,
+        100,
+        &[(0x61, "61ac"), (0x63, "63ac")],
+        None,
+    )
+    .await?;
+    seed_participant_moves(
+        &pool,
+        offer_id,
+        ParticipantType::Lender,
+        100,
+        &[(0x62, "62ac"), (0x63, "61ac")],
+        None,
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    for (role, script, expected) in [
+        ("borrowers", "61ac", vec![]),
+        ("borrowers", "63ac", vec![offer_id]),
+        ("lenders", "61ac", vec![offer_id]),
+        ("lenders", "62ac", vec![]),
+    ] {
+        let offers = get_json(
+            &http,
+            format!("{base_url}/{role}/offers?script_pubkey={script}"),
+        )
+        .await?;
+        assert_ids_match_unordered(&offers["items"], &expected);
+    }
+
+    let exclude_borrower = get_json(
+        &http,
+        format!(
+            "{base_url}/offers?exclude_participant_script=61ac&exclude_participant_role=borrower"
+        ),
+    )
+    .await?;
+    assert_ids_match_unordered(offer_list_items(&exclude_borrower), &[offer_id]);
+
+    let exclude_lender = get_json(
+        &http,
+        format!(
+            "{base_url}/offers?exclude_participant_script=61ac&exclude_participant_role=lender"
+        ),
+    )
+    .await?;
+    assert_ids_match_unordered(offer_list_items(&exclude_lender), &[]);
+
+    server_handle.abort();
+    Ok(())
+}
+
 #[tokio::test]
 #[serial]
 async fn get_offers_overview_returns_active_totals_only() -> anyhow::Result<()> {
@@ -612,7 +853,7 @@ async fn get_offers_overview_returns_active_totals_only() -> anyhow::Result<()> 
             .map_or(0, Vec::len),
         1
     );
-    assert_eq!(overview["active_loan_principal"][0]["amount"], "500");
+    assert_eq!(overview["active_loan_principal"][0]["amount"], "506");
 
     server_handle.abort();
     Ok(())
@@ -962,6 +1203,8 @@ struct ExpectedOfferDetailsDto {
     principal_asset: String,
     collateral_amount: String,
     principal_amount: String,
+    current_debt: String,
+    collateral_remaining: String,
     interest_rate: u32,
     loan_expiration_height: u32,
     updated_at_height: u64,
@@ -972,7 +1215,49 @@ struct ExpectedOfferDetailsDto {
     protocol_fee_keeper_asset: String,
     borrower_principal_utxo: Option<ExpectedOfferUtxoOutpointShort>,
     utxos: Vec<ExpectedOfferUtxoDto>,
+    vaults: Vec<ExpectedOfferVaultDto>,
     participants: Vec<ExpectedParticipantDto>,
+    repayments: Vec<ExpectedOfferRepaymentDto>,
+    withdrawals: Vec<ExpectedOfferVaultWithdrawalDto>,
+}
+
+#[derive(serde::Deserialize, Debug)]
+#[allow(dead_code)]
+struct ExpectedOfferVaultDto {
+    offer_id: String,
+    vault_type: String,
+    txid: String,
+    vout: u32,
+    amount: String,
+    already_supplied: String,
+    is_finalized: bool,
+}
+
+#[derive(serde::Deserialize, Debug)]
+#[allow(dead_code)]
+struct ExpectedOfferVaultWithdrawalDto {
+    txid: String,
+    height: u64,
+    vault_type: String,
+    is_full: bool,
+    amount_withdrawn: String,
+    vault_amount_before: String,
+    vault_amount_after: String,
+}
+
+#[derive(serde::Deserialize, Debug)]
+#[allow(dead_code)]
+struct ExpectedOfferRepaymentDto {
+    txid: String,
+    height: u64,
+    amount_repaid: String,
+    collateral_unlocked: String,
+    debt_before: String,
+    debt_after: String,
+    collateral_before: String,
+    collateral_after: String,
+    is_full: bool,
+    phase: String,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -1039,6 +1324,8 @@ async fn offer_details_full_dto_shape() -> anyhow::Result<()> {
     assert_eq!(dto.status, "pending");
     assert_eq!(dto.collateral_amount, "1000");
     assert_eq!(dto.principal_amount, "500");
+    assert_eq!(dto.current_debt, "506");
+    assert_eq!(dto.collateral_remaining, "1000");
     assert_eq!(dto.interest_rate, 120);
     assert_eq!(dto.loan_expiration_height, 1_234_567);
     assert_eq!(dto.updated_at_height, PENDING_OFFER_HEIGHT as u64);
@@ -1049,10 +1336,13 @@ async fn offer_details_full_dto_shape() -> anyhow::Result<()> {
     assert_eq!(dto.borrower_nft_asset.len(), 64);
     assert_eq!(dto.lender_nft_asset.len(), 64);
     assert_eq!(dto.protocol_fee_keeper_asset.len(), 64);
-    assert_eq!(dto.utxos.len(), 1);
-    assert_eq!(dto.utxos[0].utxo_type, "active_offer");
-    assert!(dto.utxos[0].spent_txid.is_none());
+    assert_eq!(dto.utxos.len(), 2);
+    assert_eq!(dto.utxos[0].utxo_type, "pending_offer");
+    assert_eq!(dto.utxos[1].utxo_type, "active_offer");
+    assert!(dto.utxos[1].spent_txid.is_none());
     assert!(dto.borrower_principal_utxo.is_none());
+    assert!(dto.vaults.is_empty());
+    assert!(dto.repayments.is_empty());
     assert_eq!(dto.participants.len(), 2);
     assert!(
         dto.participants
@@ -1081,17 +1371,243 @@ async fn active_offer_details_includes_borrower_principal_utxo() -> anyhow::Resu
 
     assert_eq!(dto.id, active_offer.to_string());
     assert_eq!(dto.status, "active");
-    assert_eq!(dto.utxos.len(), 2);
+    assert_eq!(dto.utxos.len(), 3);
 
     let utxo_types: Vec<&str> = dto.utxos.iter().map(|u| u.utxo_type.as_str()).collect();
     assert!(utxo_types.contains(&"active_offer"));
     assert!(utxo_types.contains(&"borrower_principal"));
-    assert!(dto.utxos.iter().all(|u| u.spent_txid.is_none()));
+    assert!(dto.vaults.is_empty());
 
     let principal = dto
         .borrower_principal_utxo
         .expect("active offer should include borrower_principal_utxo");
     assert_eq!(principal.vout, 1);
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn repaid_offer_details_includes_active_vaults() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+    let mut offer = vault_tracking::repaid_offer_model(10, factory_id, 500);
+    let offer_id = seed_offer_row(&pool, &mut offer).await?;
+
+    let repay_txid = vec![0xab; 32];
+    let params = vault_tracking::offer_lending_params(&offer)?;
+    let total = params.offer_parameters.get_total_amount_to_repay();
+    let protocol_fee = params.offer_parameters.get_total_protocol_fee();
+    let lender_amount = total - protocol_fee;
+
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &lending_indexer::models::OfferVaultModel {
+            id: 0,
+            offer_id,
+            vault_type: lending_indexer::models::VaultType::Lender,
+            txid: repay_txid.clone(),
+            vout: 1,
+            amount: lender_amount as i64,
+            already_supplied: params.get_lender_vault_parameters().supply_goal as i64,
+            is_finalized: true,
+            created_at_height: 501,
+            updated_at_height: 501,
+            spent_txid: None,
+            spent_at_height: None,
+        },
+    )
+    .await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &lending_indexer::models::OfferVaultModel {
+            id: 0,
+            offer_id,
+            vault_type: lending_indexer::models::VaultType::ProtocolFee,
+            txid: repay_txid,
+            vout: 2,
+            amount: protocol_fee as i64,
+            already_supplied: params.get_protocol_fee_vault_parameters().supply_goal as i64,
+            is_finalized: true,
+            created_at_height: 501,
+            updated_at_height: 501,
+            spent_txid: None,
+            spent_at_height: None,
+        },
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let raw = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
+    let dto: ExpectedOfferDetailsDto =
+        serde_json::from_value(raw).expect("response must match full DTO shape");
+
+    assert_eq!(dto.status, "repaid");
+    assert_eq!(dto.vaults.len(), 2);
+    assert!(
+        dto.vaults
+            .iter()
+            .any(|vault| vault.vault_type == "lender" && vault.is_finalized && vault.vout == 1)
+    );
+    assert!(
+        dto.vaults
+            .iter()
+            .any(|vault| vault.vault_type == "protocol_fee"
+                && vault.is_finalized
+                && vault.vout == 2)
+    );
+    assert_eq!(dto.vaults[0].amount, lender_amount.to_string());
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn active_offer_details_after_partial_includes_vaults_and_repayment() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+    let (offer_id, active_outpoint, offer) =
+        vault_tracking::seed_trackable_active_offer(&pool, factory_id, 11, 100).await?;
+
+    let (tx, debt_after) = vault_tracking::build_first_partial_repayment_tx(
+        active_outpoint,
+        &offer,
+        vault_tracking::FIRST_PARTIAL_AMOUNT,
+    )?;
+    let mut registry = vault_tracking::load_registry(&pool).await?;
+    vault_tracking::process_tx_through_registry(
+        &pool,
+        &mut registry,
+        &tx,
+        vault_tracking::TRACKABLE_REPAYMENT_HEIGHT,
+    )
+    .await?;
+
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &lending_indexer::models::OfferVaultModel {
+            id: 0,
+            offer_id,
+            vault_type: lending_indexer::models::VaultType::Lender,
+            txid: vec![0xcd; 32],
+            vout: 9,
+            amount: 1,
+            already_supplied: 1,
+            is_finalized: false,
+            created_at_height: 1,
+            updated_at_height: 1,
+            spent_txid: Some(vec![0xee; 32]),
+            spent_at_height: Some(2),
+        },
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let raw = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
+    let dto: ExpectedOfferDetailsDto =
+        serde_json::from_value(raw).expect("response must match full DTO shape");
+
+    assert_eq!(dto.status, "active");
+    assert_eq!(dto.current_debt, debt_after.to_string());
+    assert_eq!(dto.vaults.len(), 2);
+    assert!(dto.vaults.iter().all(|vault| vault.vout != 9));
+    assert!(
+        dto.utxos
+            .iter()
+            .any(|utxo| utxo.utxo_type == "active_offer" && utxo.spent_txid.is_some())
+    );
+    assert!(
+        dto.utxos
+            .iter()
+            .any(|utxo| utxo.utxo_type == "active_offer" && utxo.spent_txid.is_none())
+    );
+    assert_eq!(dto.repayments.len(), 1);
+    assert!(!dto.repayments[0].is_full);
+    assert_eq!(dto.repayments[0].phase, "no_repayments");
+    assert_eq!(
+        dto.repayments[0].amount_repaid,
+        vault_tracking::FIRST_PARTIAL_AMOUNT.to_string()
+    );
+    assert!(dto.withdrawals.is_empty());
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn offer_details_after_lender_claim_includes_withdrawal() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+    let (offer_id, active_outpoint, offer) =
+        vault_tracking::seed_trackable_active_offer(&pool, factory_id, 12, 100).await?;
+
+    let repay_tx = vault_tracking::build_full_repayment_tx(active_outpoint, &offer)?;
+    let repay_txid = repay_tx.txid();
+    let mut registry = vault_tracking::load_registry(&pool).await?;
+    vault_tracking::process_tx_through_registry(
+        &pool,
+        &mut registry,
+        &repay_tx,
+        vault_tracking::TRACKABLE_REPAYMENT_HEIGHT,
+    )
+    .await?;
+
+    let params = vault_tracking::offer_lending_params(&offer)?;
+    let total = params.offer_parameters.get_total_amount_to_repay();
+    let protocol_fee = params.offer_parameters.get_total_protocol_fee();
+    let lender_amount = total - protocol_fee;
+
+    let claim_tx = vault_tracking::build_lender_vault_withdraw_all_tx(
+        OutPoint {
+            txid: repay_txid,
+            vout: 1,
+        },
+        &offer,
+        lender_amount,
+    )?;
+    vault_tracking::process_tx_through_registry(
+        &pool,
+        &mut registry,
+        &claim_tx,
+        vault_tracking::TRACKABLE_REPAYMENT_HEIGHT + 1,
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let raw = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
+    let dto: ExpectedOfferDetailsDto =
+        serde_json::from_value(raw).expect("response must match full DTO shape");
+
+    assert_eq!(dto.status, "claimed");
+    assert!(
+        dto.utxos
+            .iter()
+            .any(|utxo| utxo.utxo_type == "active_offer" && utxo.spent_txid.is_some())
+    );
+    assert!(
+        dto.utxos
+            .iter()
+            .all(|utxo| utxo.utxo_type != "active_offer" || utxo.spent_txid.is_some())
+    );
+    assert!(dto.borrower_principal_utxo.is_none());
+    assert_eq!(dto.withdrawals.len(), 1);
+    assert_eq!(dto.withdrawals[0].vault_type, "lender");
+    assert!(dto.withdrawals[0].is_full);
+    assert_eq!(
+        dto.withdrawals[0].amount_withdrawn,
+        lender_amount.to_string()
+    );
+    assert_eq!(dto.withdrawals[0].vault_amount_after, "0");
+    assert!(dto.vaults.iter().all(|vault| vault.vault_type != "lender"));
 
     server_handle.abort();
     Ok(())
@@ -1117,7 +1633,7 @@ async fn borrower_overview_returns_totals_for_script() -> anyhow::Result<()> {
     );
     assert_eq!(overview["collateral_locked"][0]["amount"], "2000");
     assert_eq!(overview["borrowings"].as_array().map_or(0, Vec::len), 1);
-    assert_eq!(overview["borrowings"][0]["amount"], "1000");
+    assert_eq!(overview["borrowings"][0]["amount"], "1012");
 
     let unknown_wallet = get_json(
         &http,
@@ -1261,7 +1777,7 @@ async fn lender_overview_returns_active_and_repaid_totals() -> anyhow::Result<()
     assert_eq!(overview["active_loans"], 1);
     assert_eq!(overview["to_be_claimed"], 1);
     assert_eq!(overview["supplied_loans"].as_array().map_or(0, Vec::len), 1);
-    assert_eq!(overview["supplied_loans"][0]["amount"], "500");
+    assert_eq!(overview["supplied_loans"][0]["amount"], "506");
     assert_eq!(
         overview["interest_outstanding"]
             .as_array()
@@ -1356,6 +1872,290 @@ async fn lender_offers_returns_paginated_list_for_script() -> anyhow::Result<()>
     .await?;
     assert_eq!(active_only["total"], 1);
     assert_eq!(active_only["items"][0]["id"], active_offer.to_string());
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn borrower_offers_applies_exclude_participant_script() -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, _active_offer) = setup_seeded_api().await?;
+    let http = reqwest::Client::new();
+
+    let without_active_lender = get_json(
+        &http,
+        format!(
+            "{base_url}/borrowers/offers?script_pubkey=52ac&exclude_participant_script=53ac&exclude_participant_role=lender"
+        ),
+    )
+    .await?;
+    assert_eq!(without_active_lender["total"], 1);
+    assert_eq!(
+        without_active_lender["items"][0]["id"],
+        pending_offer.to_string()
+    );
+
+    let invalid = http
+        .get(format!(
+            "{base_url}/borrowers/offers?script_pubkey=52ac&exclude_participant_script=zzzz"
+        ))
+        .send()
+        .await?;
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn lender_offers_applies_exclude_participant_script() -> anyhow::Result<()> {
+    let (base_url, server_handle, active_offer, repaid_offer) = setup_seeded_lender_api().await?;
+    let http = reqwest::Client::new();
+
+    let other_borrower = get_json(
+        &http,
+        format!("{base_url}/lenders/offers?script_pubkey=53ac&exclude_participant_script=99ac"),
+    )
+    .await?;
+    assert_eq!(other_borrower["total"], 2);
+    assert_ids_match_unordered(&other_borrower["items"], &[active_offer, repaid_offer]);
+
+    let own_borrower = get_json(
+        &http,
+        format!("{base_url}/lenders/offers?script_pubkey=53ac&exclude_participant_script=52ac"),
+    )
+    .await?;
+    assert_eq!(own_borrower["total"], 0);
+
+    let invalid = http
+        .get(format!(
+            "{base_url}/lenders/offers?script_pubkey=53ac&exclude_participant_script=zzzz"
+        ))
+        .send()
+        .await?;
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+
+    server_handle.abort();
+    Ok(())
+}
+
+fn seed_protocol_fee_vault(
+    offer_id: i64,
+    txid_byte: u8,
+    amount: i64,
+    is_finalized: bool,
+    spent: bool,
+) -> lending_indexer::models::OfferVaultModel {
+    lending_indexer::models::OfferVaultModel {
+        id: 0,
+        offer_id,
+        vault_type: lending_indexer::models::VaultType::ProtocolFee,
+        txid: vec![txid_byte; 32],
+        vout: 0,
+        amount,
+        already_supplied: amount,
+        is_finalized,
+        created_at_height: 500,
+        updated_at_height: 500,
+        spent_txid: if spent { Some(vec![0xff; 32]) } else { None },
+        spent_at_height: if spent { Some(501) } else { None },
+    }
+}
+
+#[tokio::test]
+#[serial]
+async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_desc()
+-> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
+    let principal_asset = vec![0xaa_u8; 32];
+
+    let mut offer_small = vault_tracking::trackable_offer_model(1, factory_id, 100);
+    offer_small.principal_asset_id = principal_asset.clone();
+    let offer_small_id = seed_offer_row(&pool, &mut offer_small).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_small_id, 0x11, 300, true, false),
+    )
+    .await?;
+
+    let mut offer_big = vault_tracking::trackable_offer_model(2, factory_id, 110);
+    offer_big.principal_asset_id = principal_asset.clone();
+    let offer_big_id = seed_offer_row(&pool, &mut offer_big).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_big_id, 0x22, 900, true, false),
+    )
+    .await?;
+
+    let mut offer_unfinalized = vault_tracking::trackable_offer_model(3, factory_id, 120);
+    offer_unfinalized.principal_asset_id = principal_asset.clone();
+    let offer_unfinalized_id = seed_offer_row(&pool, &mut offer_unfinalized).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_unfinalized_id, 0x33, 5_000, false, false),
+    )
+    .await?;
+
+    let mut offer_spent = vault_tracking::trackable_offer_model(4, factory_id, 130);
+    offer_spent.principal_asset_id = principal_asset.clone();
+    let offer_spent_id = seed_offer_row(&pool, &mut offer_spent).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_spent_id, 0x44, 5_000, true, true),
+    )
+    .await?;
+
+    let mut offer_other_asset = vault_tracking::trackable_offer_model(5, factory_id, 140);
+    offer_other_asset.principal_asset_id = vec![0xbb_u8; 32];
+    let offer_other_asset_id = seed_offer_row(&pool, &mut offer_other_asset).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_other_asset_id, 0x55, 5_000, true, false),
+    )
+    .await?;
+
+    let mut offer_lender_vault = vault_tracking::trackable_offer_model(6, factory_id, 150);
+    offer_lender_vault.principal_asset_id = principal_asset.clone();
+    let offer_lender_vault_id = seed_offer_row(&pool, &mut offer_lender_vault).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &lending_indexer::models::OfferVaultModel {
+            vault_type: lending_indexer::models::VaultType::Lender,
+            ..seed_protocol_fee_vault(offer_lender_vault_id, 0x66, 5_000, true, false)
+        },
+    )
+    .await?;
+
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let principal_asset_hex = "aa".repeat(32);
+    let response = get_json(
+        &http,
+        format!("{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}"),
+    )
+    .await?;
+
+    assert_eq!(response["total_count"], 2);
+    assert_eq!(response["limit"], 50);
+    assert_eq!(response["offset"], 0);
+    assert_eq!(response["total_amount"], "1200");
+    let items = response["items"].as_array().expect("items array");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["amount"], "900");
+    assert_eq!(items[0]["supply_goal"], "900");
+    assert_eq!(items[0]["offer_id"], offer_big_id.to_string());
+    assert_eq!(items[1]["amount"], "300");
+    assert_eq!(items[1]["supply_goal"], "300");
+    assert_eq!(items[1]["offer_id"], offer_small_id.to_string());
+    assert_eq!(items[0]["borrower_nft_asset"], "07".repeat(32));
+    assert_eq!(items[0]["protocol_fee_keeper_asset"], "05".repeat(32));
+    assert_eq!(items[0]["txid"], "22".repeat(32));
+    assert_eq!(items[0]["vout"], 0);
+
+    let first_page = get_json(
+        &http,
+        format!(
+            "{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}&limit=1&offset=0"
+        ),
+    )
+    .await?;
+
+    assert_eq!(first_page["total_count"], 2);
+    assert_eq!(first_page["limit"], 1);
+    assert_eq!(first_page["offset"], 0);
+    assert_eq!(first_page["total_amount"], "1200");
+    let first_page_items = first_page["items"].as_array().expect("items array");
+    assert_eq!(first_page_items.len(), 1);
+    assert_eq!(first_page_items[0]["offer_id"], offer_big_id.to_string());
+
+    let second_page = get_json(
+        &http,
+        format!(
+            "{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}&limit=1&offset=1"
+        ),
+    )
+    .await?;
+
+    assert_eq!(second_page["total_count"], 2);
+    assert_eq!(second_page["limit"], 1);
+    assert_eq!(second_page["offset"], 1);
+    assert_eq!(second_page["total_amount"], "1200");
+    let second_page_items = second_page["items"].as_array().expect("items array");
+    assert_eq!(second_page_items.len(), 1);
+    assert_eq!(second_page_items[0]["offer_id"], offer_small_id.to_string());
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn protocol_fee_vaults_caps_limit_at_maximum() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let principal_asset_hex = "aa".repeat(32);
+    let response = get_json(
+        &http,
+        format!("{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}&limit=500"),
+    )
+    .await?;
+
+    assert_eq!(response["limit"], 100);
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn protocol_fee_vaults_returns_empty_result_when_no_matches() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let principal_asset_hex = "cc".repeat(32);
+    let response = get_json(
+        &http,
+        format!("{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}"),
+    )
+    .await?;
+
+    assert_eq!(response["total_count"], 0);
+    assert_eq!(response["limit"], 50);
+    assert_eq!(response["offset"], 0);
+    assert_eq!(response["total_amount"], "0");
+    assert_eq!(response["items"].as_array().map_or(1, Vec::len), 0);
+
+    server_handle.abort();
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn protocol_fee_vaults_rejects_missing_or_invalid_principal_asset() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let (base_url, server_handle) = start_api(pool).await?;
+    let http = reqwest::Client::new();
+
+    let missing_param = http
+        .get(format!("{base_url}/vaults/protocol-fee"))
+        .send()
+        .await?;
+    assert_eq!(missing_param.status(), StatusCode::BAD_REQUEST);
+
+    let invalid_hex = http
+        .get(format!("{base_url}/vaults/protocol-fee?principal_asset=zz"))
+        .send()
+        .await?;
+    assert_eq!(invalid_hex.status(), StatusCode::BAD_REQUEST);
+    let body: Value = response_json(invalid_hex).await?;
+    assert_eq!(body["error"]["code"], "bad_request");
 
     server_handle.abort();
     Ok(())

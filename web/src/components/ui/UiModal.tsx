@@ -35,17 +35,23 @@ export function UiModal({
   return (
     <Modal.Root {...rootProps}>
       {trigger ? <Modal.Trigger>{trigger}</Modal.Trigger> : null}
-      <Modal.Backdrop isDismissable={isDismissable}>
+      <Modal.Backdrop isDismissable={isDismissable} isKeyboardDismissDisabled={!isDismissable}>
         <Modal.Container size={size} placement={placement}>
           <Modal.Dialog className={dialogClass || undefined}>
             {title || showCloseButton ? (
-              <Modal.Header>
-                {title ? <Modal.Heading>{title}</Modal.Heading> : null}
-                {showCloseButton ? <Modal.CloseTrigger /> : null}
+              <Modal.Header className='flex-row items-center gap-3'>
+                {title ? (
+                  <Modal.Heading className='text-h4 min-w-0 flex-1 font-semibold'>
+                    {title}
+                  </Modal.Heading>
+                ) : null}
+                {showCloseButton ? (
+                  <Modal.CloseTrigger className='static ml-auto size-8 rounded-sm' />
+                ) : null}
               </Modal.Header>
             ) : null}
-            <Modal.Body className='mt-6 px-1 pb-1'>{children}</Modal.Body>
-            {footer ? <Modal.Footer className='mt-6 px-1 pb-1'>{footer}</Modal.Footer> : null}
+            <Modal.Body className='-mx-1 mt-7 p-1'>{children}</Modal.Body>
+            {footer ? <Modal.Footer className='mt-7'>{footer}</Modal.Footer> : null}
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

@@ -15,9 +15,10 @@ import { UiFieldLabel } from '@/components/ui/UiFieldLabel'
 import { UiModal } from '@/components/ui/UiModal'
 import { UiSelect } from '@/components/ui/UiSelect'
 import { UiTextField } from '@/components/ui/UiTextField'
+import { MINUTES_PER_DAY } from '@/constants/blocks'
 import { env } from '@/constants/env'
 import { type ConfigAsset, NETWORK_CONFIG } from '@/constants/network-config'
-import { BPS_DIVISOR } from '@/constants/offers'
+import { BPS_DIVISOR, MAX_LTV } from '@/constants/offers'
 import { useBorrowerAccount } from '@/hooks/useBorrowerAccount'
 import { useCreateOffer } from '@/hooks/useCreateOffer'
 import { useFeeRateSatPerKvb } from '@/hooks/useFeeRate'
@@ -41,10 +42,8 @@ import {
 } from '@/utils/policyAssetDenomination'
 import { selectByLargestFirst } from '@/utils/utxo'
 
-import { MAX_LTV } from '../helpers'
 import LoanMetricsSummary from './LoanMetricsSummary'
 
-const MINUTES_PER_DAY = 1440
 const TERM_OPTIONS = [
   ...(env.VITE_DEMO_MODE
     ? [
@@ -280,7 +279,7 @@ export default function CreateBorrowOfferModal({
   const { denomination } = useAssetDenomination()
   const collateralUnit = getPolicyAssetUnit(denomination, collateralAsset)
   const collateralUsd = useAssetPriceUsd(collateralAsset.id)
-  const { utxos, isLoading: isLoadingUtxos } = usePolicyAssetUtxos(isOpen)
+  const { utxos, isLoading: isLoadingUtxos, error: utxosError } = usePolicyAssetUtxos(isOpen)
   const { factoryState, refetchFactory } = useBorrowerAccount()
   const { createOffer } = useCreateOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
@@ -353,6 +352,7 @@ export default function CreateBorrowOfferModal({
       }
       const collateralUtxos = selectByLargestFirst(utxos, collateralBase + feeBudgetSats)
       if (!collateralUtxos) {
+        if (utxosError) throw utxosError
         throw new Error(
           `Insufficient confirmed ${NETWORK_CONFIG.collateralAsset.symbol} balance for the collateral and a fee reserve of ${formatFeeReserve(feeBudgetSats)}.`,
         )
@@ -377,6 +377,7 @@ export default function CreateBorrowOfferModal({
   }, [
     factoryState,
     utxos,
+    utxosError,
     collateralBase,
     feeBudgetSats,
     runStandardTransactionFlow,

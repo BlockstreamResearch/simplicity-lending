@@ -1,5 +1,5 @@
 use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, PartialInput, PartialOutput, RequiredSignature};
+use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 
@@ -27,6 +27,7 @@ fn default_offer_acceptance_setup(
         principal_amount: 10000,
         loan_expiration_time: current_height + 60,
         principal_interest_rate: 1000,
+        protocol_fee_rate: 1_000,
     };
 
     let (pending_offer_creation_txid, mut offer, pending_offer_parameters) = setup_pending_offer(
@@ -76,7 +77,7 @@ fn accepts_pending_offer_with_one_explicit_principal_input(
 
     ft.add_input(
         PartialInput::new(lender_principal_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     ft.add_output(PartialOutput::new(
@@ -125,7 +126,7 @@ fn accepts_pending_offer_with_one_confidential_principal_input(
 
     ft.add_input(
         PartialInput::new(conf_principal_utxo),
-        RequiredSignature::NativeEcdsa,
+        Some(NativeSignature::Ecdsa),
     );
 
     ft.add_output(PartialOutput::new(
