@@ -8,16 +8,17 @@ import LoanRiskChip from '@/components/LoanRiskChip'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { HIGH_RISK_LTV, MAX_LTV, MAX_LTV_BAR_POSITION, MEDIUM_RISK_LTV } from '@/constants/offers'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
-import { DISPLAY_LOCALE, formatUsd } from '@/utils/format'
+import { formatUsd } from '@/utils/format'
 import type { ActorRole } from '@/utils/offerActions'
 import {
+  formatLtvPercent,
   getLoanRiskLevel,
   getLtvBarPosition,
   getLtvThresholdPrice,
+  getOfferLtv,
   type LoanRiskLevel,
 } from '@/utils/offers'
 
-import { getOfferLtv } from '../helpers'
 import OfferMetric from './OfferMetric'
 
 const MAX_LTV_PERCENT = Math.round(MAX_LTV * 100)
@@ -137,7 +138,7 @@ export default function LoanRisk({ offer, role }: LoanRiskProps) {
                   style={{ left: markerLeft, translate: `-${markerLeft}` }}
                 >
                   {ltv >= 1 && <TriangleExclamationIcon className='size-4' />}
-                  LTV {Math.floor(ltv * 100).toLocaleString(DISPLAY_LOCALE)}%
+                  LTV {formatLtvPercent(ltv)}
                 </div>
               </div>
               <div className='absolute inset-x-1.75 inset-y-0'>

@@ -25,14 +25,13 @@ import {
   splitBlocksDuration,
 } from '@/utils/format'
 import { type ActorRole, type OfferModalAction, resolveOfferAction } from '@/utils/offerActions'
-import { getOfferFeeParams, getOfferTermLeft } from '@/utils/offers'
+import { getLenderPayout, getOfferFeeParams, getOfferTermLeft } from '@/utils/offers'
 import { getOfferPendingTx, isBlockingTxStuck } from '@/utils/pendingTransactions'
 
 import {
   formatBlocksAgo,
   formatLoanTerm,
   getFullRepaymentHeight,
-  getLenderPayout,
   getLenderVaultBalance,
   getLenderWithdrawn,
   getLiquidatedCollateral,

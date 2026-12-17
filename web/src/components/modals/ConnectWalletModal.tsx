@@ -78,14 +78,14 @@ function ModalTitle({
   backDisabled?: boolean
 }) {
   return (
-    <span className='relative flex min-h-7 items-center justify-center text-center'>
+    <span className='relative flex min-h-7 items-center justify-center pl-11 text-center'>
       {onBack && (
         <button
           type='button'
           onClick={onBack}
           disabled={backDisabled}
           aria-label='Back'
-          className='text-muted hover:text-foreground absolute -left-2 flex size-7 items-center justify-center rounded-full transition disabled:opacity-50'
+          className='text-muted hover:text-foreground absolute left-0 flex size-7 items-center justify-center rounded-full transition disabled:opacity-50'
         >
           <ChevronLeftIcon className='size-4' />
         </button>

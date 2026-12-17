@@ -24,7 +24,7 @@ export type OfferAction =
 
 export type OfferModalAction = OfferAction | 'withdraw'
 
-function isOfferExpired(offer: OfferShort, currentBlockHeight: number): boolean {
+export function isOfferExpired(offer: OfferShort, currentBlockHeight: number): boolean {
   return currentBlockHeight > offer.loan_expiration_height
 }
 

@@ -18,12 +18,12 @@ import {
   computeApr,
   computeAprAfterFees,
   getLenderNetInterest,
+  getLenderPayout,
   getProtocolFeeNote,
 } from '@/utils/offers'
 
 import {
   formatLoanTerm,
-  getLenderPayout,
   getLiquidatedCollateral,
   getLoanDurationBlocks,
   getRepaidToLender,

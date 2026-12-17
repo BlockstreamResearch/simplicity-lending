@@ -148,6 +148,8 @@ export default function WithdrawModal({ isOpen, offer, onClose, onSuccess }: Wit
       <div className='text-foreground flex flex-col gap-8'>
         <AmountHeroCard
           label='Withdraw'
+          tooltip='Repayments you can take out now.'
+          caption={`${formatPrincipalAmount(VAULT_MIN_REMAINDER)} stays in the vault until the loan closes.`}
           icon={principalAsset.icon}
           value={offerDetails ? formatAmount(withdrawable, principalAsset.decimals) : '—'}
           unit={principalAsset.symbol}
