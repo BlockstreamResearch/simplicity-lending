@@ -1,5 +1,11 @@
-use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::UTXO;
+use std::str::FromStr;
+
+use simplex::provider::ProviderTrait;
+use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
+use simplex::transaction::{FinalTransaction, PartialOutput, UTXO};
+
+use crate::error::SessionError;
+use crate::session::Session;
 
 #[derive(Debug, Clone)]
 pub struct SelectedUtxos {
@@ -83,6 +89,109 @@ pub fn select_utxos_for_amount(
     }
 
     None
+}
+
+/// What a UTXO the indexer points at has to hold to be the expected one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Holding {
+    /// Anything: the script alone identifies the UTXO.
+    Any,
+    /// Some explicit amount of the asset.
+    Asset(AssetId),
+    /// Exactly one explicit unit of the asset.
+    Nft(AssetId),
+}
+
+impl Holding {
+    fn matches(self, utxo: &UTXO) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Asset(asset_id) => utxo.txout.asset.explicit() == Some(asset_id),
+            Self::Nft(asset_id) => {
+                utxo.txout.asset.explicit() == Some(asset_id)
+                    && utxo.txout.value.explicit() == Some(1)
+            }
+        }
+    }
+}
+
+/// Parses an outpoint the indexer reported.
+pub(crate) fn parse_outpoint(txid: &str, vout: u32) -> Result<OutPoint, SessionError> {
+    let txid = Txid::from_str(txid).map_err(|_| SessionError::InvalidIndexerOutpoint {
+        txid: txid.to_owned(),
+    })?;
+
+    Ok(OutPoint::new(txid, vout))
+}
+
+fn find_utxo(
+    utxos: impl IntoIterator<Item = UTXO>,
+    outpoint: OutPoint,
+    holding: Holding,
+) -> Option<UTXO> {
+    utxos
+        .into_iter()
+        .find(|utxo| utxo.outpoint == outpoint && holding.matches(utxo))
+}
+
+impl Session {
+    /// The UTXO at `outpoint` locked by `script_pubkey`, if it holds `holding`.
+    pub(crate) fn fetch_script_utxo(
+        &self,
+        script_pubkey: &Script,
+        outpoint: OutPoint,
+        holding: Holding,
+    ) -> Result<Option<UTXO>, SessionError> {
+        let utxos = self.provider().fetch_scripthash_utxos(script_pubkey)?;
+
+        Ok(find_utxo(utxos, outpoint, holding))
+    }
+
+    /// The signer's UTXO of `asset_id` at `outpoint`, if it holds `holding`.
+    pub(crate) fn fetch_wallet_utxo(
+        &self,
+        asset_id: AssetId,
+        outpoint: OutPoint,
+        holding: Holding,
+    ) -> Result<Option<UTXO>, SessionError> {
+        let utxos = self.signer().get_utxos_asset(asset_id)?;
+
+        Ok(find_utxo(utxos, outpoint, holding))
+    }
+
+    /// The signer's NFT of `asset_id` at `outpoint`.
+    pub(crate) fn fetch_wallet_nft(
+        &self,
+        asset_id: AssetId,
+        outpoint: OutPoint,
+    ) -> Result<Option<UTXO>, SessionError> {
+        self.fetch_wallet_utxo(asset_id, outpoint, Holding::Nft(asset_id))
+    }
+
+    /// Sends the change of `selection` back to the signer, blinded if any selected UTXO was.
+    pub(crate) fn add_change_output(
+        &self,
+        transaction: &mut FinalTransaction,
+        selection: &SelectedUtxos,
+    ) {
+        if !selection.has_change() {
+            return;
+        }
+
+        let change_output = PartialOutput::new(
+            self.signer().get_address().script_pubkey(),
+            selection.change_amount(),
+            selection.asset_id(),
+        );
+
+        let change_output = if selection.any_confidential() {
+            change_output.with_blinding_key(self.signer().get_blinding_public_key())
+        } else {
+            change_output
+        };
+
+        transaction.add_output(change_output);
+    }
 }
 
 #[cfg(test)]

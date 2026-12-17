@@ -73,11 +73,17 @@ pub enum SessionError {
     )]
     InvalidRepaymentAmount,
 
-    #[error("Offer has an active lender vault: use liquidate_offer_and_claim_lender_vault")]
-    LenderVaultNotEmpty,
+    #[error("Offer has an active lender vault")]
+    ActiveLenderVaultExists,
+
+    #[error("Offer has no active lender vault")]
+    NoActiveLenderVault,
 
     #[error("Indexer returned invalid `{field}` value for offer: {value}")]
     InvalidOfferData { field: &'static str, value: String },
+
+    #[error("Indexer returned an outpoint with invalid txid: {txid}")]
+    InvalidIndexerOutpoint { txid: String },
 
     #[error("Indexer offer parameters do not match the offer creation transaction")]
     OfferParametersMismatch,

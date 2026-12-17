@@ -531,7 +531,7 @@ async fn liquidate_offer_and_claim_lender_vault_returns_loan_not_expired_before_
 
 #[tokio::test]
 #[serial]
-async fn liquidate_offer_and_claim_lender_vault_returns_lender_vault_not_found_without_repayments()
+async fn liquidate_offer_and_claim_lender_vault_returns_no_active_lender_vault_without_repayments()
 -> anyhow::Result<()> {
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
@@ -564,7 +564,7 @@ async fn liquidate_offer_and_claim_lender_vault_returns_lender_vault_not_found_w
         .liquidate_offer_and_claim_lender_vault(&offer_id.to_string())
         .await;
 
-    assert!(matches!(result, Err(SessionError::LenderVaultNotFound)));
+    assert!(matches!(result, Err(SessionError::NoActiveLenderVault)));
 
     server_handle.abort();
     Ok(())
@@ -617,7 +617,7 @@ async fn liquidate_offer_refuses_partially_repaid_offer() -> anyhow::Result<()> 
 
     let result = lender.liquidate_offer(&offer_id.to_string()).await;
 
-    assert!(matches!(result, Err(SessionError::LenderVaultNotEmpty)));
+    assert!(matches!(result, Err(SessionError::ActiveLenderVaultExists)));
 
     server_handle.abort();
     Ok(())

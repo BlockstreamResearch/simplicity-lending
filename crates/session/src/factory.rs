@@ -1,13 +1,13 @@
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
-use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::AssetId;
 use simplex::transaction::partial_input::IssuanceInput;
 use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
 
 use crate::error::SessionError;
 use crate::session::Session;
+use crate::utxo::{Holding, parse_outpoint};
 
 const FACTORY_ISSUING_UTXOS_COUNT: u8 = 2;
 const FACTORY_REISSUANCE_FLAGS: u64 = 0;
@@ -95,24 +95,19 @@ impl Session {
             .ok_or(SessionError::AuthNftUtxoNotFound)?;
 
         let program_utxo = self
-            .provider()
-            .fetch_scripthash_utxos(&factory.get_script_pubkey())?
-            .into_iter()
-            .find(|utxo| {
-                utxo.explicit_asset() == factory_asset_id
-                    && utxo.outpoint.vout == program_outpoint.vout
-                    && utxo.outpoint.txid.to_string() == program_outpoint.txid
-            })
+            .fetch_script_utxo(
+                &factory.get_script_pubkey(),
+                parse_outpoint(&program_outpoint.txid, program_outpoint.vout)?,
+                Holding::Asset(factory_asset_id),
+            )?
             .ok_or(SessionError::FactoryProgramUtxoNotFound)?;
 
         let auth_nft_utxo = self
-            .signer()
-            .get_utxos_asset(factory_asset_id)?
-            .into_iter()
-            .find(|utxo| {
-                utxo.outpoint.vout == auth_outpoint.vout
-                    && utxo.outpoint.txid.to_string() == auth_outpoint.txid
-            })
+            .fetch_wallet_utxo(
+                factory_asset_id,
+                parse_outpoint(&auth_outpoint.txid, auth_outpoint.vout)?,
+                Holding::Any,
+            )?
             .ok_or(SessionError::AuthNftUtxoNotFound)?;
 
         let mut ft = FinalTransaction::new();
