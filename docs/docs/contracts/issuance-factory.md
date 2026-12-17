@@ -8,7 +8,7 @@ The issuance factory is the borrower's account. It is the output that issues the
 
 ## Where it is spent
 
-[Creating an account](../borrower/create-account.md) produces this output and the token that authorizes it. [Publishing an offer](../borrower/create-offer.md) spends both: the factory output is recreated, the token is handed back, and the new assets, including the borrower NFT and the lender NFT, are issued. A second path destroys the factory and burns the token. That removes the account.
+[Creating an account](../borrower/create-account.md) produces this output and the token that authorizes it. [Publishing an offer](../borrower/create-offer.md) spends both: the factory output is recreated, the token is handed back, and the new assets, including the borrower NFT and the lender NFT, are issued. A second path destroys the factory and burns the token. That removes the account. The app does not offer it.
 
 ## Parameters
 

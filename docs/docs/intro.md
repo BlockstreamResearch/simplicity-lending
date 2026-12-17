@@ -21,7 +21,7 @@ The protocol is a demo running on Liquid testnet. It is being actively tested an
 
 The fee is a single rate, fixed for the whole term. The lender receives it minus the protocol's share, which the app sets to 10%. How both rates are stored is in [Offer parameters](./protocol/offer-parameters.md).
 
-Collateral never moves to the counterparty or to the protocol. It sits in a contract output, and a role token in your own wallet is what lets you act on the loan. [Roles](./protocol/roles.md) explains that token. [Actions](./protocol/actions.md) lists what it authorizes.
+While the loan is open, the collateral is held by neither the counterparty nor the protocol. It sits in a contract output, and a role token in your own wallet is what lets you act on the loan. [Roles](./protocol/roles.md) explains that token. [Actions](./protocol/actions.md) lists what it authorizes.
 
 An indexer watches the chain and lists open offers for the app. It only reads: it cannot move funds, and every change still requires a transaction signed by you.
 

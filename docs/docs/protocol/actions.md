@@ -19,10 +19,10 @@ An offer moves through a small set of states. The state decides which action is 
 
 | Action | Role | When | Authorization |
 | --- | --- | --- | --- |
-| [Publish an offer](../borrower/create-offer.md) | Borrower | The borrower has an account | The account mints the two role tokens. The borrower NFT goes to the borrower's wallet. The lender NFT waits in a contract output tied to the offer |
+| [Publish an offer](../borrower/create-offer.md) | Borrower | The borrower has an account | The account's authorization token, which is returned. The transaction issues both role tokens: the borrower NFT goes to the borrower's wallet, and the lender NFT waits in a contract output tied to the offer |
 | [Cancel the offer](../borrower/cancel-offer.md) | Borrower | Pending, whether or not the deadline has passed | Both role tokens. The lender NFT is still in the contract output, so the borrower can cancel without a lender |
 | [Fund the offer](../lender/fund-offer.md) | Lender | Pending, including after the deadline | The lender NFT moves out of the contract output and into the lender's wallet |
-| [Claim the principal](../borrower/claim-principal.md) | Borrower | Active, and again after liquidation if it was never claimed | The principal output created when the offer was funded |
+| [Claim the principal](../borrower/claim-principal.md) | Borrower | Active, and also after liquidation if it was never claimed | The borrower NFT, which is returned |
 | [Repay a part](../borrower/repay.md#repay-a-part) | Borrower | Active. The app offers it once the principal has been claimed | The borrower NFT, which is returned. A share of the collateral is released |
 | [Repay in full](../borrower/repay.md#repay-in-full) | Borrower | Active. The app offers it once the principal has been claimed | The borrower NFT, which the transaction burns. The rest of the collateral is released |
 | [Liquidate](../lender/liquidate.md) | Lender | Active, once the deadline block has been reached | The lender NFT, which the transaction burns. The collateral still in the offer goes to the lender |
