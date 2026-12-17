@@ -47,11 +47,9 @@ mod tests {
         },
         program::SimplexProgram,
     };
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -82,7 +80,7 @@ mod tests {
                 principal_interest_rate: 1_000,
                 protocol_fee_rate: 1_000,
             },
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 

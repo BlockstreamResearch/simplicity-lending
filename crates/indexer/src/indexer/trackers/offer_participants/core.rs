@@ -90,7 +90,7 @@ impl OfferParticipantsTracker {
         self.insert_participant_utxo_tracked(
             sql_tx,
             &participant,
-            "Participant UTXO indexed on offer creation",
+            "Participant Utxo indexed on offer creation",
         )
         .await
     }

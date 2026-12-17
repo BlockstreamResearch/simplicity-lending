@@ -1,4 +1,4 @@
-use simplex::transaction::FinalTransaction;
+use simplex::elements::FinalTransaction;
 
 use super::setup::{
     add_signer_output, assert_finalize_fails, get_collector_utxo,
@@ -6,9 +6,11 @@ use super::setup::{
 };
 
 #[simplex::test]
-fn fails_to_withdraw_with_a_different_key(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
-    let owner = context.random_signer();
+fn fails_to_withdraw_with_a_different_key(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
+    let owner = context.random_wallet();
 
     let initial_amount = 4_000;
     let (fee_collector, asset_id) = setup_fee_collector_with_withdrawal_pubkey(

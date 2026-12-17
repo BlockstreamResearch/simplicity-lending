@@ -3,11 +3,10 @@ use std::str::FromStr;
 
 use lending_contracts::programs::fee_collector::{FeeCollector, FeeCollectorParameters};
 use lending_contracts::programs::program::SimplexProgram;
-use simplex::provider::EsploraProvider;
-use simplex::signer::{Signer, SignerError};
+use simplex::elements::{EsploraProvider, Utxo, Wallet};
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::UTXO;
+use simplex::wallet::WalletError;
 
 use super::pending::{publish, settle_pending};
 use super::tx::{destination_script, finalize_withdrawal, prepare_harvest};
@@ -81,10 +80,10 @@ pub async fn withdraw(ctx: &AppContext, to: Option<&str>) -> Result<(), Harveste
 
 pub(super) fn collector_utxo(
     path: &Path,
-    signer: &Signer,
+    signer: &Wallet,
     collector: &FeeCollector,
     state: &State,
-) -> Result<UTXO, HarvesterError> {
+) -> Result<Utxo, HarvesterError> {
     let saved = state
         .outpoint
         .as_ref()
@@ -108,9 +107,9 @@ pub(super) fn esplora_provider(ctx: &AppContext) -> EsploraProvider {
     )
 }
 
-fn signer(ctx: &AppContext, mnemonic: &str, field: &'static str) -> Result<Signer, HarvesterError> {
+fn signer(ctx: &AppContext, mnemonic: &str, field: &'static str) -> Result<Wallet, HarvesterError> {
     let mnemonic = validate_mnemonic(field, mnemonic)?;
-    Ok(Signer::new(&mnemonic, Box::new(esplora_provider(ctx))))
+    Ok(Wallet::new(&mnemonic, Box::new(esplora_provider(ctx))))
 }
 
 fn validate_mnemonic(field: &'static str, mnemonic: &str) -> Result<String, HarvesterError> {
@@ -121,9 +120,9 @@ fn validate_mnemonic(field: &'static str, mnemonic: &str) -> Result<String, Harv
     Ok(mnemonic.to_owned())
 }
 
-pub(super) fn signer_error(wallet: &'static str, err: SignerError) -> HarvesterError {
+pub(super) fn signer_error(wallet: &'static str, err: WalletError) -> HarvesterError {
     match err {
-        SignerError::NotEnoughFunds(required_fee) => HarvesterError::InsufficientFeeFunds {
+        WalletError::NotEnoughFunds(required_fee) => HarvesterError::InsufficientFeeFunds {
             wallet,
             required_fee,
         },
@@ -131,11 +130,11 @@ pub(super) fn signer_error(wallet: &'static str, err: SignerError) -> HarvesterE
     }
 }
 
-pub(super) fn harvest_signer(ctx: &AppContext) -> Result<Signer, HarvesterError> {
+pub(super) fn harvest_signer(ctx: &AppContext) -> Result<Wallet, HarvesterError> {
     signer(ctx, &ctx.settings.harvest.mnemonic, "harvest.mnemonic")
 }
 
-fn withdraw_signer(ctx: &AppContext) -> Result<Signer, HarvesterError> {
+fn withdraw_signer(ctx: &AppContext) -> Result<Wallet, HarvesterError> {
     signer(ctx, &ctx.settings.withdraw.mnemonic, "withdraw.mnemonic")
 }
 
@@ -199,14 +198,14 @@ fn load_collector(path: &Path) -> Result<Option<State>, HarvesterError> {
 
 #[cfg(test)]
 mod tests {
-    use simplex::signer::SignerError;
+    use simplex::wallet::WalletError;
 
     use super::signer_error;
     use crate::error::HarvesterError;
 
     #[test]
     fn not_enough_funds_reports_the_required_fee() {
-        let error = signer_error("harvest", SignerError::NotEnoughFunds(1_500));
+        let error = signer_error("harvest", WalletError::NotEnoughFunds(1_500));
 
         assert!(matches!(
             error,

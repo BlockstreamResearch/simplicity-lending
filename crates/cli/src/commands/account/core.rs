@@ -1,11 +1,10 @@
 use std::{collections::HashSet, str::FromStr};
 
 use clap::Subcommand;
-use simplex::{
-    simplicityhl::elements::{Address, AssetId, OutPoint},
-    simplicityhl::simplicity::bitcoin::PublicKey,
-    transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput},
-};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+use simplex::simplicityhl::elements::{Address, AssetId, OutPoint};
+use simplex::simplicityhl::simplicity::bitcoin::PublicKey;
+use simplex::transaction::NativeSignature;
 
 use crate::{cli::CliContext, commands::account::AccountCommandError};
 
@@ -59,12 +58,12 @@ pub enum AccountCommand {
         #[arg(long = "amount")]
         amount: u64,
     },
-    /// Split specific UTXO to different parts
+    /// Split specific Utxo to different parts
     SplitUTXO {
-        /// UTXO to split
+        /// Utxo to split
         #[arg(long = "outpoint")]
         outpoint: OutPoint,
-        /// Amounts to split the UTXO into
+        /// Amounts to split the Utxo into
         #[arg(long = "amounts", value_delimiter = ',', num_args = 1..)]
         amounts: Vec<u64>,
     },
@@ -314,11 +313,11 @@ impl Account {
             ));
         }
 
-        println!("Splitting UTXO with {:?} outpoint", outpoint);
+        println!("Splitting Utxo with {:?} outpoint", outpoint);
 
         let receipt = context.signer.broadcast(&ft)?;
 
-        println!("UTXO successfully split!");
+        println!("Utxo successfully split!");
         println!("Broadcast txid: {receipt}");
 
         Ok(())

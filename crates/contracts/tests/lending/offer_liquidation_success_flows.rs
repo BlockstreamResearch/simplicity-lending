@@ -1,6 +1,6 @@
 use lending_contracts::programs::program::SimplexProgram;
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 
@@ -11,8 +11,8 @@ use super::setup::{
 };
 
 pub(super) fn default_offer_liquidation_setup(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -52,10 +52,10 @@ pub(super) fn default_offer_liquidation_setup(
 
 #[simplex::test]
 fn offer_liquidation_succeeds_after_expiration_time(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let lender = context.random_signer();
+    let lender = context.random_wallet();
 
     let (lending_offer, offer_parameters) = default_offer_liquidation_setup(&context, &lender)?;
 
@@ -93,17 +93,17 @@ fn offer_liquidation_succeeds_after_expiration_time(
 
 #[simplex::test]
 fn offer_liquidation_withdraws_lender_vault_after_partial_repayment(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let lender = context.random_signer();
+    let lender = context.random_wallet();
 
     let (mut lending_offer, offer_parameters) = default_offer_liquidation_setup(&context, &lender)?;
 
     partial_repay_offer(
         &context,
         &mut lending_offer,
-        context.get_default_signer(),
+        context.get_default_wallet(),
         3000,
     )?;
 

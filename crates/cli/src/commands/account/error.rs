@@ -1,12 +1,9 @@
-use simplex::{
-    provider::ProviderError,
-    signer::SignerError,
-    simplicityhl::{
-        elements::{OutPoint, hex::DecodeFixedLengthBytesError},
-        simplicity::bitcoin::key::ParsePublicKeyError,
-    },
-    transaction::UtxoError,
-};
+use simplex::provider::ProviderError;
+use simplex::simplicityhl::elements::OutPoint;
+use simplex::simplicityhl::elements::hex::DecodeFixedLengthBytesError;
+use simplex::simplicityhl::simplicity::bitcoin::key::ParsePublicKeyError;
+use simplex::transaction::UtxoError;
+use simplex::wallet::WalletError;
 
 #[derive(thiserror::Error, Debug)]
 pub enum AccountCommandError {
@@ -41,7 +38,7 @@ pub enum AccountCommandError {
     },
 
     #[error(
-        "Split amounts exceed the UTXO amount: UTXO amount = {utxo_amount}, total split amount = {total_amount_to_split}"
+        "Split amounts exceed the Utxo amount: Utxo amount = {utxo_amount}, total split amount = {total_amount_to_split}"
     )]
     AmountsToSplitTooLarge {
         utxo_amount: u64,
@@ -49,7 +46,7 @@ pub enum AccountCommandError {
     },
 
     #[error("Simplex Signer error: {0}")]
-    Signer(#[from] SignerError),
+    Signer(#[from] WalletError),
 
     #[error("Simplex Provider error: {0}")]
     Provider(#[from] ProviderError),
@@ -57,7 +54,7 @@ pub enum AccountCommandError {
     #[error("Hex to array error: {0}")]
     HexToArray(#[from] DecodeFixedLengthBytesError),
 
-    #[error("Simplex UTXO error: {0}")]
+    #[error("Simplex Utxo error: {0}")]
     Utxo(#[from] UtxoError),
 
     #[error("Invalid recipient blinding public key `{key}`: {source}")]

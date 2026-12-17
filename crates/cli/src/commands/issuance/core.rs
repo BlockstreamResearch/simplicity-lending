@@ -1,8 +1,8 @@
 use clap::Subcommand;
 
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::{AssetId, OutPoint};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 use simplex::utils;
 
 use lending_contracts::utils::get_random_seed;
@@ -22,7 +22,7 @@ pub enum IssuanceCommand {
         #[arg(long = "inflation-amount")]
         inflation_amount: Option<u64>,
     },
-    /// Reissue asset using owned reissuance token UTXO
+    /// Reissue asset using owned reissuance token Utxo
     ReissueAsset {
         /// Reissuance token outpoint in txid:vout format
         #[arg(long = "reissuance-outpoint")]

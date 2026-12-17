@@ -1,4 +1,5 @@
-use simplex::{provider::SimplicityNetwork, simplicityhl::elements::AssetId};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::AssetId;
 
 use crate::{
     artifacts::lending::derived_lending::LendingArguments,
@@ -18,7 +19,7 @@ pub struct LendingOfferParameters {
     pub lender_nft_asset_id: AssetId,
     pub protocol_fee_keeper_asset_id: AssetId,
     pub offer_parameters: OfferParameters,
-    pub network: SimplicityNetwork,
+    pub network: ElementsNetwork,
 }
 
 impl LendingOfferParameters {
@@ -112,7 +113,8 @@ impl LendingOfferParameters {
 
 #[cfg(test)]
 mod tests {
-    use simplex::{provider::SimplicityNetwork, simplicityhl::elements::AssetId};
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::AssetId;
 
     use crate::programs::lending::{OfferParameters, calculate_protocol_fee};
 
@@ -136,7 +138,7 @@ mod tests {
                 principal_interest_rate: 1_000, // total_fee = 100, total_protocol_fee = 10
                 protocol_fee_rate: 1_000,
             },
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 

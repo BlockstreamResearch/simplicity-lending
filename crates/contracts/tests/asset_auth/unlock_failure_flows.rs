@@ -1,18 +1,20 @@
 use lending_contracts::programs::asset_auth::{AssetAuthParameters, AssetAuthWitnessParams};
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+
+use simplex::transaction::NativeSignature;
 
 use crate::asset_auth_tests::common::wallet::get_split_utxo_ft;
 
 use super::setup::setup_asset_auth;
 
 fn split_auth_utxo(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     amounts: Vec<u64>,
     asset_auth_parameters: AssetAuthParameters,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let auth_utxo = signer.get_utxos_asset(asset_auth_parameters.asset_id)?[0].clone();
 
@@ -25,10 +27,10 @@ fn split_auth_utxo(
 
 #[simplex::test]
 fn fails_to_unlock_when_auth_input_amount_is_invalid(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let asset_amount = 1000;
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, asset_amount, false)?;

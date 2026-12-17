@@ -1,9 +1,8 @@
 use sqlx::PgPool;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{OutPoint, Txid},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{OutPoint, Txid};
 
 use crate::{
     api::utils::{format_hex, format_offer_id, format_satoshis},
@@ -65,7 +64,7 @@ pub async fn load_offer_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<Of
 }
 
 #[tracing::instrument(
-    name = "Marking offer UTXO as spent in DB",
+    name = "Marking offer Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -91,7 +90,7 @@ pub async fn spend_offer_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark offer UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark offer Utxo as spent: {e:?}");
         e
     })?;
 
@@ -188,7 +187,7 @@ pub async fn fetch_offer(sql_tx: &mut DbTx<'_>, offer_id: i64) -> Result<OfferMo
 pub async fn fetch_offer_parameters(
     sql_tx: &mut DbTx<'_>,
     offer_id: i64,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 ) -> anyhow::Result<LendingOfferParameters> {
     let model = fetch_offer(sql_tx, offer_id).await?;
 
@@ -291,7 +290,7 @@ pub async fn insert_offer_repayment(
 }
 
 #[tracing::instrument(
-    name = "Inserting offer UTXO into DB",
+    name = "Inserting offer Utxo into DB",
     skip(sql_tx, offer_utxo),
     fields(offer_id = %offer_utxo.offer_id, txid = %hex::encode(&offer_utxo.txid), vout = %offer_utxo.vout)
 )]

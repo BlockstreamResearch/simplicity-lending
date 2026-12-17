@@ -5,11 +5,11 @@ use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
 use lending_session::SessionError;
 use serial_test::serial;
-use simplex::provider::SimplicityNetwork;
-use simplex::signer::Signer;
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Wallet,
+};
 use simplex::simplicityhl::elements::{AssetId, Txid};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use utils::{
     FACTORY_ISSUING_UTXOS_COUNT, FACTORY_REISSUANCE_FLAGS, build_session,
@@ -18,8 +18,8 @@ use utils::{
 };
 
 fn issue_only_program_factory_utxo(
-    signer: &Signer,
-    network: SimplicityNetwork,
+    signer: &Wallet,
+    network: ElementsNetwork,
 ) -> anyhow::Result<(AssetId, Txid, i32, Vec<u8>)> {
     let factory = issuance_factory_for_network(network);
     let factory_program_script = factory.get_script_pubkey();
@@ -27,7 +27,7 @@ fn issue_only_program_factory_utxo(
         .get_utxos_asset(network.policy_asset())?
         .into_iter()
         .next()
-        .context("expected at least one policy UTXO for issuance")?;
+        .context("expected at least one policy Utxo for issuance")?;
 
     let mut tx = FinalTransaction::new();
     let issuance = tx.add_issuance_input(
@@ -118,7 +118,7 @@ async fn create_factory_returns_no_policy_utxos_for_unfunded_signer() -> anyhow:
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool).await?;
 
-    let unfunded_signer = context.random_signer();
+    let unfunded_signer = context.random_wallet();
     let session = build_session_with_signer(&context, unfunded_signer, &indexer_url);
     let result = session.create_factory().await;
 
@@ -133,7 +133,7 @@ async fn create_factory_returns_no_policy_utxos_for_unfunded_signer() -> anyhow:
 async fn create_factory_rejects_when_indexer_reports_existing_factory() -> anyhow::Result<()> {
     let (context, pool) = setup_it_context_pool().await?;
 
-    let signer = context.create_signer(&context.get_config().mnemonic);
+    let signer = context.create_wallet(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
     let existing_factory_asset = AssetId::from_byte_array([7_u8; 32]);
     let fake_txid = Txid::from_byte_array([0x11_u8; 32]);
@@ -285,7 +285,7 @@ async fn remove_factory_returns_invalid_state_for_oversized_issuing_utxos_count(
 -> anyhow::Result<()> {
     let (context, pool) = setup_it_context_pool().await?;
 
-    let signer = context.create_signer(&context.get_config().mnemonic);
+    let signer = context.create_wallet(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
     let factory_asset_id = AssetId::from_byte_array([0x13_u8; 32]);
     let fake_txid = Txid::from_byte_array([0x23_u8; 32]);

@@ -2,19 +2,19 @@ use lending_contracts::programs::issuance_factory::IssuanceFactory;
 use lending_contracts::programs::program::SimplexProgram;
 
 use lending_contracts::utils::get_random_seed;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo};
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_issuance_factory;
 
 fn setup_default_assets_issuance(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     ft: &mut FinalTransaction,
     issuing_utxos_count: u8,
     reissuance_flags: u64,
-) -> anyhow::Result<(IssuanceFactory, UTXO)> {
+) -> anyhow::Result<(IssuanceFactory, Utxo)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (factory_asset_id, issuance_factory, _) =
         setup_issuance_factory(context, issuing_utxos_count, reissuance_flags)?;
@@ -39,9 +39,9 @@ fn setup_default_assets_issuance(
 
 #[simplex::test]
 fn issues_new_assets_without_reissuance_tokens_from_the_0_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let mut ft = FinalTransaction::new();
 
@@ -86,10 +86,10 @@ fn issues_new_assets_without_reissuance_tokens_from_the_0_output(
 
 #[simplex::test]
 fn issues_new_assets_without_reissuance_tokens_from_the_2_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let alice = context.get_default_signer();
-    let bob = context.random_signer();
+    let alice = context.get_default_wallet();
+    let bob = context.random_wallet();
 
     let mut ft = FinalTransaction::new();
 
@@ -169,9 +169,9 @@ fn issues_new_assets_without_reissuance_tokens_from_the_2_output(
 
 #[simplex::test]
 fn issues_new_assets_with_reissuance_tokens_from_the_0_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let mut ft = FinalTransaction::new();
 
@@ -225,10 +225,10 @@ fn issues_new_assets_with_reissuance_tokens_from_the_0_output(
 
 #[simplex::test]
 fn issues_new_assets_with_reissuance_tokens_from_the_2_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let alice = context.get_default_signer();
-    let bob = context.random_signer();
+    let alice = context.get_default_wallet();
+    let bob = context.random_wallet();
 
     let mut ft = FinalTransaction::new();
 

@@ -2,10 +2,9 @@ use std::collections::BTreeSet;
 
 use sqlx::PgPool;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Transaction},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{AssetId, Transaction};
 
 use crate::{
     db::DbTx,
@@ -30,7 +29,7 @@ impl TrackerRegistry {
         db_pool: &PgPool,
         protocol_fee_keeper_asset_id: AssetId,
         allowed_protocol_fee_rates: BTreeSet<u16>,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> anyhow::Result<Self> {
         // TODO: move factory parameters to config

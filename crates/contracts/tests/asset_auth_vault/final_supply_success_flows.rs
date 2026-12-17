@@ -1,8 +1,9 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::setup::{
     check_vault_amount, issue_auth_assets, make_confidential, prepare_vault_asset,
@@ -10,7 +11,7 @@ use super::setup::{
 };
 
 fn default_final_vault_supplying_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     with_supplier_asset_burn: bool,
     supply_goal: u64,
 ) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
@@ -40,10 +41,10 @@ fn default_final_vault_supplying_setup(
 
 #[simplex::test]
 fn final_supply_succeeds_with_explicit_input_without_auth_burn(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let supply_goal_amount = 3000;
 
@@ -99,10 +100,10 @@ fn final_supply_succeeds_with_explicit_input_without_auth_burn(
 
 #[simplex::test]
 fn final_supply_succeeds_with_explicit_input_and_auth_burn(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let supply_goal_amount = 3000;
 
@@ -158,10 +159,10 @@ fn final_supply_succeeds_with_explicit_input_and_auth_burn(
 
 #[simplex::test]
 fn final_supply_succeeds_with_confidential_input(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let supply_goal_amount = 3000;
 

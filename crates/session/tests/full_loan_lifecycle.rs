@@ -57,7 +57,7 @@ async fn full_loan_cycle_with_claim_principal_completes_to_claimed() -> anyhow::
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -101,7 +101,7 @@ async fn full_loan_cycle_without_claim_principal_completes_to_claimed() -> anyho
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -169,7 +169,7 @@ async fn expired_active_offer_can_be_liquidated_by_lender() -> anyhow::Result<()
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -211,7 +211,7 @@ async fn claimed_principal_then_expired_offer_can_be_liquidated() -> anyhow::Res
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -256,7 +256,7 @@ async fn same_factory_supports_two_sequential_full_loan_cycles() -> anyhow::Resu
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let mut factory = create_active_factory(&borrower, &pool).await?;
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
@@ -300,7 +300,7 @@ async fn parallel_pending_offers_cancel_one_does_not_block_the_other() -> anyhow
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let mut factory = create_active_factory(&borrower, &pool).await?;
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
@@ -359,7 +359,7 @@ async fn transferred_factory_auth_allows_create_offer_and_remove() -> anyhow::Re
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let factory_owner = build_session(&context, &indexer_url);
-    let borrower = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let borrower = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     fund_policy_output(&factory_owner, borrower.signer(), 1_000_000)?;
 
@@ -407,9 +407,9 @@ async fn remove_factories_interleaved_with_create_offer() -> anyhow::Result<()> 
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let donor_a = build_session_with_signer(&context, context.random_signer(), &indexer_url);
-    let donor_b = build_session_with_signer(&context, context.random_signer(), &indexer_url);
-    let donor_c = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let donor_a = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
+    let donor_b = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
+    let donor_c = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     for donor in [&donor_a, &donor_b, &donor_c] {
         fund_policy_output(&borrower, donor.signer(), 1_000_000)?;

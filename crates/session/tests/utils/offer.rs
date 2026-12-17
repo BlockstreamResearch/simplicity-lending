@@ -16,8 +16,9 @@ use lending_indexer::models::{
 use lending_session::{
     AcceptOfferTx, CreateOfferParams, OfferParameters, Session, select_utxos_for_amount,
 };
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -470,12 +471,12 @@ pub async fn partially_repay_active_offer(
         .fetch_scripthash_utxos(&active_offer.get_script_pubkey())?
         .into_iter()
         .next()
-        .context("active offer UTXO not found")?;
+        .context("active offer Utxo not found")?;
     let borrower_nft_utxo = signer
         .get_utxos_asset(parameters.borrower_nft_asset_id)?
         .into_iter()
         .next()
-        .context("borrower NFT UTXO not found")?;
+        .context("borrower NFT Utxo not found")?;
     let principal_utxos = select_utxos_for_amount(
         signer.get_utxos_asset(parameters.principal_asset_id)?,
         parameters.principal_asset_id,

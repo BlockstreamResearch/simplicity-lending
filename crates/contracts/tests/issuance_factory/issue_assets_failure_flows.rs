@@ -3,20 +3,19 @@ use lending_contracts::{
     utils::get_random_seed,
 };
 
-use simplex::transaction::{
-    FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO,
-    partial_input::IssuanceInput,
-};
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo};
+
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_issuance_factory;
 
 fn setup_default_assets_issuance(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     issuing_utxos_count: u8,
     reissuance_flags: u64,
-) -> anyhow::Result<(FinalTransaction, IssuanceFactory, UTXO)> {
+) -> anyhow::Result<(FinalTransaction, IssuanceFactory, Utxo)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (factory_asset_id, issuance_factory, _) =
         setup_issuance_factory(context, issuing_utxos_count, reissuance_flags)?;
@@ -42,8 +41,10 @@ fn setup_default_assets_issuance(
 }
 
 #[simplex::test]
-fn fails_to_issue_wrong_assets_number(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn fails_to_issue_wrong_assets_number(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
 
     let (mut ft, issuance_factory, issuance_factory_utxo) =
         setup_default_assets_issuance(&context, 3, 0)?;
@@ -93,9 +94,9 @@ fn fails_to_issue_wrong_assets_number(context: simplex::TestContext) -> anyhow::
 
 #[simplex::test]
 fn fails_to_issue_assets_with_reissuance_tokens(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut ft, issuance_factory, issuance_factory_utxo) =
         setup_default_assets_issuance(&context, 2, 0)?;
@@ -152,9 +153,9 @@ fn fails_to_issue_assets_with_reissuance_tokens(
 
 #[simplex::test]
 fn fails_to_issue_assets_without_reissuance_tokens(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut ft, issuance_factory, issuance_factory_utxo) =
         setup_default_assets_issuance(&context, 2, 2)?;

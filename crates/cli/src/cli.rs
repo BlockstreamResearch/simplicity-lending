@@ -1,7 +1,6 @@
 use clap::Parser;
 
-use simplex::provider::{EsploraProvider, SimplicityNetwork};
-use simplex::signer::Signer;
+use simplex::elements::{ElementsNetwork, EsploraProvider, Wallet};
 
 use crate::commands::account::Account;
 use crate::commands::core::Command;
@@ -19,12 +18,12 @@ pub struct Cli {
 }
 
 pub struct CliContext {
-    pub signer: Signer,
+    pub signer: Wallet,
     pub esplora_provider: EsploraProvider,
 }
 
 impl CliContext {
-    pub fn get_network(&self) -> SimplicityNetwork {
+    pub fn get_network(&self) -> ElementsNetwork {
         self.esplora_provider.network
     }
 }
@@ -54,7 +53,7 @@ impl Cli {
         let config = CliConfig::load_config();
 
         let esplora_provider = EsploraProvider::new(config.esplora_url.clone(), config.network);
-        let signer = Signer::new(
+        let signer = Wallet::new(
             &config.mnemonic,
             Box::new(EsploraProvider::new(config.esplora_url, config.network)),
         );

@@ -1,9 +1,5 @@
-use simplex::{
-    program::Program,
-    provider::SimplicityNetwork,
-    simplicityhl::elements::AssetId,
-    transaction::{FinalTransaction, UTXO},
-};
+use simplex::elements::{ElementsNetwork, FinalTransaction, Program, Utxo};
+use simplex::simplicityhl::elements::AssetId;
 
 use crate::artifacts::asset_auth::AssetAuthProgram;
 
@@ -39,7 +35,7 @@ impl AssetAuth {
     pub fn attach_unlocking(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         witness_params: AssetAuthWitnessParams,
     ) {
         self.add_program_input(ft, program_utxo, witness_params.build_witness());
@@ -55,7 +51,7 @@ impl SimplexProgram for AssetAuth {
         self.program.as_ref()
     }
 
-    fn get_network(&self) -> &SimplicityNetwork {
+    fn get_network(&self) -> &ElementsNetwork {
         &self.parameters.network
     }
 }

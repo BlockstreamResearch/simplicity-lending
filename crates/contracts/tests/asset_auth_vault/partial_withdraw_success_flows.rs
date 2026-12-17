@@ -1,8 +1,8 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use super::setup::{
     check_vault_amount, fund_keeper, issue_auth_assets, prepare_vault_asset,
@@ -10,8 +10,8 @@ use super::setup::{
 };
 
 fn default_vault_withdrawing_setup(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     vault_asset_amounts: Vec<u64>,
     supply_goal: u64,
     amount_to_supply: u64,
@@ -43,8 +43,8 @@ fn default_vault_withdrawing_setup(
 }
 
 fn withdraw(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     asset_auth_vault: &AssetAuthVault,
     amount_to_withdraw: u64,
 ) -> anyhow::Result<()> {
@@ -90,10 +90,10 @@ fn withdraw(
 
 #[simplex::test]
 fn partial_withdraw_succeeds_with_one_explicit_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_setup(&context, &keeper, vec![5000], 3000, 1000)?;
@@ -145,10 +145,10 @@ fn partial_withdraw_succeeds_with_one_explicit_output(
 
 #[simplex::test]
 fn partial_withdraw_succeeds_with_several_explicit_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_setup(&context, &keeper, vec![5000], 3000, 1000)?;
@@ -205,10 +205,10 @@ fn partial_withdraw_succeeds_with_several_explicit_outputs(
 
 #[simplex::test]
 fn partial_withdraw_succeeds_with_several_confidential_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_setup(&context, &keeper, vec![5000], 3000, 1000)?;
@@ -270,9 +270,11 @@ fn partial_withdraw_succeeds_with_several_confidential_outputs(
 }
 
 #[simplex::test]
-fn partial_withdraw_succeeds_several_times(context: simplex::TestContext) -> anyhow::Result<()> {
+fn partial_withdraw_succeeds_several_times(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, _) =
         default_vault_withdrawing_setup(&context, &keeper, vec![5000], 3000, 1000)?;

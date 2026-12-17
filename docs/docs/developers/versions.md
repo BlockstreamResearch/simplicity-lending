@@ -9,7 +9,7 @@ These are the versions the repository is built and tested with. [Build](./build.
 | Tool | Version |
 | --- | --- |
 | Rust | 1.91.0 or newer. CI also builds with stable. The Docker images use `rust:1.96`. The workspace edition is 2024. |
-| Simplex | Commit [`1945d11`](https://github.com/BlockstreamResearch/smplx/commit/1945d11b47fff8838c3e99c210133519a9522324) of [smplx](https://github.com/BlockstreamResearch/smplx). The same commit is `SIMPLEX_COMMIT` in CI and in `deployment/Dockerfile.backend`. |
+| Simplex | [0.4.0](https://github.com/BlockstreamResearch/smplx/releases/tag/v0.4.0) of [smplx](https://github.com/BlockstreamResearch/smplx). The same version is the `smplx-std` dependency, the `simplex-version` default of `.github/actions/build-contracts` and `SIMPLEX_VERSION` in `deployment/Dockerfile.backend`. |
 | sqlx-cli | 0.8.0, with the `rustls` and `postgres` features and the default features turned off. |
 | Node.js | 20.19.0 or newer, for the web app. |
 | pnpm | The web app and this site. This site pins pnpm 12.8.1. |

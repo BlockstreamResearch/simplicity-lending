@@ -1,8 +1,8 @@
 use lending_contracts::programs::fee_collector::FeeCollector;
 use lending_contracts::programs::program::SimplexProgram;
 
+use simplex::elements::{FinalTransaction, Utxo};
 use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::{FinalTransaction, UTXO};
 
 use super::common::issuance::issue_asset;
 use super::setup::{
@@ -11,10 +11,10 @@ use super::setup::{
 };
 
 fn setup_deposit(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     initial_amount: u64,
     remaining_amounts: Vec<u64>,
-) -> anyhow::Result<(FeeCollector, AssetId, UTXO)> {
+) -> anyhow::Result<(FeeCollector, AssetId, Utxo)> {
     let (fee_collector, asset_id) =
         setup_fee_collector(context, initial_amount, remaining_amounts)?;
     let collector_utxo = get_collector_utxo(context, &fee_collector)?;
@@ -23,8 +23,10 @@ fn setup_deposit(
 }
 
 #[simplex::test]
-fn fails_to_deposit_zero_additional_amount(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn fails_to_deposit_zero_additional_amount(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let (fee_collector, asset_id, collector_utxo) =
         setup_deposit(&context, initial_amount, vec![])?;
@@ -40,9 +42,9 @@ fn fails_to_deposit_zero_additional_amount(context: simplex::TestContext) -> any
 
 #[simplex::test]
 fn fails_to_deposit_when_continuing_output_script_changes(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let additional_amount = 5_000;
     let (fee_collector, asset_id, collector_utxo) =
@@ -74,9 +76,9 @@ fn fails_to_deposit_when_continuing_output_script_changes(
 
 #[simplex::test]
 fn fails_to_deposit_when_output_index_points_to_a_different_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let extra_utxo_amount = 8_000;
     let additional_amount = 5_000;
@@ -110,9 +112,9 @@ fn fails_to_deposit_when_output_index_points_to_a_different_output(
 
 #[simplex::test]
 fn fails_to_deposit_when_continuing_output_increases_by_less_than_claimed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let additional_amount = 5_000;
     let actual_increase = 1_000;
@@ -146,9 +148,9 @@ fn fails_to_deposit_when_continuing_output_increases_by_less_than_claimed(
 
 #[simplex::test]
 fn fails_to_deposit_when_continuing_output_increases_by_more_than_claimed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let extra_utxo_amount = 5_000;
     let claimed_additional_amount = 1_000;
@@ -176,9 +178,9 @@ fn fails_to_deposit_when_continuing_output_increases_by_more_than_claimed(
 
 #[simplex::test]
 fn fails_to_deposit_when_continuing_output_asset_changes(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let additional_amount = 5_000;
     let expected_continuing_amount = initial_amount + additional_amount;

@@ -1,4 +1,4 @@
-use simplex::signer::SignerError;
+use simplex::wallet::WalletError;
 
 use crate::commands::{
     account::AccountCommandError, factory::FactoryCommandError, issuance::IssuanceCommandError,
@@ -16,7 +16,7 @@ pub enum CliError {
     IssuanceCommand(#[from] IssuanceCommandError),
 
     #[error("Failed to create signer: '{0}'")]
-    Signer(#[from] SignerError),
+    Signer(#[from] WalletError),
 
     #[error("IO error: '{0}'")]
     Io(#[from] std::io::Error),
