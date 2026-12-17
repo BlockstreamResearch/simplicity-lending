@@ -35,7 +35,7 @@ export function UiModal({
   return (
     <Modal.Root {...rootProps}>
       {trigger ? <Modal.Trigger>{trigger}</Modal.Trigger> : null}
-      <Modal.Backdrop isDismissable={isDismissable}>
+      <Modal.Backdrop isDismissable={isDismissable} isKeyboardDismissDisabled={!isDismissable}>
         <Modal.Container size={size} placement={placement}>
           <Modal.Dialog className={dialogClass || undefined}>
             {title || showCloseButton ? (
