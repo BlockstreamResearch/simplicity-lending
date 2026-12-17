@@ -18,7 +18,7 @@ import { factoryQueryKeys } from '@/api/indexer/queryKeys'
 import type { FactoryDetails } from '@/api/indexer/schemas'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { AssetKind, buildAssetContract, contractHashOrEmpty } from '@/lwk/assetContract'
-import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
+import { buildPset } from '@/lwk/psetBuilder'
 import { fetchTransaction, requireTxOut, type UpdatedPset } from '@/lwk/transaction'
 import {
   isConfirmedWalletUtxo,
@@ -34,6 +34,7 @@ import { UNSPENDABLE_TAPROOT_PUBKEY } from '@/simplicity/taproot'
 import { formatFeeReserve } from '@/utils/format'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
+import { getPsetBlinding } from '@/utils/psetBlinding'
 import { sha256 } from '@/utils/sha256'
 import { toUint8, toUint64 } from '@/utils/uint'
 
@@ -130,7 +131,7 @@ export function useBorrowerAccount() {
       lwkNetwork,
     )
     const { contractHash, issuedAssetId, metadata } = await prepareIssuance(feeUtxo.outpoint())
-    const blinding: PsetBlinding = signerType === 'humid' ? 'wallet' : 'local'
+    const blinding = getPsetBlinding(signerType)
 
     const changeAddress = await getChangeAddress()
     const { pset } = buildPset({

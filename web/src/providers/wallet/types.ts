@@ -1,5 +1,6 @@
 import type { Address, EsploraClient, Pset, Transaction, Wollet, WolletDescriptor } from 'lwk_wasm'
 
+import type { ExtensionWallet } from '@/constants/extension-wallets'
 import type { WalletConnector } from '@/lib/wallet-core/connector/types'
 import type { WalletCache } from '@/lib/wallet-core/store/walletCache'
 import type { ConnectionStatus, WalletCoin, WalletType } from '@/lib/wallet-core/types'
@@ -8,9 +9,9 @@ export interface ConnectOptions {
   seedMnemonic?: string
   /** Connect via the experimental SideSwap wallet connect flow instead of Jade/seed. */
   sideswap?: boolean
-  /** Connect the Humid browser extension (signPset flow, not the tx manifest). */
-  humid?: boolean
-  /** Only reattach to a still-live SideSwap session; never start a fresh login request. */
+  /** Connect a browser extension wallet (signPset flow, not the tx manifest). */
+  extension?: ExtensionWallet
+  /** Only reattach to a still-live external wallet session; never start a fresh login request. */
   resumeOnly?: boolean
 }
 
@@ -48,10 +49,10 @@ export interface SavedSession {
   /** Set only for seed-signer sessions — needed to silently reconnect the software signer on reload. */
   seedMnemonic?: string
   sideswap?: boolean
-  humid?: boolean
+  extension?: ExtensionWallet
 }
 
-export type WalletSignerType = 'jade' | 'seed' | 'sideswap' | 'humid'
+export type WalletSignerType = 'jade' | 'seed' | 'sideswap' | ExtensionWallet
 
 // appLink is null for sign requests — the deep-link format for those isn't confirmed yet.
 export interface PendingWalletRequest {

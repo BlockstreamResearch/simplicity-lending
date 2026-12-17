@@ -3,13 +3,14 @@ import { Address, OutPoint, type TxOutSecrets } from 'lwk_wasm'
 import { fetchFeeRateSatPerKvbAbovePending } from '@/api/esplora/fee'
 import { broadcastTx } from '@/api/esplora/methods'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
+import { buildPset } from '@/lwk/psetBuilder'
 import { assertDistinctOutpoints, fetchTransaction, requireTxOut } from '@/lwk/transaction'
 import { isPolicyAssetUtxo, requireWalletUtxo, WALLET_INPUT_RBF_SEQUENCE } from '@/lwk/utxo'
 import { useLwk } from '@/providers/lwk/useLwk'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
+import { getPsetBlinding } from '@/utils/psetBlinding'
 
 export interface ChopUtxoParams {
   fundingOutpoint: string
@@ -100,7 +101,7 @@ export function useUtxoChopper() {
     const walletUtxos = [fundingUtxo, ...feeUtxos]
     const walletOutpoints = [fundingOutpoint, ...feeOutpoints]
     const walletTxs = await Promise.all(walletOutpoints.map(o => fetchTransaction(o)))
-    const blinding: PsetBlinding = signerType === 'humid' ? 'wallet' : 'local'
+    const blinding = getPsetBlinding(signerType)
     const assetChangeAmount = fundingIsLbtc ? 0n : fundingAmount - totalOutputAmount
 
     const changeAddress = await getChangeAddress()

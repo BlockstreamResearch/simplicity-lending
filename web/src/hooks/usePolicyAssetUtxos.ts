@@ -12,13 +12,14 @@ export interface PolicyAssetUtxo {
 interface UsePolicyAssetUtxosResult {
   utxos: PolicyAssetUtxo[]
   isLoading: boolean
+  error: Error | null
 }
 
 export function usePolicyAssetUtxos(enabled: boolean): UsePolicyAssetUtxosResult {
   const { lwkNetwork } = useLwk()
   const { getBlindedWalletUtxos, scriptPubkey } = useWallet()
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['wallet', 'policy-asset-utxos', scriptPubkey],
     enabled,
     staleTime: 0,
@@ -34,5 +35,5 @@ export function usePolicyAssetUtxos(enabled: boolean): UsePolicyAssetUtxosResult
         })),
   })
 
-  return { utxos: data ?? [], isLoading: enabled && isLoading }
+  return { utxos: data ?? [], isLoading: enabled && isLoading, error }
 }

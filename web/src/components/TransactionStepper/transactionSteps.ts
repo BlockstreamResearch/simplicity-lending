@@ -1,3 +1,4 @@
+import { EXTENSION_WALLET_CONFIG, isExtensionWallet } from '@/constants/extension-wallets'
 import type { TransactionStep } from '@/providers/txProgress/types'
 import type { WalletSignerType } from '@/providers/wallet/types'
 
@@ -16,8 +17,11 @@ function getStageLabel(
       if (signerType === 'jade') {
         return { title: 'Sign on Jade', subtitle: 'Confirm the transaction on your device' }
       }
-      if (signerType === 'humid') {
-        return { title: 'Sign in Humid', subtitle: 'Confirm the transaction in the extension' }
+      if (isExtensionWallet(signerType)) {
+        return {
+          title: `Sign in ${EXTENSION_WALLET_CONFIG[signerType].name}`,
+          subtitle: 'Confirm the transaction in the extension',
+        }
       }
       return { title: 'Signing Transaction', subtitle: 'Authorizing with your wallet' }
     case 'finalizing':

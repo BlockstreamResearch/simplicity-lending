@@ -2,7 +2,7 @@ import { Address, OutPoint, type Pset, SimplicityLogLevel, type TxOutSecrets } f
 
 import { fetchFeeRateSatPerKvbAbovePending } from '@/api/esplora/fee'
 import { NETWORK_CONFIG } from '@/constants/network-config'
-import { buildPset, type PsetBlinding } from '@/lwk/psetBuilder'
+import { buildPset } from '@/lwk/psetBuilder'
 import {
   assertDistinctOutpoints,
   assertExplicitAmount,
@@ -32,6 +32,7 @@ import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
 import { getTotalAmountToRepay, getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
+import { getPsetBlinding } from '@/utils/psetBlinding'
 import { toBytes32, toUint32, toUint64 } from '@/utils/uint'
 
 const NFT_AMOUNT = 1n
@@ -172,7 +173,7 @@ export function useLenderVaultWithdrawPart() {
     const vaultChangeAmount = toUint64(lenderVaultAmount - amountToWithdraw, 'vaultChangeAmount')
 
     if (feeUtxos.length === 0) throw new Error('At least one fee UTXO is required')
-    const blinding: PsetBlinding = signerType === 'humid' ? 'wallet' : 'local'
+    const blinding = getPsetBlinding(signerType)
 
     const changeAddress = await getChangeAddress()
     const { pset } = buildPset({
