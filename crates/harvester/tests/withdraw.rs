@@ -2,14 +2,13 @@ mod common;
 
 use lending_harvester::commands::withdraw;
 use lending_harvester::error::HarvesterError;
-use serial_test::serial;
+use sqlx::PgPool;
 
 use common::{TestEnv, VaultSpec, balance, seed_vaults};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn withdraw_moves_the_collector_to_the_destination() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn withdraw_moves_the_collector_to_the_destination(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     seed_vaults(
         &env,
         &[
@@ -31,10 +30,9 @@ async fn withdraw_moves_the_collector_to_the_destination() -> anyhow::Result<()>
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn withdraw_without_a_collector_fails() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn withdraw_without_a_collector_fails(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     let ctx = env.ctx()?;
 
     let error = withdraw(&ctx, None).await.unwrap_err();

@@ -6,15 +6,14 @@ use lending_contracts::utils::get_random_seed;
 use lending_harvester::commands::harvest;
 use lending_harvester::error::HarvesterError;
 use lending_harvester::state::State;
-use serial_test::serial;
 use simplex::simplicityhl::elements::Txid;
+use sqlx::PgPool;
 
 use common::{TestEnv, VaultSpec, fetch_tx, mempool_txids, seed_vaults, wait_in_mempool};
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn harvest_waits_for_the_pending_transaction_in_mempool() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn harvest_waits_for_the_pending_transaction_in_mempool(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     seed_vaults(&env, &[VaultSpec::new(1_000, env.keeper_asset)]).await?;
     let ctx = env.ctx()?;
 
@@ -45,10 +44,9 @@ async fn harvest_waits_for_the_pending_transaction_in_mempool() -> anyhow::Resul
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn vanished_first_harvest_is_replaced() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn vanished_first_harvest_is_replaced(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     seed_vaults(
         &env,
         &[
@@ -82,10 +80,11 @@ async fn vanished_first_harvest_is_replaced() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn a_just_broadcast_transaction_unknown_to_esplora_stays_pending() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn a_just_broadcast_transaction_unknown_to_esplora_stays_pending(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     seed_vaults(&env, &[VaultSpec::new(1_000, env.keeper_asset)]).await?;
     let ctx = env.ctx()?;
     let unknown = Txid::from_byte_array(get_random_seed());

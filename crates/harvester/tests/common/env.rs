@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 
 use super::{
     HARVEST_LBTC_AMOUNT, PRINCIPAL_ASSET_AMOUNT, WITHDRAW_LBTC_AMOUNT, esplora_url, init_tracing,
-    issue_asset, send_lbtc, setup_test_pool, tip_height,
+    issue_asset, send_lbtc, tip_height,
 };
 
 pub struct TestEnv {
@@ -37,10 +37,10 @@ pub struct TestEnv {
 }
 
 impl TestEnv {
-    pub async fn setup() -> anyhow::Result<Self> {
+    /// `pool` is the database `#[sqlx::test]` created for the test.
+    pub async fn setup(pool: PgPool) -> anyhow::Result<Self> {
         init_tracing();
 
-        let pool = setup_test_pool().await?;
         let temp_dir = tempfile::tempdir()?;
         let config_path = temp_dir.path().join("simplex.toml");
         simplex::TestConfig::default().to_file(&config_path)?;

@@ -9,8 +9,8 @@ use lending_harvester::config::{
 };
 use lending_harvester::state::State;
 use lending_indexer::client::IndexerClient;
-use simplex::simplicityhl::elements::{OutPoint, Script, Txid};
 use simplex::elements::Utxo;
+use simplex::simplicityhl::elements::{OutPoint, Script, Txid};
 
 use super::{TestEnv, mine, scripthash_utxos, wait_in_mempool};
 

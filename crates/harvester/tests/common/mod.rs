@@ -2,7 +2,6 @@
 #![allow(dead_code)]
 
 mod chain;
-mod db;
 mod env;
 mod harvester;
 mod indexer;
@@ -10,10 +9,15 @@ mod vaults;
 
 use std::sync::Once;
 
+use sqlx::migrate::Migrator;
+
 pub use chain::*;
-pub use db::setup_test_pool;
 pub use env::TestEnv;
 pub use vaults::*;
+
+/// The indexer's migrations. `#[sqlx::test(migrator = "common::MIGRATOR")]` applies them to the
+/// fresh database it creates for each test, so tests share no indexer state and run in parallel.
+pub static MIGRATOR: Migrator = sqlx::migrate!("../indexer/migrations");
 
 pub const HARVEST_LBTC_AMOUNT: u64 = 100_000;
 pub const WITHDRAW_LBTC_AMOUNT: u64 = 100_000;

@@ -5,18 +5,17 @@ use std::str::FromStr;
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::client::ProtocolFeeVaultsParams;
-use serial_test::serial;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
+use sqlx::PgPool;
 
 use common::{
     HARVEST_LBTC_AMOUNT, PRINCIPAL_ASSET_AMOUNT, TestEnv, VaultSpec, WITHDRAW_LBTC_AMOUNT, balance,
     scripthash_utxos, seed_vaults,
 };
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn environment_is_funded_and_isolated() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn environment_is_funded_and_isolated(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     let policy_asset = env.context.get_network().policy_asset();
 
     assert_eq!(balance(&env.harvest, policy_asset)?, HARVEST_LBTC_AMOUNT);
@@ -48,10 +47,9 @@ async fn environment_is_funded_and_isolated() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn seeded_vaults_match_what_the_harvester_reconstructs() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn seeded_vaults_match_what_the_harvester_reconstructs(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     let seeded = seed_vaults(
         &env,
         &[

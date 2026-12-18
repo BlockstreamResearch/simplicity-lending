@@ -42,7 +42,7 @@ Harvester state is kept in `state.json` (`HARVESTER_STATE_PATH`).
 
 ## Tests
 
-Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. The tests apply the indexer migrations and truncate its tables, so do not point them at a database you need. Then run:
+Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. Each test runs on its own regtest and creates its own database with the indexer migrations (`#[sqlx::test]`), so the role needs the `CREATEDB` privilege; the database in `DATABASE_URL` is left untouched. Then run:
 
 ```bash
 cargo test -p lending-harvester

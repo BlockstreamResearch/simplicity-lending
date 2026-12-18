@@ -1,17 +1,16 @@
 mod common;
 
 use lending_harvester::commands::harvest;
-use serial_test::serial;
+use sqlx::PgPool;
 
 use common::{
     TestEnv, VaultSpec, balance, fetch_tx, issue_asset, mempool_txids, scripthash_utxos,
     seed_vaults,
 };
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn first_harvest_creates_the_collector() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn first_harvest_creates_the_collector(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     let vaults = seed_vaults(
         &env,
         &[
@@ -70,10 +69,9 @@ async fn first_harvest_creates_the_collector() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn harvest_tops_up_the_existing_collector() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn harvest_tops_up_the_existing_collector(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     seed_vaults(
         &env,
         &[
@@ -113,10 +111,9 @@ async fn harvest_tops_up_the_existing_collector() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[serial]
-async fn harvest_skips_invalid_vaults() -> anyhow::Result<()> {
-    let env = TestEnv::setup().await?;
+#[sqlx::test(migrator = "common::MIGRATOR")]
+async fn harvest_skips_invalid_vaults(pool: PgPool) -> anyhow::Result<()> {
+    let env = TestEnv::setup(pool).await?;
     let foreign_keeper = issue_asset(env.funder(), env.funder(), 1)?;
     let vaults = seed_vaults(
         &env,
