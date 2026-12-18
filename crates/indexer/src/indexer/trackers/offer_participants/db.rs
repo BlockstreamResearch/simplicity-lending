@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use simplex::simplicityhl::elements::{OutPoint, Txid};
 
@@ -10,7 +10,7 @@ use crate::{
 
 #[tracing::instrument(name = "Loading all active offer participant UTXOs from DB", skip(db))]
 pub async fn load_participants_utxo_cache(
-    db: &PgPool,
+    db: &mut PgConnection,
 ) -> anyhow::Result<WatchCache<ParticipantWatchEntry>> {
     let participant_rows = sqlx::query_as!(
         OfferParticipantModel,

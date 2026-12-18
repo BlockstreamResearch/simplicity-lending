@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use lending_contracts::programs::lending::{
     LendingOffer, LendingOfferAcceptanceScan, LendingOfferRepaymentScan, LendingOfferSpend,
@@ -30,9 +30,9 @@ pub struct OffersTracker {
 }
 
 impl OffersTracker {
-    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_offer_utxos_cache(db_pool).await?,
+            cache: load_offer_utxos_cache(db).await?,
             network,
         })
     }

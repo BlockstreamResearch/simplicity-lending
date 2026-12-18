@@ -91,7 +91,7 @@ pub async fn spend_offer_vault(
 
 #[tracing::instrument(name = "Loading all active offer vaults from DB", skip(db))]
 pub async fn load_offer_vaults_cache(
-    db: &sqlx::PgPool,
+    db: &mut sqlx::PgConnection,
 ) -> anyhow::Result<WatchCache<VaultWatchEntry>> {
     let rows = sqlx::query_as!(
         OfferVaultModel,

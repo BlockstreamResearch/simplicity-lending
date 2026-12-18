@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use simplex::elements::ElementsNetwork;
@@ -49,9 +49,9 @@ pub struct FactoriesTracker {
 }
 
 impl FactoriesTracker {
-    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_factory_utxos_cache(db_pool).await?,
+            cache: load_factory_utxos_cache(db).await?,
             network,
         })
     }
@@ -158,7 +158,8 @@ impl FactoriesTracker {
                 Ok(FactoryProgramTxEffect::AssetsIssued(factory_id))
             }
             Some(IssuanceFactoryTxKind::FactoryRemoval) => {
-                update_factory_status(sql_tx, factory_id, FactoryStatus::Removed).await?;
+                update_factory_status(sql_tx, factory_id, FactoryStatus::Removed, block_height)
+                    .await?;
                 tracing::info!(
                     %factory_id,
                     %txid,

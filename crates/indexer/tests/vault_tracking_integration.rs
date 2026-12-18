@@ -1,6 +1,5 @@
 mod common;
 
-use common::test_pool;
 use common::vault_tracking::{
     FIRST_PARTIAL_AMOUNT, SECOND_PARTIAL_AMOUNT, TRACKABLE_REPAYMENT_HEIGHT,
     apply_repayment_to_offer, build_first_partial_repayment_tx,
@@ -12,17 +11,15 @@ use common::vault_tracking::{
     explicit_output, fetch_active_vault_rows, fetch_offer_balances, fetch_offer_status,
     fetch_offer_vault_withdrawals, load_registry, offer_lending_params,
     process_tx_through_registry, seed_minimal_factory, seed_trackable_active_offer,
-    seed_trackable_active_offer_with_fee_rate,
+    seed_trackable_active_offer_with_fee_rate, vault_of_type,
 };
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::models::{OfferStatus, UtxoType, VaultType};
-use serial_test::serial;
 use simplex::simplicityhl::elements::OutPoint;
+use sqlx::PgPool;
 
-#[tokio::test]
-#[serial]
-async fn first_full_repayment_creates_finalized_vaults() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn first_full_repayment_creates_finalized_vaults(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, 100).await?;
@@ -70,10 +67,8 @@ async fn first_full_repayment_creates_finalized_vaults() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn second_partial_repayment_supplies_vaults() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn second_partial_repayment_supplies_vaults(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 2, 100).await?;
@@ -168,10 +163,8 @@ async fn second_partial_repayment_supplies_vaults() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_vault_withdraw_all_sets_claimed() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lender_vault_withdraw_all_sets_claimed(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 3, 100).await?;
@@ -228,10 +221,10 @@ async fn lender_vault_withdraw_all_sets_claimed() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_vault_withdrawal_on_liquidation_indexes_full_withdrawal() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lender_vault_withdrawal_on_liquidation_indexes_full_withdrawal(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 20, 100).await?;
@@ -291,11 +284,10 @@ async fn lender_vault_withdrawal_on_liquidation_indexes_full_withdrawal() -> any
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_vault_withdrawal_on_liquidation_without_offer_spend_keeps_offer_active()
--> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lender_vault_withdrawal_on_liquidation_without_offer_spend_keeps_offer_active(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 20, 100).await?;
@@ -362,9 +354,9 @@ async fn lender_vault_withdrawal_on_liquidation_without_offer_spend_keeps_offer_
 /// `junk_vault_type`. The covenants only pin their own positions, so the extra output is valid
 /// and must not be read as a withdrawal of the spent vault.
 async fn second_partial_repayment_with_junk_at_old_vault_script(
+    pool: PgPool,
     junk_vault_type: VaultType,
 ) -> anyhow::Result<()> {
-    let pool = test_pool().await?;
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 2, 100).await?;
@@ -435,34 +427,22 @@ async fn second_partial_repayment_with_junk_at_old_vault_script(
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn second_partial_repayment_ignores_output_at_old_lender_vault_script() -> anyhow::Result<()>
-{
-    second_partial_repayment_with_junk_at_old_vault_script(VaultType::Lender).await
+#[sqlx::test]
+async fn second_partial_repayment_ignores_output_at_old_lender_vault_script(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    second_partial_repayment_with_junk_at_old_vault_script(pool, VaultType::Lender).await
 }
 
-#[tokio::test]
-#[serial]
-async fn second_partial_repayment_ignores_output_at_old_protocol_vault_script() -> anyhow::Result<()>
-{
-    second_partial_repayment_with_junk_at_old_vault_script(VaultType::ProtocolFee).await
+#[sqlx::test]
+async fn second_partial_repayment_ignores_output_at_old_protocol_vault_script(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    second_partial_repayment_with_junk_at_old_vault_script(pool, VaultType::ProtocolFee).await
 }
 
-fn vault_of_type(
-    vaults: &[lending_indexer::models::OfferVaultModel],
-    vault_type: VaultType,
-) -> &lending_indexer::models::OfferVaultModel {
-    vaults
-        .iter()
-        .find(|vault| vault.vault_type == vault_type)
-        .unwrap_or_else(|| panic!("missing {vault_type:?} vault"))
-}
-
-#[tokio::test]
-#[serial]
-async fn first_partial_repayment_creates_unfinalized_vaults() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn first_partial_repayment_creates_unfinalized_vaults(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 4, 100).await?;
@@ -498,10 +478,8 @@ async fn first_partial_repayment_creates_unfinalized_vaults() -> anyhow::Result<
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn partial_that_completes_fee_finalizes_protocol_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn partial_that_completes_fee_finalizes_protocol_vault(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 5, 100).await?;
@@ -573,10 +551,8 @@ async fn partial_that_completes_fee_finalizes_protocol_vault() -> anyhow::Result
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn principal_phase_partial_does_not_spend_protocol_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn principal_phase_partial_does_not_spend_protocol_vault(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 6, 100).await?;
@@ -663,10 +639,8 @@ async fn principal_phase_partial_does_not_spend_protocol_vault() -> anyhow::Resu
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn full_repayment_after_partials_finalizes_lender_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn full_repayment_after_partials_finalizes_lender_vault(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 7, 100).await?;
@@ -753,10 +727,10 @@ async fn full_repayment_after_partials_finalizes_lender_vault() -> anyhow::Resul
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn first_partial_that_covers_full_fee_finalizes_protocol_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn first_partial_that_covers_full_fee_finalizes_protocol_vault(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 8, 100).await?;
@@ -784,10 +758,8 @@ async fn first_partial_that_covers_full_fee_finalizes_protocol_vault() -> anyhow
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_vault_withdraw_part_indexes_withdrawal_history() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lender_vault_withdraw_part_indexes_withdrawal_history(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 9, 100).await?;
@@ -854,10 +826,8 @@ async fn lender_vault_withdraw_part_indexes_withdrawal_history() -> anyhow::Resu
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_vault_withdraw_all_does_not_claim_offer() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn protocol_vault_withdraw_all_does_not_claim_offer(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 10, 100).await?;
@@ -912,10 +882,8 @@ async fn protocol_vault_withdraw_all_does_not_claim_offer() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn batch_withdraw_of_protocol_vaults_indexes_each_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn batch_withdraw_of_protocol_vaults_indexes_each_vault(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
 
     let mut seeded = Vec::new();
@@ -977,10 +945,8 @@ async fn batch_withdraw_of_protocol_vaults_indexes_each_vault() -> anyhow::Resul
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn zero_protocol_fee_offer_tracks_only_lender_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn zero_protocol_fee_offer_tracks_only_lender_vault(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer_with_fee_rate(&pool, factory_id, 30, 100, 0).await?;
@@ -1076,10 +1042,10 @@ async fn zero_protocol_fee_offer_tracks_only_lender_vault() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn zero_protocol_fee_full_repayment_creates_only_lender_vault() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn zero_protocol_fee_full_repayment_creates_only_lender_vault(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer_with_fee_rate(&pool, factory_id, 31, 100, 0).await?;
@@ -1106,13 +1072,12 @@ async fn zero_protocol_fee_full_repayment_creates_only_lender_vault() -> anyhow:
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_fee_vault_is_created_by_first_repayment_with_protocol_share() -> anyhow::Result<()>
-{
+#[sqlx::test]
+async fn protocol_fee_vault_is_created_by_first_repayment_with_protocol_share(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     const INSTALLMENT: u64 = 5;
 
-    let pool = test_pool().await?;
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 32, 100).await?;

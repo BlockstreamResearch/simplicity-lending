@@ -2,22 +2,17 @@
 
 mod common;
 
-use lending_indexer::api::server::run_server;
 use reqwest::StatusCode;
-use serial_test::serial;
-use tokio::net::TcpListener;
+use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::common::api::start_api;
 use crate::common::{
-    factory_model, offer_model, seed_factory_row, seed_offer_row, test_pool,
-    unique_32_bytes_from_uuid,
+    factory_model, offer_model, seed_factory_row, seed_offer_row, unique_32_bytes_from_uuid,
 };
 
-#[tokio::test]
-#[serial]
-async fn serves_domain_proof_only_for_indexed_protocol_assets() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn serves_domain_proof_only_for_indexed_protocol_assets(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
     let mut factory = factory_model(factory_id, 100, unique_32_bytes_from_uuid(factory_id));
     factory.factory_asset_id = vec![0xab; 32];
@@ -28,9 +23,7 @@ async fn serves_domain_proof_only_for_indexed_protocol_assets() -> anyhow::Resul
     offer.lender_nft_asset_id = vec![0xad; 32];
     seed_offer_row(&pool, &mut offer).await?;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let base_url = format!("http://{}", listener.local_addr()?);
-    let server = tokio::spawn(run_server(listener, pool));
+    let (base_url, server) = start_api(pool).await?;
 
     let http = reqwest::Client::new();
     // Factory asset, borrower NFT, and lender NFT are all provable.
@@ -61,6 +54,6 @@ async fn serves_domain_proof_only_for_indexed_protocol_assets() -> anyhow::Resul
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
     }
 
-    server.abort();
+    server.stop().await;
     Ok(())
 }

@@ -1,6 +1,6 @@
 use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{OutPoint, Transaction};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use std::collections::HashMap;
 
 use crate::{
@@ -44,9 +44,9 @@ pub struct VaultsTracker {
 }
 
 impl VaultsTracker {
-    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_offer_vaults_cache(db_pool).await?,
+            cache: load_offer_vaults_cache(db).await?,
             network,
         })
     }
