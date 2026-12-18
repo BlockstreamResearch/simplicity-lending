@@ -1,5 +1,5 @@
 use simplex::simplicityhl::elements::{OutPoint, Transaction, Txid};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use crate::{
     db::{DbTx, txid_from_db_bytes},
@@ -29,15 +29,15 @@ pub struct OfferParticipantsTracker {
 }
 
 impl OfferParticipantsTracker {
-    pub async fn load(db_pool: &PgPool) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_participants_utxo_cache(db_pool).await?,
+            cache: load_participants_utxo_cache(db).await?,
         })
     }
 
     /// The same tracker with its cache loaded from the DB again.
-    pub async fn reloaded(&self, db_pool: &PgPool) -> anyhow::Result<Self> {
-        Self::load(db_pool).await
+    pub async fn reloaded(&self, db: &mut PgConnection) -> anyhow::Result<Self> {
+        Self::load(db).await
     }
 
     pub async fn process_tx_spends(

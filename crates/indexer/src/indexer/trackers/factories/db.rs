@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use simplex::simplicityhl::elements::{OutPoint, Txid};
@@ -14,7 +14,7 @@ use crate::{
 };
 
 #[tracing::instrument(name = "Loading all active factory UTXOs from DB", skip(db))]
-pub async fn load_factory_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<Uuid>> {
+pub async fn load_factory_utxos_cache(db: &mut PgConnection) -> anyhow::Result<WatchCache<Uuid>> {
     let factory_rows = sqlx::query_as!(
         FactoryUtxoModel,
         r#"

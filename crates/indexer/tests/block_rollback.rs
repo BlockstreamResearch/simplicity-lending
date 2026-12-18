@@ -21,9 +21,9 @@ use common::{
 };
 use lending_indexer::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
 use lending_indexer::indexer::{
-    RollbackError, insert_factory, insert_factory_auth_utxo, insert_factory_utxo, insert_offer,
-    insert_offer_utxo, insert_participant_utxo, spend_factory_auth_utxo, spend_factory_utxo,
-    update_factory_status,
+    ChainBlock, RollbackError, get_last_indexed_block, insert_factory, insert_factory_auth_utxo,
+    insert_factory_utxo, insert_offer, insert_offer_utxo, insert_participant_utxo,
+    spend_factory_auth_utxo, spend_factory_utxo, update_factory_status,
 };
 use lending_indexer::models::{
     FactoryAuthModel, FactoryStatus, FactoryUtxoModel, OfferModel, ParticipantType, UtxoType,
@@ -497,6 +497,89 @@ async fn rollback_makes_the_parent_the_last_block_and_notifies() -> anyhow::Resu
             hash: block_hash(BLOCK),
         }
     );
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn replacement_is_rolled_back_and_indexed_in_one_commit() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let mut processor = block_processor(&pool).await?;
+    index_block(&mut processor, PARENT, &[]).await?;
+    index_block(&mut processor, BLOCK, &[]).await?;
+
+    let mut listener = PgListener::connect_with(&pool).await?;
+    listener.listen(INDEXER_EVENTS_CHANNEL).await?;
+
+    processor
+        .replace_block(
+            ChainBlock {
+                height: BLOCK,
+                hash: "replacement".to_owned(),
+                txs: vec![],
+            },
+            &block_hash(PARENT),
+        )
+        .await?;
+
+    assert_eq!(
+        get_last_indexed_block(&pool)
+            .await?
+            .map(|block| (block.height, block.hash)),
+        Some((BLOCK as i64, "replacement".to_owned()))
+    );
+
+    let mut events = Vec::new();
+    for _ in 0..2 {
+        let notification = tokio::time::timeout(Duration::from_secs(5), listener.recv()).await??;
+        events.push(serde_json::from_str::<IndexerEvent>(
+            notification.payload(),
+        )?);
+    }
+    assert_eq!(
+        events,
+        vec![
+            IndexerEvent::BlockReverted {
+                height: BLOCK,
+                hash: block_hash(BLOCK),
+            },
+            IndexerEvent::BlockIndexed { height: BLOCK },
+        ]
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn replacement_on_another_parent_changes_nothing() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let mut processor = block_processor(&pool).await?;
+    index_block(&mut processor, PARENT, &[]).await?;
+    index_block(&mut processor, BLOCK, &[]).await?;
+    let before = dump_indexer_state(&pool).await?;
+
+    let error = processor
+        .replace_block(
+            ChainBlock {
+                height: BLOCK,
+                hash: "replacement".to_owned(),
+                txs: vec![],
+            },
+            "another parent",
+        )
+        .await
+        .expect_err("a replacement on another parent must be refused");
+
+    assert!(
+        matches!(
+            error.downcast_ref::<RollbackError>(),
+            Some(RollbackError::DeepReorg { height: BLOCK })
+        ),
+        "{error:#}"
+    );
+    assert_eq!(dump_indexer_state(&pool).await?, before);
 
     Ok(())
 }

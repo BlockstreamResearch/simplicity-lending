@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use simplex::elements::ElementsNetwork;
 
@@ -34,14 +34,16 @@ impl TrackerRegistry {
         network: ElementsNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> anyhow::Result<Self> {
+        let mut db = db_pool.acquire().await?;
+
         // TODO: move factory parameters to config
         Ok(Self {
-            factories: FactoriesTracker::load(db_pool, network).await?,
-            factory_auths: FactoryAuthsTracker::load(db_pool).await?,
+            factories: FactoriesTracker::load(&mut db, network).await?,
+            factory_auths: FactoryAuthsTracker::load(&mut db).await?,
             factory_creations: FactoryCreationsTracker::new(2, 0, network),
-            vaults: VaultsTracker::load(db_pool, network).await?,
-            offers: OffersTracker::load(db_pool, network).await?,
-            participants: OfferParticipantsTracker::load(db_pool).await?,
+            vaults: VaultsTracker::load(&mut db, network).await?,
+            offers: OffersTracker::load(&mut db, network).await?,
+            participants: OfferParticipantsTracker::load(&mut db).await?,
             creations: OfferCreationsTracker::new(
                 protocol_fee_keeper_asset_id,
                 allowed_protocol_fee_rates,
@@ -51,14 +53,14 @@ impl TrackerRegistry {
         })
     }
 
-    /// Reloads the tracker caches from the DB, which a block rollback leaves stale.
-    /// Call between blocks; on error the current caches are kept.
-    pub async fn reload_caches(&mut self, db_pool: &PgPool) -> anyhow::Result<()> {
-        let factories = self.factories.reloaded(db_pool).await?;
-        let factory_auths = self.factory_auths.reloaded(db_pool).await?;
-        let vaults = self.vaults.reloaded(db_pool).await?;
-        let offers = self.offers.reloaded(db_pool).await?;
-        let participants = self.participants.reloaded(db_pool).await?;
+    /// Reloads the tracker caches from the DB as `db` sees it, which a block rollback leaves
+    /// stale. Call between blocks; on error the current caches are kept.
+    pub async fn reload_caches(&mut self, db: &mut PgConnection) -> anyhow::Result<()> {
+        let factories = self.factories.reloaded(db).await?;
+        let factory_auths = self.factory_auths.reloaded(db).await?;
+        let vaults = self.vaults.reloaded(db).await?;
+        let offers = self.offers.reloaded(db).await?;
+        let participants = self.participants.reloaded(db).await?;
 
         self.factories = factories;
         self.factory_auths = factory_auths;

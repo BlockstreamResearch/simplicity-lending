@@ -3,6 +3,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
+    db::DbTx,
     events::{IndexerEvent, notify_indexer_event},
     indexer::{ChainBlock, RollbackError, db, rollback_block, trackers::TrackerRegistry},
 };
@@ -36,7 +37,9 @@ impl BlockProcessor {
     }
 
     pub async fn reload_caches(&mut self) -> anyhow::Result<()> {
-        self.tracker_registry.reload_caches(&self.db_pool).await
+        let mut db = self.db_pool.acquire().await?;
+
+        self.tracker_registry.reload_caches(&mut db).await
     }
 
     pub async fn record_starting_block(&self, height: u64, hash: &str) -> anyhow::Result<()> {
@@ -53,48 +56,93 @@ impl BlockProcessor {
         fields(block_run_id = %Uuid::new_v4(), height = %block.height)
     )]
     pub async fn process_block(&mut self, block: ChainBlock) -> anyhow::Result<()> {
-        let ChainBlock {
-            height: block_height,
-            hash: block_hash,
-            txs,
-        } = block;
-        let tx_count = txs.len();
-
         let mut sql_tx = self.db_pool.begin().await?;
         self.tracker_registry.begin_block();
 
-        let process_result = async {
-            for tx in txs {
-                self.tracker_registry
-                    .process_tx(&mut sql_tx, &tx, block_height)
-                    .await?;
-            }
-
-            db::record_indexed_block(&mut sql_tx, block_height, &block_hash).await?;
-            db::upsert_sync_state(&mut sql_tx, block_height, block_hash).await?;
-
-            notify_indexer_event(
-                &mut sql_tx,
-                &IndexerEvent::BlockIndexed {
-                    height: block_height,
-                },
-            )
-            .await?;
-
+        let (height, tx_count) = (block.height, block.txs.len());
+        let result = async {
+            self.index_block(&mut sql_tx, block).await?;
             sql_tx.commit().await?;
 
             Ok(())
         }
         .await;
 
-        match process_result {
+        self.finish_block(result, height, tx_count)
+    }
+
+    /// Rolls back the last indexed block and indexes `block`, which replaced it at the same
+    /// height on top of `block_parent`, in one SQL transaction: the DB never shows the
+    /// chain without either of them. The tracker caches are reloaded inside the transaction,
+    /// so after an error they are stale until [`Self::reload_caches`] succeeds.
+    #[tracing::instrument(
+        name = "Replacing block",
+        skip(self, block, block_parent),
+        fields(block_run_id = %Uuid::new_v4(), height = %block.height)
+    )]
+    pub async fn replace_block(
+        &mut self,
+        block: ChainBlock,
+        block_parent: &str,
+    ) -> anyhow::Result<()> {
+        let mut sql_tx = self.db_pool.begin().await?;
+
+        let parent_hash = rollback_block(&mut sql_tx, block.height).await?;
+        if parent_hash != block_parent {
+            return Err(RollbackError::DeepReorg {
+                height: block.height,
+            }
+            .into());
+        }
+
+        self.tracker_registry.reload_caches(&mut sql_tx).await?;
+        self.tracker_registry.begin_block();
+
+        let (height, tx_count) = (block.height, block.txs.len());
+        let result = async {
+            self.index_block(&mut sql_tx, block).await?;
+            sql_tx.commit().await?;
+
+            Ok(())
+        }
+        .await;
+
+        self.finish_block(result, height, tx_count)
+    }
+
+    /// Writes `block` in `sql_tx`, leaving the commit to the caller.
+    async fn index_block(
+        &mut self,
+        sql_tx: &mut DbTx<'_>,
+        block: ChainBlock,
+    ) -> anyhow::Result<()> {
+        let ChainBlock { height, hash, txs } = block;
+
+        for tx in txs {
+            self.tracker_registry
+                .process_tx(sql_tx, &tx, height)
+                .await?;
+        }
+
+        db::record_indexed_block(sql_tx, height, &hash).await?;
+        db::upsert_sync_state(sql_tx, height, hash).await?;
+
+        notify_indexer_event(sql_tx, &IndexerEvent::BlockIndexed { height }).await?;
+
+        Ok(())
+    }
+
+    /// Applies the block's cache changes once its SQL transaction is committed, or drops them.
+    fn finish_block(
+        &mut self,
+        result: anyhow::Result<()>,
+        height: u64,
+        tx_count: usize,
+    ) -> anyhow::Result<()> {
+        match result {
             Ok(()) => {
                 self.tracker_registry.commit_block();
-                tracing::info!(
-                    "Successfully indexed block #{} ({} txs)",
-                    block_height,
-                    tx_count
-                );
+                tracing::info!("Successfully indexed block #{height} ({tx_count} txs)");
                 Ok(())
             }
             Err(error) => {

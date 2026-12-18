@@ -1,5 +1,5 @@
 use simplex::simplicityhl::elements::{OutPoint, Transaction, TxOut, Txid};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
@@ -16,15 +16,15 @@ pub struct FactoryAuthsTracker {
 }
 
 impl FactoryAuthsTracker {
-    pub async fn load(db_pool: &PgPool) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_factory_auth_utxo_cache(db_pool).await?,
+            cache: load_factory_auth_utxo_cache(db).await?,
         })
     }
 
     /// The same tracker with its cache loaded from the DB again.
-    pub async fn reloaded(&self, db_pool: &PgPool) -> anyhow::Result<Self> {
-        Self::load(db_pool).await
+    pub async fn reloaded(&self, db: &mut PgConnection) -> anyhow::Result<Self> {
+        Self::load(db).await
     }
 
     pub async fn process_tx_spends(

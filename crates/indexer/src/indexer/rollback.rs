@@ -13,6 +13,11 @@ pub enum RollbackError {
     NotRevertible { height: u64 },
     #[error("parent of block #{height} is not in the indexed block history")]
     MissingParent { height: u64 },
+    #[error(
+        "block #{height} was replaced by a block on another parent: the reorg is deeper than \
+         the indexed block history"
+    )]
+    DeepReorg { height: u64 },
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }

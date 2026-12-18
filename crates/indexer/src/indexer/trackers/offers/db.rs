@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
 use simplex::elements::ElementsNetwork;
 
@@ -14,7 +14,9 @@ use crate::{
 use lending_contracts::programs::lending::LendingOfferParameters;
 
 #[tracing::instrument(name = "Loading all active offer UTXOs from DB", skip(db))]
-pub async fn load_offer_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<OffersWatchEntry>> {
+pub async fn load_offer_utxos_cache(
+    db: &mut PgConnection,
+) -> anyhow::Result<WatchCache<OffersWatchEntry>> {
     let offer_rows = sqlx::query_as!(
         OfferUtxoModel,
         r#"

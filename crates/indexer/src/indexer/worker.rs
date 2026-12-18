@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use simplex::elements::ElementsNetwork;
+use simplex::{elements::ElementsNetwork, simplicityhl::elements::Block};
 use sqlx::PgPool;
 use tokio::time::{Interval, interval};
 
@@ -15,8 +15,11 @@ use crate::indexer::{
 pub enum StepOutcome {
     /// The block at this height was indexed.
     Indexed(u64),
-    /// The block at this height left the chain and was rolled back. For the starting block
-    /// of an empty DB, the new block at this height is recorded on the next step instead.
+    /// The block at this height left the chain, and the block that replaced it was indexed
+    /// in the same SQL transaction as the rollback.
+    Replaced(u64),
+    /// The starting block of an empty DB, at this height, left the chain. The new block at
+    /// this height is recorded on the next step.
     RolledBack(u64),
     /// Nothing to index: the last indexed block is the chain tip, or above the tip reported
     /// by a lagging Esplora backend.
@@ -28,7 +31,8 @@ pub struct Worker<C: ChainSource> {
     last_indexed_height: u64,
     /// `None` on an empty DB until the starting block is recorded.
     last_indexed_hash: Option<String>,
-    /// Set by a rollback; the tracker caches are reloaded before the next step.
+    /// Set while the tracker caches may hold state the DB doesn't, which a failed block
+    /// replacement leaves; they are reloaded before the next step.
     caches_stale: bool,
     interval: Interval,
     block_processor: BlockProcessor,
@@ -93,7 +97,11 @@ impl<C: ChainSource> Worker<C> {
 
             loop {
                 match self.step_towards(tip_height).await {
-                    Ok(StepOutcome::Indexed(_) | StepOutcome::RolledBack(_)) => {}
+                    Ok(
+                        StepOutcome::Indexed(_)
+                        | StepOutcome::Replaced(_)
+                        | StepOutcome::RolledBack(_),
+                    ) => {}
                     Ok(StepOutcome::UpToDate) => break,
                     Err(error) if is_unrecoverable(&error) => return Err(error),
                     Err(error) => {
@@ -108,8 +116,8 @@ impl<C: ChainSource> Worker<C> {
         }
     }
 
-    /// Makes one step towards the current chain tip: indexes the next block, or rolls back
-    /// the last indexed block when it is no longer in the chain.
+    /// Makes one step towards the current chain tip: indexes the next block, or replaces the
+    /// last indexed block when it is no longer in the chain.
     pub async fn step(&mut self) -> anyhow::Result<StepOutcome> {
         let tip_height = self.chain.tip_height().await?;
 
@@ -138,8 +146,10 @@ impl<C: ChainSource> Worker<C> {
 
         if tip_height == self.last_indexed_height {
             // A block replaced at the same height is only visible through its hash.
-            if self.chain.block_hash_at(self.last_indexed_height).await? != last_hash {
-                return self.rollback_last_block().await;
+            let hash = self.chain.block_hash_at(self.last_indexed_height).await?;
+
+            if hash != last_hash {
+                return self.replace_last_block(hash).await;
             }
 
             return Ok(StepOutcome::UpToDate);
@@ -147,20 +157,14 @@ impl<C: ChainSource> Worker<C> {
 
         let height = self.last_indexed_height + 1;
         let hash = self.chain.block_hash_at(height).await?;
-        let block = self.chain.block(&hash).await?;
-
-        // A hash served for another height (e.g. by a lagging backend) must neither be indexed
-        // nor, through its parent link, roll back a block that is still in the chain.
-        anyhow::ensure!(
-            u64::from(block.header.height) == height,
-            "block {hash} served for height {height} is at height {}",
-            block.header.height
-        );
+        let block = self.fetch_block(height, &hash).await?;
 
         // Comparing hashes at the last height alone races with a reorg between the check and
         // this fetch; the parent link of the fetched block does not.
-        if block.header.prev_blockhash.to_string() != last_hash {
-            return self.rollback_last_block().await;
+        let parent_hash = block.header.prev_blockhash.to_string();
+
+        if parent_hash != last_hash {
+            return self.replace_last_block(parent_hash).await;
         }
 
         self.block_processor
@@ -190,7 +194,23 @@ impl<C: ChainSource> Worker<C> {
         Ok(hash)
     }
 
-    async fn rollback_last_block(&mut self) -> anyhow::Result<StepOutcome> {
+    /// Fetches block `hash`, which the chain serves for `height`.
+    async fn fetch_block(&self, height: u64, hash: &str) -> anyhow::Result<Block> {
+        let block = self.chain.block(hash).await?;
+
+        // A hash served for another height (e.g. by a lagging backend) must neither be indexed
+        // nor, through its parent link, roll back a block that is still in the chain.
+        anyhow::ensure!(
+            u64::from(block.header.height) == height,
+            "block {hash} served for height {height} is at height {}",
+            block.header.height
+        );
+
+        Ok(block)
+    }
+
+    /// Replaces the last indexed block, which left the chain, with block `hash` at its height.
+    async fn replace_last_block(&mut self, hash: String) -> anyhow::Result<StepOutcome> {
         let height = self.last_indexed_height;
 
         // Nothing was indexed on top of the starting block, so it is simply recorded again.
@@ -203,15 +223,26 @@ impl<C: ChainSource> Worker<C> {
             return Ok(StepOutcome::RolledBack(height));
         }
 
-        tracing::warn!(height, "Indexed block left the chain, rolling it back");
+        tracing::warn!(height, %hash, "Indexed block left the chain, replacing it");
 
-        let parent_hash = self.block_processor.rollback_block(height).await?;
+        let block = self.fetch_block(height, &hash).await?;
 
-        self.last_indexed_height = height - 1;
-        self.last_indexed_hash = Some(parent_hash);
         self.caches_stale = true;
+        self.block_processor
+            .replace_block(
+                ChainBlock {
+                    height,
+                    hash: hash.clone(),
+                    txs: block.txdata,
+                },
+                &block.header.prev_blockhash.to_string(),
+            )
+            .await?;
+        self.caches_stale = false;
 
-        Ok(StepOutcome::RolledBack(height))
+        self.last_indexed_hash = Some(hash);
+
+        Ok(StepOutcome::Replaced(height))
     }
 }
 
