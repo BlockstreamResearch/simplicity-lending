@@ -2,8 +2,9 @@ use sqlx::PgPool;
 
 use crate::{db::DbTx, models::IndexedBlockModel};
 
-/// Number of most recent blocks kept in `indexed_blocks`, which bounds the rollback depth.
-pub const REORG_HISTORY_DEPTH: u64 = 6;
+/// How many of the last indexed blocks a reorg can replace: Liquid only ever replaces its tip.
+/// The history keeps just enough to roll that many blocks back.
+pub const MAX_REORG_DEPTH: u64 = 1;
 
 #[tracing::instrument(
     name = "Upserting new sync state into DB",
@@ -37,8 +38,7 @@ pub async fn upsert_sync_state(
     Ok(())
 }
 
-/// Records an indexed block and drops the history (blocks and state snapshots) beyond
-/// [`REORG_HISTORY_DEPTH`].
+/// Records an indexed block and drops the history no rollback can need any more.
 #[tracing::instrument(
     name = "Recording indexed block in DB",
     skip(sql_tx, height, hash),
@@ -64,24 +64,47 @@ pub async fn record_indexed_block(
         e
     })?;
 
-    delete_block_history(sql_tx, 0, height as i64 - REORG_HISTORY_DEPTH as i64).await
+    prune_block_history(sql_tx, height).await
 }
 
-/// Deletes the recorded blocks and state snapshots at heights `from..=to`.
+/// Keeps the last [`MAX_REORG_DEPTH`] blocks, which a reorg can replace, and the parent of
+/// the oldest of them, which rolling them back makes the last indexed block again. The parent
+/// keeps its state snapshots, so a rollback leaves the history as it was before the block.
+async fn prune_block_history(sql_tx: &mut DbTx<'_>, height: u64) -> Result<(), sqlx::Error> {
+    let oldest_kept = height as i64 - MAX_REORG_DEPTH as i64;
+
+    sqlx::query!(
+        r#"
+        WITH
+            blocks AS (DELETE FROM indexed_blocks WHERE height < $1),
+            offers AS (DELETE FROM offer_state_snapshots WHERE height < $1)
+        DELETE FROM factory_state_snapshots WHERE height < $1
+        "#,
+        oldest_kept,
+    )
+    .execute(&mut **sql_tx)
+    .await
+    .map_err(|e| {
+        tracing::error!("Failed to prune block history: {e:?}");
+        e
+    })?;
+
+    Ok(())
+}
+
+/// Deletes the recorded block and state snapshots at `height`.
 pub(crate) async fn delete_block_history(
     sql_tx: &mut DbTx<'_>,
-    from: i64,
-    to: i64,
+    height: u64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"
         WITH
-            blocks AS (DELETE FROM indexed_blocks WHERE height BETWEEN $1 AND $2),
-            offers AS (DELETE FROM offer_state_snapshots WHERE height BETWEEN $1 AND $2)
-        DELETE FROM factory_state_snapshots WHERE height BETWEEN $1 AND $2
+            blocks AS (DELETE FROM indexed_blocks WHERE height = $1),
+            offers AS (DELETE FROM offer_state_snapshots WHERE height = $1)
+        DELETE FROM factory_state_snapshots WHERE height = $1
         "#,
-        from,
-        to
+        height as i64,
     )
     .execute(&mut **sql_tx)
     .await

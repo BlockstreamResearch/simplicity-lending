@@ -3,7 +3,7 @@ mod common;
 use common::db_state::block_hash;
 use common::test_pool;
 use lending_indexer::indexer::{
-    REORG_HISTORY_DEPTH, drop_starting_block, get_last_indexed_block, record_indexed_block,
+    MAX_REORG_DEPTH, drop_starting_block, get_last_indexed_block, record_indexed_block,
     record_starting_block, upsert_sync_state,
 };
 use lending_indexer::models::IndexedBlockModel;
@@ -58,15 +58,15 @@ async fn recorded_block_is_the_last_revertible_block() -> anyhow::Result<()> {
 
 #[tokio::test]
 #[serial]
-async fn history_keeps_only_the_most_recent_blocks() -> anyhow::Result<()> {
+async fn history_keeps_the_revertible_blocks_and_the_parent_of_the_oldest() -> anyhow::Result<()> {
     let pool = test_pool().await?;
-    let last = 100 + REORG_HISTORY_DEPTH + 3;
+    let last = 100 + MAX_REORG_DEPTH + 3;
 
     for height in 100..=last {
         record(&pool, height).await?;
     }
 
-    let expected: Vec<i64> = ((last - REORG_HISTORY_DEPTH + 1)..=last)
+    let expected: Vec<i64> = ((last - MAX_REORG_DEPTH)..=last)
         .map(|height| height as i64)
         .collect();
     assert_eq!(recorded_heights(&pool).await?, expected);

@@ -13,13 +13,14 @@ use common::{
 };
 use lending_indexer::configuration::IndexerSettings;
 use lending_indexer::indexer::{
-    ChainSource, REORG_HISTORY_DEPTH, StepOutcome, Worker, get_last_indexed_block,
+    ChainSource, MAX_REORG_DEPTH, RollbackError, StepOutcome, Worker, get_last_indexed_block,
 };
 use lending_indexer::models::{OfferStatus, UtxoType};
 use serial_test::serial;
 use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Transaction};
 use sqlx::PgPool;
+use std::time::Duration;
 use uuid::Uuid;
 
 /// The block the indexer starts after.
@@ -240,53 +241,18 @@ async fn competing_tx_in_the_replacement_block_wins() -> anyhow::Result<()> {
 
 #[tokio::test]
 #[serial]
-async fn two_block_reorg_rolls_back_both_blocks() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-    let seeded = seed(&pool).await?;
-    let chain = FakeChain::new(BASE);
-    chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
-    chain.push(vec![seeded.first_partial.clone()]);
-    let mut worker = start_worker(&pool, &chain).await?;
-    sync(&mut worker).await?;
-
-    chain.reorg(2, vec![vec![noise(1)], vec![noise(2)], vec![noise(3)]]);
-
-    assert_eq!(
-        sync(&mut worker).await?,
-        vec![
-            StepOutcome::RolledBack(BASE + 2),
-            StepOutcome::RolledBack(BASE + 1),
-            StepOutcome::Indexed(BASE + 1),
-            StepOutcome::Indexed(BASE + 2),
-            StepOutcome::Indexed(BASE + 3)
-        ]
-    );
-    assert_eq!(
-        fetch_offer_status(&pool, seeded.pending_offer_id).await?,
-        OfferStatus::Pending
-    );
-    let repayments: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM offer_repayments")
-        .fetch_one(&pool)
-        .await?;
-    assert_eq!(repayments, 0);
-
-    Ok(())
-}
-
-#[tokio::test]
-#[serial]
 async fn reorg_deeper_than_the_history_stops_indexing() -> anyhow::Result<()> {
     let pool = test_pool().await?;
     seed(&pool).await?;
     let chain = FakeChain::new(BASE);
-    let depth = REORG_HISTORY_DEPTH as u32;
-    for seed in 0..=depth {
+    let depth = MAX_REORG_DEPTH as u32 + 1;
+    for seed in 0..depth {
         chain.push(vec![noise(seed)]);
     }
     let mut worker = start_worker(&pool, &chain).await?;
     sync(&mut worker).await?;
 
-    // Every block the history still has a parent for can be rolled back; the oldest cannot.
+    // The last `MAX_REORG_DEPTH` blocks roll back; the one below has no parent in the history.
     chain.reorg(
         depth as usize,
         (0..depth).map(|seed| vec![noise(100 + seed)]).collect(),
@@ -300,17 +266,51 @@ async fn reorg_deeper_than_the_history_stops_indexing() -> anyhow::Result<()> {
             Err(error) => break error,
         }
     };
-    assert_eq!(rolled_back, depth - 1);
+    assert_eq!(rolled_back, MAX_REORG_DEPTH);
     assert!(
-        error
-            .to_string()
-            .contains("not in the indexed block history"),
+        matches!(
+            error.downcast_ref::<RollbackError>(),
+            Some(RollbackError::MissingParent { .. })
+        ),
         "{error:#}"
     );
 
     let stuck = dump_indexer_state(&pool).await?;
     assert!(worker.step().await.is_err());
     assert_eq!(dump_indexer_state(&pool).await?, stuck);
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn run_stops_when_a_block_cannot_be_rolled_back() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    seed(&pool).await?;
+    let chain = FakeChain::new(BASE);
+    let depth = MAX_REORG_DEPTH as u32 + 1;
+    for seed in 0..depth {
+        chain.push(vec![noise(seed)]);
+    }
+    let mut worker = start_worker(&pool, &chain).await?;
+    sync(&mut worker).await?;
+
+    chain.reorg(
+        depth as usize,
+        (0..depth).map(|seed| vec![noise(100 + seed)]).collect(),
+    );
+
+    let error = tokio::time::timeout(Duration::from_secs(30), worker.run())
+        .await
+        .expect("run returns instead of retrying forever")
+        .expect_err("run stops with the rollback error");
+    assert!(
+        matches!(
+            error.downcast_ref::<RollbackError>(),
+            Some(RollbackError::MissingParent { .. })
+        ),
+        "{error:#}"
+    );
 
     Ok(())
 }

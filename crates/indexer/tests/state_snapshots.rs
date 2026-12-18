@@ -3,8 +3,8 @@ mod common;
 use common::vault_tracking::seed_minimal_factory;
 use common::{seed_pending_offer, test_pool};
 use lending_indexer::indexer::{
-    REORG_HISTORY_DEPTH, record_indexed_block, update_factory_status,
-    update_offer_debt_and_collateral, update_offer_status,
+    MAX_REORG_DEPTH, record_indexed_block, update_factory_status, update_offer_debt_and_collateral,
+    update_offer_status,
 };
 use lending_indexer::models::{FactoryStatus, OfferStatus};
 use serial_test::serial;
@@ -121,9 +121,10 @@ async fn snapshots_are_pruned_with_the_block_history() -> anyhow::Result<()> {
     update_offer_debt_and_collateral(&mut sql_tx, offer_id, 300, 600, 201).await?;
     sql_tx.commit().await?;
 
-    // Recording this block drops the history at or below height 200.
+    // Recording this block keeps the history from the parent of the oldest revertible block:
+    // 201 and up.
     let mut sql_tx = pool.begin().await?;
-    record_indexed_block(&mut sql_tx, 200 + REORG_HISTORY_DEPTH, "hash").await?;
+    record_indexed_block(&mut sql_tx, 201 + MAX_REORG_DEPTH, "hash").await?;
     sql_tx.commit().await?;
 
     let heights: Vec<i64> = offer_snapshots(&pool, offer_id)

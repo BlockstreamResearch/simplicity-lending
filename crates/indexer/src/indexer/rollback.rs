@@ -17,6 +17,14 @@ pub enum RollbackError {
     Db(#[from] sqlx::Error),
 }
 
+impl RollbackError {
+    /// Whether retrying cannot help: the block stays out of the chain while the indexer
+    /// cannot roll it back, so it would keep serving its state.
+    pub fn is_unrecoverable(&self) -> bool {
+        !matches!(self, Self::Db(_))
+    }
+}
+
 /// Reverts everything the last indexed block `height` wrote and makes its parent the last
 /// indexed block. Returns the parent's hash. Tracker caches are not touched and must be
 /// reloaded after the commit.
@@ -43,7 +51,7 @@ pub async fn rollback_block(sql_tx: &mut DbTx<'_>, height: u64) -> Result<String
     restore_snapshots(sql_tx, h).await?;
     unmark_spent_at(sql_tx, h).await?;
 
-    delete_block_history(sql_tx, h, h).await?;
+    delete_block_history(sql_tx, height).await?;
     upsert_sync_state(sql_tx, parent.height as u64, parent.hash.clone()).await?;
 
     notify_indexer_event(

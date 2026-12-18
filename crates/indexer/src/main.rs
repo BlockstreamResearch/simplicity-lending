@@ -30,7 +30,10 @@ async fn main() -> Result<(), std::io::Error> {
                 .await
                 .expect("Failed to start indexer service");
 
-            worker.run().await;
+            if let Err(error) = worker.run().await {
+                tracing::error!("Indexer stopped, manual intervention needed: {error:#}");
+                std::process::exit(1);
+            }
         }
         _ => {
             let address = format!(

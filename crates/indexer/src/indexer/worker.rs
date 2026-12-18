@@ -7,8 +7,8 @@ use tokio::time::{Interval, interval};
 use crate::configuration::IndexerSettings;
 use crate::indexer::trackers::TrackerRegistry;
 use crate::indexer::{
-    AssetRegistration, BlockProcessor, ChainBlock, ChainSource, get_last_indexed_block,
-    get_last_indexed_height,
+    AssetRegistration, BlockProcessor, ChainBlock, ChainSource, RollbackError,
+    get_last_indexed_block, get_last_indexed_height,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +77,9 @@ impl<C: ChainSource> Worker<C> {
         self.last_indexed_height
     }
 
-    pub async fn run(&mut self) {
+    /// Follows the chain tip, retrying failed steps on the next tick. Returns only when the
+    /// indexer cannot go on by itself: a block that left the chain cannot be rolled back.
+    pub async fn run(&mut self) -> anyhow::Result<()> {
         loop {
             self.interval.tick().await;
 
@@ -93,6 +95,7 @@ impl<C: ChainSource> Worker<C> {
                 match self.step_towards(tip_height).await {
                     Ok(StepOutcome::Indexed(_) | StepOutcome::RolledBack(_)) => {}
                     Ok(StepOutcome::UpToDate) => break,
+                    Err(error) if is_unrecoverable(&error) => return Err(error),
                     Err(error) => {
                         tracing::error!(
                             last_indexed_height = self.last_indexed_height,
@@ -210,4 +213,10 @@ impl<C: ChainSource> Worker<C> {
 
         Ok(StepOutcome::RolledBack(height))
     }
+}
+
+fn is_unrecoverable(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<RollbackError>()
+        .is_some_and(RollbackError::is_unrecoverable)
 }
