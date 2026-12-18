@@ -12,7 +12,7 @@ fn op_return_payload(tx: &Transaction) -> Vec<u8> {
 }
 
 fn setup_default_issuance_factory(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<(Txid, IssuanceFactory, IssuanceFactoryParameters)> {
     let provider = context.get_default_provider();
     let issuing_utxos_count = 3;
@@ -32,7 +32,7 @@ fn setup_default_issuance_factory(
 
 #[simplex::test]
 fn creates_issuance_factory_with_creation_metadata(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let (issuance_factory_creation_txid, _, issuance_factory_parameters) =
@@ -59,7 +59,9 @@ fn creates_issuance_factory_with_creation_metadata(
 }
 
 #[simplex::test]
-fn decodes_issuance_factory_creation_metadata(context: simplex::TestContext) -> anyhow::Result<()> {
+fn decodes_issuance_factory_creation_metadata(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let (issuance_factory_creation_txid, _, issuance_factory_parameters) =
         setup_default_issuance_factory(&context)?;

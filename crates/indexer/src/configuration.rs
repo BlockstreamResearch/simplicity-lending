@@ -5,10 +5,8 @@ use std::{
 };
 
 use lending_contracts::utils::MAX_BASIS_POINTS;
-use simplex::{
-    provider::{EsploraProvider, SimplicityNetwork},
-    simplicityhl::elements::AssetId,
-};
+use simplex::elements::{ElementsNetwork, EsploraProvider};
+use simplex::simplicityhl::elements::AssetId;
 
 /// Key of the comma-separated list override, e.g. `INDEXER_INDEXER__ALLOWED_PROTOCOL_FEE_RATES=0,1000`.
 const ALLOWED_PROTOCOL_FEE_RATES_KEY: &str = "indexer.allowed_protocol_fee_rates";
@@ -213,12 +211,12 @@ impl TryFrom<String> for Network {
     }
 }
 
-impl From<Network> for SimplicityNetwork {
+impl From<Network> for ElementsNetwork {
     fn from(value: Network) -> Self {
         match value {
-            Network::Liquid => SimplicityNetwork::Liquid,
-            Network::LiquidTestnet => SimplicityNetwork::LiquidTestnet,
-            Network::Regtest => SimplicityNetwork::default_regtest(),
+            Network::Liquid => ElementsNetwork::Liquid,
+            Network::LiquidTestnet => ElementsNetwork::LiquidTestnet,
+            Network::Regtest => ElementsNetwork::default_regtest(),
         }
     }
 }
@@ -229,7 +227,9 @@ mod tests {
 
     use std::time::Duration;
 
-    use simplex::provider::{ProviderTrait, SimplicityNetwork};
+    use simplex::provider::ProviderTrait;
+
+    use simplex::elements::ElementsNetwork;
 
     use super::{EsploraSettings, Network, Settings};
 
@@ -378,7 +378,7 @@ mod tests {
 
         assert_eq!(provider.esplora_url, "https://example.com/api");
         assert_eq!(provider.timeout, Duration::from_secs(3));
-        assert_eq!(*provider.get_network(), SimplicityNetwork::Liquid);
+        assert_eq!(*provider.get_network(), ElementsNetwork::Liquid);
     }
 
     #[test]
@@ -407,13 +407,13 @@ mod tests {
 
     #[test]
     fn network_into_simplicity_network() {
-        let liquid: SimplicityNetwork = Network::Liquid.into();
-        assert_eq!(liquid, SimplicityNetwork::Liquid);
+        let liquid: ElementsNetwork = Network::Liquid.into();
+        assert_eq!(liquid, ElementsNetwork::Liquid);
 
-        let testnet: SimplicityNetwork = Network::LiquidTestnet.into();
-        assert_eq!(testnet, SimplicityNetwork::LiquidTestnet);
+        let testnet: ElementsNetwork = Network::LiquidTestnet.into();
+        assert_eq!(testnet, ElementsNetwork::LiquidTestnet);
 
-        let regtest: SimplicityNetwork = Network::Regtest.into();
-        assert_eq!(regtest, SimplicityNetwork::default_regtest());
+        let regtest: ElementsNetwork = Network::Regtest.into();
+        assert_eq!(regtest, ElementsNetwork::default_regtest());
     }
 }

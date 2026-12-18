@@ -2,10 +2,9 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Transaction},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{AssetId, Transaction};
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 
@@ -28,7 +27,7 @@ struct ParsedOfferCreation {
 pub struct OfferCreationsTracker {
     protocol_fee_keeper_asset_id: AssetId,
     allowed_protocol_fee_rates: BTreeSet<u16>,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
     asset_registration: Option<AssetRegistration>,
 }
 
@@ -36,7 +35,7 @@ impl OfferCreationsTracker {
     pub fn new(
         protocol_fee_keeper_asset_id: AssetId,
         allowed_protocol_fee_rates: BTreeSet<u16>,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> Self {
         Self {

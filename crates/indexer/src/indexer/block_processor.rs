@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use sqlx::PgPool;
 
-use simplex::provider::{EsploraProvider, ProviderTrait};
+use simplex::elements::EsploraProvider;
+
+use simplex::provider::ProviderTrait;
 
 use uuid::Uuid;
 

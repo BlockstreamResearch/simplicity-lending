@@ -1,18 +1,18 @@
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 
 use lending_contracts::utils::get_random_seed;
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::common::wallet::split_first_signer_utxo;
 
 pub(super) fn setup_issuance_factory(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     issuing_utxos_count: u8,
     reissuance_flags: u64,
 ) -> anyhow::Result<(AssetId, IssuanceFactory, IssuanceFactoryParameters)> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![1000, 5000, 10000]);
 

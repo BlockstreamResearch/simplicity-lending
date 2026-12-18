@@ -1,7 +1,7 @@
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, IssuanceDetails, IssuanceInput, PartialOutput, Program, Utxo,
+};
 use simplex::simplicityhl::elements::{AssetId, Script};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, IssuanceDetails, PartialOutput, UTXO};
-use simplex::{program::Program, provider::SimplicityNetwork};
 
 use crate::artifacts::issuance_factory::IssuanceFactoryProgram;
 use crate::programs::issuance_factory::{IssuanceFactoryParameters, IssuanceFactoryWitnessBranch};
@@ -47,7 +47,7 @@ impl IssuanceFactory {
     pub fn attach_assets_issuance(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         program_issuance_input: IssuanceInput,
     ) -> IssuanceDetails {
         assert!(
@@ -76,7 +76,7 @@ impl IssuanceFactory {
         issuance_details
     }
 
-    pub fn attach_factory_removing(&self, ft: &mut FinalTransaction, program_utxo: UTXO) {
+    pub fn attach_factory_removing(&self, ft: &mut FinalTransaction, program_utxo: Utxo) {
         let issuance_factory_asset = program_utxo.explicit_asset();
 
         let issuance_factory_output_index = ft.n_outputs() as u32;
@@ -115,7 +115,7 @@ impl SimplexProgram for IssuanceFactory {
         self.program.as_ref()
     }
 
-    fn get_network(&self) -> &SimplicityNetwork {
+    fn get_network(&self) -> &ElementsNetwork {
         &self.parameters.network
     }
 }

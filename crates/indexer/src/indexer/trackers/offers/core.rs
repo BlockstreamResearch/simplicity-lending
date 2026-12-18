@@ -3,10 +3,8 @@ use sqlx::PgPool;
 use lending_contracts::programs::lending::{
     LendingOffer, LendingOfferAcceptanceScan, LendingOfferRepaymentScan, LendingOfferSpend,
 };
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{OutPoint, Transaction, Txid},
-};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{OutPoint, Transaction, Txid};
 
 use crate::{
     db::DbTx,
@@ -28,11 +26,11 @@ pub struct OffersWatchEntry {
 
 pub struct OffersTracker {
     cache: WatchCache<OffersWatchEntry>,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl OffersTracker {
-    pub async fn load(db_pool: &PgPool, network: SimplicityNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
             cache: load_offer_utxos_cache(db_pool).await?,
             network,
@@ -141,7 +139,7 @@ impl OffersTracker {
             %offer_id,
             %txid,
             ?outpoint,
-            "Offer UTXO indexed on offer creation"
+            "Offer Utxo indexed on offer creation"
         );
 
         Ok(())
@@ -273,7 +271,7 @@ impl OffersTracker {
                 .await
             }
             _ => {
-                tracing::warn!("Unexpected transition for UTXO type: {:?}", utxo_type);
+                tracing::warn!("Unexpected transition for Utxo type: {:?}", utxo_type);
 
                 Ok(())
             }
@@ -407,7 +405,7 @@ impl OffersTracker {
         spend_offer_utxo(sql_tx, old_outpoint, block_height, txid).await?;
         self.cache.remove(old_outpoint);
 
-        tracing::info!(%offer_id, "Borrower principal UTXO spent");
+        tracing::info!(%offer_id, "Borrower principal Utxo spent");
         Ok(())
     }
 

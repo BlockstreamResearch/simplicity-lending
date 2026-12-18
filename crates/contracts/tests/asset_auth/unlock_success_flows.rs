@@ -1,17 +1,18 @@
 use lending_contracts::programs::asset_auth::AssetAuthWitnessParams;
 use lending_contracts::programs::program::SimplexProgram;
 
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_asset_auth;
 
 #[simplex::test]
 fn unlocks_without_burn_with_one_explicit_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, 1, false)?;
 
@@ -45,10 +46,10 @@ fn unlocks_without_burn_with_one_explicit_output(
 
 #[simplex::test]
 fn unlocks_without_burn_with_multiple_explicit_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, 1, false)?;
 
@@ -92,10 +93,10 @@ fn unlocks_without_burn_with_multiple_explicit_outputs(
 
 #[simplex::test]
 fn unlocks_without_burn_with_confidential_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, 1, false)?;
 
@@ -131,9 +132,11 @@ fn unlocks_without_burn_with_confidential_output(
 }
 
 #[simplex::test]
-fn unlocks_with_burn_with_one_explicit_output(context: simplex::TestContext) -> anyhow::Result<()> {
+fn unlocks_with_burn_with_one_explicit_output(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, 1, true)?;
 
@@ -167,10 +170,10 @@ fn unlocks_with_burn_with_one_explicit_output(context: simplex::TestContext) -> 
 
 #[simplex::test]
 fn unlocks_with_burn_with_multiple_explicit_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth, asset_auth_parameters) = setup_asset_auth(&context, 1, true)?;
 

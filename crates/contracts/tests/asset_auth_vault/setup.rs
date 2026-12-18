@@ -2,20 +2,21 @@ use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVau
 
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
-use simplex::signer::Signer;
+use simplex::elements::{
+    FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo, Wallet,
+};
 use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use super::common::issuance::issue_asset;
 use super::common::wallet::{get_split_utxo_ft, split_first_signer_utxo};
 
 pub(super) fn issue_auth_assets(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     supplier_auth_asset_amount: u64,
     keeper_auth_asset_amount: u64,
 ) -> anyhow::Result<(AssetId, AssetId)> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![1000, 5000, 10000]);
 
@@ -59,11 +60,11 @@ pub(super) fn issue_auth_assets(
 }
 
 pub(super) fn prepare_vault_asset(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     total_vault_asset_amount: u64,
     split_amounts: Vec<u64>,
 ) -> anyhow::Result<AssetId> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let vault_asset_id = issue_asset(context, total_vault_asset_amount)?;
 
@@ -82,10 +83,10 @@ pub(super) fn prepare_vault_asset(
 }
 
 pub(super) fn make_confidential(
-    context: &simplex::TestContext,
-    asset_utxo: UTXO,
+    context: &simplex::elements::TestContext,
+    asset_utxo: Utxo,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let mut ft = FinalTransaction::new();
 
@@ -105,12 +106,12 @@ pub(super) fn make_confidential(
 }
 
 pub(super) fn setup_asset_auth_vault(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     vault_parameters: AssetAuthVaultParameters,
     already_supplied: u64,
 ) -> anyhow::Result<AssetAuthVault> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let vault_asset_utxo = signer.get_utxos_asset(vault_parameters.vault_asset_id)?[0].clone();
     let vault_asset_amount = vault_asset_utxo.explicit_amount();
@@ -150,8 +151,8 @@ pub(super) fn setup_asset_auth_vault(
 }
 
 pub(super) fn setup_withdrawable_on_liquidation_vault(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     liquidation_height: u32,
     with_keeper_asset_burn: bool,
 ) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
@@ -180,11 +181,11 @@ pub(super) fn setup_withdrawable_on_liquidation_vault(
 }
 
 pub(super) fn fund_keeper(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     keeper_asset_id: AssetId,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let keeper_auth_utxo = signer.get_utxos_asset(keeper_asset_id)?[0].clone();
     let policy_utxo = signer.get_utxos_asset(context.get_network().policy_asset())?[0].clone();
@@ -217,11 +218,11 @@ pub(super) fn fund_keeper(
 }
 
 pub(super) fn final_supply(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     asset_auth_vault: &mut AssetAuthVault,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let vault_parameters = *asset_auth_vault.get_parameters();
 
@@ -274,12 +275,12 @@ pub(super) fn final_supply(
 }
 
 pub(super) fn supply(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     asset_auth_vault: &mut AssetAuthVault,
     amount_to_supply: u64,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let vault_parameters = *asset_auth_vault.get_parameters();
 
@@ -326,7 +327,7 @@ pub(super) fn supply(
 }
 
 pub(super) fn check_vault_amount(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     vault: &impl SimplexProgram,
     expected_amount: u64,
 ) -> anyhow::Result<()> {

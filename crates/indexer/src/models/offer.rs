@@ -5,10 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Txid},
-};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{AssetId, Txid};
 
 use crate::models::{ParticipantType, UtxoType};
 
@@ -146,7 +144,7 @@ impl OfferModel {
 
     pub fn to_lending_offer_parameters(
         &self,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> anyhow::Result<LendingOfferParameters> {
         let asset = |bytes: &[u8], field: &str| -> anyhow::Result<AssetId> {
             let raw: [u8; 32] = bytes
@@ -201,7 +199,7 @@ impl OfferModel {
 
     pub fn to_active_lending_offer(
         &self,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> anyhow::Result<LendingOffer> {
         let params = self.to_lending_offer_parameters(network)?;
 
@@ -232,10 +230,8 @@ pub struct OfferModelShort {
 mod tests {
     use super::{OfferModel, OfferStatus};
     use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{AssetId, Txid},
-    };
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{AssetId, Txid};
     use uuid::Uuid;
 
     fn make_offer_params() -> LendingOfferParameters {
@@ -252,7 +248,7 @@ mod tests {
                 principal_interest_rate: 250,
                 protocol_fee_rate: 1_000,
             },
-            network: SimplicityNetwork::LiquidTestnet,
+            network: ElementsNetwork::LiquidTestnet,
         }
     }
 
@@ -308,7 +304,7 @@ mod tests {
         model.current_debt = debt as i64;
 
         let from_model = model
-            .to_active_lending_offer(SimplicityNetwork::LiquidTestnet)
+            .to_active_lending_offer(ElementsNetwork::LiquidTestnet)
             .unwrap();
         let expected = LendingOffer::new_active(params, debt);
 

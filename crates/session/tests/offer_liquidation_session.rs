@@ -25,7 +25,7 @@ async fn liquidate_offer_burns_lender_nft_and_returns_collateral_after_expiratio
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -107,7 +107,7 @@ async fn liquidate_offer_returns_loan_not_expired_before_expiration_height(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -169,7 +169,7 @@ async fn liquidate_offer_fails_on_pending_offer(pool: PgPool) -> anyhow::Result<
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let (offer_id, _) = setup_pending_offer(
         &borrower,
@@ -197,7 +197,7 @@ async fn liquidate_offer_fails_before_expiration(pool: PgPool) -> anyhow::Result
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -235,7 +235,7 @@ async fn borrower_cannot_liquidate_expired_offer(pool: PgPool) -> anyhow::Result
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -278,7 +278,7 @@ async fn liquidate_offer_fails_on_repaid_offer(pool: PgPool) -> anyhow::Result<(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -319,7 +319,7 @@ async fn liquidate_offer_fails_on_claimed_offer(pool: PgPool) -> anyhow::Result<
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -363,7 +363,7 @@ async fn liquidate_offer_fails_when_already_liquidated(pool: PgPool) -> anyhow::
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -411,7 +411,7 @@ async fn liquidate_offer_and_claim_lender_vault_empties_vault_in_one_transaction
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let PartiallyRepaidOffer {
         offer_id,
@@ -476,7 +476,7 @@ async fn liquidate_offer_and_claim_lender_vault_empties_vault_in_one_transaction
                     .get_script_pubkey()
             )?
             .is_empty(),
-        "active lender vault UTXO must be spent by the liquidation"
+        "active lender vault Utxo must be spent by the liquidation"
     );
     assert!(
         lender
@@ -509,7 +509,7 @@ async fn liquidate_offer_and_claim_lender_vault_returns_loan_not_expired_before_
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let PartiallyRepaidOffer { offer_id, .. } =
         setup_partially_repaid_offer(&borrower, &lender, &pool).await?;
@@ -531,7 +531,7 @@ async fn liquidate_offer_and_claim_lender_vault_returns_no_active_lender_vault_w
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -601,7 +601,7 @@ async fn liquidate_offer_refuses_partially_repaid_offer(pool: PgPool) -> anyhow:
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let PartiallyRepaidOffer {
         offer_id, offer, ..
@@ -624,7 +624,7 @@ async fn borrower_cannot_liquidate_offer_and_claim_lender_vault(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let PartiallyRepaidOffer {
         offer_id, offer, ..
@@ -696,7 +696,7 @@ async fn setup_partially_repaid_offer(
 }
 
 fn mine_past_loan_expiration(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &OfferCreation,
 ) -> anyhow::Result<()> {
     context

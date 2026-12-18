@@ -1,4 +1,4 @@
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::ElementsNetwork;
 
 pub const MNEMONIC_ENV_KEY: &str = "MNEMONIC";
 pub const ESPLORA_URL_ENV_KEY: &str = "ESPLORA_URL";
@@ -8,7 +8,7 @@ pub const NETWORK_ENV_KEY: &str = "NETWORK";
 pub struct CliConfig {
     pub mnemonic: String,
     pub esplora_url: String,
-    pub network: SimplicityNetwork,
+    pub network: ElementsNetwork,
 }
 
 impl CliConfig {
@@ -50,12 +50,12 @@ impl TryFrom<String> for ConfigNetwork {
     }
 }
 
-impl From<ConfigNetwork> for SimplicityNetwork {
+impl From<ConfigNetwork> for ElementsNetwork {
     fn from(value: ConfigNetwork) -> Self {
         match value {
-            ConfigNetwork::Liquid => SimplicityNetwork::Liquid,
-            ConfigNetwork::LiquidTestnet => SimplicityNetwork::LiquidTestnet,
-            ConfigNetwork::ElementsRegtest => SimplicityNetwork::default_regtest(),
+            ConfigNetwork::Liquid => ElementsNetwork::Liquid,
+            ConfigNetwork::LiquidTestnet => ElementsNetwork::LiquidTestnet,
+            ConfigNetwork::ElementsRegtest => ElementsNetwork::default_regtest(),
         }
     }
 }

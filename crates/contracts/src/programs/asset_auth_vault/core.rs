@@ -1,13 +1,9 @@
-use simplex::{
-    program::Program,
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{LockTime, Sequence},
-    transaction::{FinalTransaction, PartialInput, UTXO},
-};
+use simplex::elements::{ElementsNetwork, FinalTransaction, PartialInput, Program, Utxo};
+use simplex::simplicityhl::elements::{LockTime, Sequence};
 
 use crate::artifacts::asset_auth_vault::AssetAuthVaultProgram;
 use crate::programs::asset_auth_vault::{AssetAuthVaultParameters, AssetAuthVaultWitnessBranch};
-use crate::programs::program::SimplexProgram;
+use crate::programs::program::{SimplexProgram, require_locktime};
 
 pub struct AssetAuthVaultStorage {
     pub is_active: bool,
@@ -119,7 +115,7 @@ impl AssetAuthVault {
     pub fn attach_withdrawing_all(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         input_keeper_index: u32,
         output_keeper_index: u32,
     ) {
@@ -138,7 +134,7 @@ impl AssetAuthVault {
     pub fn attach_partial_withdrawing(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         input_keeper_index: u32,
         output_keeper_index: u32,
         amount_to_withdraw: u64,
@@ -176,15 +172,15 @@ impl AssetAuthVault {
     pub fn attach_withdrawing_on_liquidation(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         input_keeper_index: u32,
         output_keeper_index: u32,
     ) {
         let locktime = LockTime::from_height(self.parameters.liquidation_height).unwrap();
 
-        let vault_input = PartialInput::new(program_utxo)
-            .with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF)
-            .with_locktime(locktime);
+        let vault_input =
+            PartialInput::new(program_utxo).with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
+        require_locktime(ft, locktime);
 
         let withdraw_on_liquidation_witness_branch =
             AssetAuthVaultWitnessBranch::WithdrawOnLiquidation {
@@ -203,7 +199,7 @@ impl AssetAuthVault {
     pub fn attach_final_supplying(
         &mut self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         input_supplier_index: u32,
         output_supplier_index: u32,
     ) {
@@ -221,7 +217,7 @@ impl AssetAuthVault {
     pub fn attach_supplying(
         &mut self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         input_supplier_index: u32,
         output_supplier_index: u32,
         amount_to_supply: u64,
@@ -282,7 +278,7 @@ impl SimplexProgram for AssetAuthVault {
         self.program.as_ref()
     }
 
-    fn get_network(&self) -> &SimplicityNetwork {
+    fn get_network(&self) -> &ElementsNetwork {
         &self.parameters.network
     }
 }

@@ -1,9 +1,9 @@
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use crate::error::SessionError;
 use crate::session::Session;

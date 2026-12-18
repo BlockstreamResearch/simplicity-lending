@@ -1,6 +1,8 @@
 use std::{sync::Arc, time::Duration};
 
-use simplex::provider::{EsploraProvider, ProviderTrait};
+use simplex::elements::EsploraProvider;
+
+use simplex::provider::ProviderTrait;
 use sqlx::PgPool;
 use tokio::time::{Interval, interval};
 

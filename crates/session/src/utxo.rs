@@ -1,8 +1,8 @@
 use std::str::FromStr;
 
+use simplex::elements::{FinalTransaction, PartialOutput, Utxo};
 use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
-use simplex::transaction::{FinalTransaction, PartialOutput, UTXO};
 
 use crate::error::SessionError;
 use crate::session::Session;
@@ -10,7 +10,7 @@ use crate::session::Session;
 #[derive(Debug, Clone)]
 pub struct SelectedUtxos {
     asset_id: AssetId,
-    utxos: Vec<UTXO>,
+    utxos: Vec<Utxo>,
     total_amount: u64,
     needed_amount: u64,
 }
@@ -20,11 +20,11 @@ impl SelectedUtxos {
         self.asset_id
     }
 
-    pub fn utxos(&self) -> &[UTXO] {
+    pub fn utxos(&self) -> &[Utxo] {
         &self.utxos
     }
 
-    pub fn into_utxos(self) -> Vec<UTXO> {
+    pub fn into_utxos(self) -> Vec<Utxo> {
         self.utxos
     }
 
@@ -50,7 +50,7 @@ impl SelectedUtxos {
 }
 
 pub fn select_utxos_for_amount(
-    utxos: impl IntoIterator<Item = UTXO>,
+    utxos: impl IntoIterator<Item = Utxo>,
     asset_id: AssetId,
     needed_amount: u64,
 ) -> Option<SelectedUtxos> {
@@ -103,7 +103,7 @@ pub(crate) enum Holding {
 }
 
 impl Holding {
-    fn matches(self, utxo: &UTXO) -> bool {
+    fn matches(self, utxo: &Utxo) -> bool {
         match self {
             Self::Any => true,
             Self::Asset(asset_id) => utxo.txout.asset.explicit() == Some(asset_id),
@@ -125,10 +125,10 @@ pub(crate) fn parse_outpoint(txid: &str, vout: u32) -> Result<OutPoint, SessionE
 }
 
 fn find_utxo(
-    utxos: impl IntoIterator<Item = UTXO>,
+    utxos: impl IntoIterator<Item = Utxo>,
     outpoint: OutPoint,
     holding: Holding,
-) -> Option<UTXO> {
+) -> Option<Utxo> {
     utxos
         .into_iter()
         .find(|utxo| utxo.outpoint == outpoint && holding.matches(utxo))
@@ -141,7 +141,7 @@ impl Session {
         script_pubkey: &Script,
         outpoint: OutPoint,
         holding: Holding,
-    ) -> Result<Option<UTXO>, SessionError> {
+    ) -> Result<Option<Utxo>, SessionError> {
         let utxos = self.provider().fetch_scripthash_utxos(script_pubkey)?;
 
         Ok(find_utxo(utxos, outpoint, holding))
@@ -153,7 +153,7 @@ impl Session {
         asset_id: AssetId,
         outpoint: OutPoint,
         holding: Holding,
-    ) -> Result<Option<UTXO>, SessionError> {
+    ) -> Result<Option<Utxo>, SessionError> {
         let utxos = self.signer().get_utxos_asset(asset_id)?;
 
         Ok(find_utxo(utxos, outpoint, holding))
@@ -164,7 +164,7 @@ impl Session {
         &self,
         asset_id: AssetId,
         outpoint: OutPoint,
-    ) -> Result<Option<UTXO>, SessionError> {
+    ) -> Result<Option<Utxo>, SessionError> {
         self.fetch_wallet_utxo(asset_id, outpoint, Holding::Nft(asset_id))
     }
 
@@ -196,9 +196,9 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use simplex::elements::Utxo;
     use simplex::simplicityhl::elements::confidential::{AssetBlindingFactor, ValueBlindingFactor};
     use simplex::simplicityhl::elements::{AssetId, OutPoint, TxOut, TxOutSecrets, Txid};
-    use simplex::transaction::UTXO;
 
     use super::{SelectedUtxos, select_utxos_for_amount};
 
@@ -214,16 +214,16 @@ mod tests {
         Txid::from_byte_array([byte; 32])
     }
 
-    fn explicit_utxo(vout: u32, amount: u64, asset_id: AssetId) -> UTXO {
-        UTXO {
+    fn explicit_utxo(vout: u32, amount: u64, asset_id: AssetId) -> Utxo {
+        Utxo {
             outpoint: OutPoint::new(txid(vout as u8), vout),
             txout: TxOut::new_fee(amount, asset_id),
             secrets: None,
         }
     }
 
-    fn confidential_utxo(vout: u32, amount: u64, asset_id: AssetId) -> UTXO {
-        UTXO {
+    fn confidential_utxo(vout: u32, amount: u64, asset_id: AssetId) -> Utxo {
+        Utxo {
             outpoint: OutPoint::new(txid(0x80 | vout as u8), vout),
             txout: TxOut::default(),
             secrets: Some(TxOutSecrets::new(
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn skips_utxos_with_unreadable_asset_or_amount() {
-        let unreadable = UTXO {
+        let unreadable = Utxo {
             outpoint: OutPoint::new(txid(0x40), 0),
             txout: TxOut::default(),
             secrets: None,

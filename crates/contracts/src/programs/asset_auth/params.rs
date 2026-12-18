@@ -1,4 +1,5 @@
-use simplex::{provider::SimplicityNetwork, simplicityhl::elements::AssetId};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::AssetId;
 
 use crate::artifacts::asset_auth::derived_asset_auth::AssetAuthArguments;
 
@@ -7,7 +8,7 @@ pub struct AssetAuthParameters {
     pub asset_id: AssetId,
     pub asset_amount: u64,
     pub with_asset_burn: bool,
-    pub network: SimplicityNetwork,
+    pub network: ElementsNetwork,
 }
 
 impl AssetAuthParameters {

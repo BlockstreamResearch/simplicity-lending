@@ -1,4 +1,5 @@
 {
+  "target": "elements",
   "sources": {
     "asset_auth.simf": {
       "cmr": "6a315082e65b6816d690c02a651f01daa437390cb1042f1252058b6e8d0749ce",

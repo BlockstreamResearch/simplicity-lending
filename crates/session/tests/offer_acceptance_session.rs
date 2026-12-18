@@ -61,7 +61,7 @@ async fn accept_offer_selects_multiple_principal_utxos_and_activates_offer(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender_signer = context.random_signer();
+    let lender_signer = context.random_wallet();
     let lender = build_session_with_signer(&context, lender_signer, &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
@@ -93,7 +93,7 @@ async fn accept_offer_selects_multiple_principal_utxos_and_activates_offer(
         lender_principal_before
             .iter()
             .all(|utxo| utxo.amount().unwrap() < TEST_PRINCIPAL_AMOUNT),
-        "no single UTXO should cover the principal alone"
+        "no single Utxo should cover the principal alone"
     );
     assert_eq!(
         lender_principal_before
@@ -176,7 +176,7 @@ async fn accept_offer_returns_offer_not_pending_for_active_offer(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
     let (offer_id, _) = setup_pending_offer(
@@ -209,7 +209,7 @@ async fn accept_offer_returns_principal_utxo_not_found_without_funds(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
     let (offer_id, _) = setup_pending_offer(
@@ -236,7 +236,7 @@ async fn accept_offer_fails_with_insufficient_principal(pool: PgPool) -> anyhow:
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, _) = setup_pending_offer(
@@ -280,7 +280,7 @@ async fn accept_offer_fails_on_already_active_offer(pool: PgPool) -> anyhow::Res
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -318,7 +318,7 @@ async fn accept_offer_fails_on_cancelled_offer(pool: PgPool) -> anyhow::Result<(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let (offer_id, offer) = setup_pending_offer(
         &borrower,
@@ -349,7 +349,7 @@ async fn accept_offer_fails_on_claimed_offer(pool: PgPool) -> anyhow::Result<()>
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -393,7 +393,7 @@ async fn accept_offer_fails_on_liquidated_offer(pool: PgPool) -> anyhow::Result<
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(

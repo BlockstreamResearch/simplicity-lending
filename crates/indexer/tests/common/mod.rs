@@ -274,7 +274,7 @@ pub fn outpoint_from_offer_id(offer_id: i64, vout: u32) -> OutPoint {
     let seed_bytes = offer_id.to_be_bytes();
     txid_bytes[..8].copy_from_slice(&seed_bytes);
     txid_bytes[8..16].copy_from_slice(&seed_bytes);
-    // Perturb first byte so UTXO txid differs from offer's created_at_txid.
+    // Perturb first byte so Utxo txid differs from offer's created_at_txid.
     txid_bytes[0] ^= 0x5a;
     OutPoint {
         txid: Txid::from_byte_array(txid_bytes),

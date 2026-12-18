@@ -23,7 +23,7 @@ async fn claim_principal_unlocks_principal_and_returns_borrower_nft(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, 20_000)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -91,7 +91,7 @@ async fn claim_principal_unlocks_principal_and_returns_borrower_nft(
             .get_provider()?
             .fetch_scripthash_utxos(&principal_auth.get_script_pubkey())?
             .is_empty(),
-        "AssetAuth principal UTXO must be spent by the claim"
+        "AssetAuth principal Utxo must be spent by the claim"
     );
     assert!(
         borrower
@@ -260,7 +260,7 @@ async fn claim_principal_fails_on_repaid_offer(pool: PgPool) -> anyhow::Result<(
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -301,7 +301,7 @@ async fn claim_principal_fails_on_liquidated_offer(pool: PgPool) -> anyhow::Resu
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -347,7 +347,7 @@ async fn claim_principal_fails_when_already_claimed(pool: PgPool) -> anyhow::Res
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(
@@ -391,7 +391,7 @@ async fn lender_cannot_claim_principal_on_active_offer(pool: PgPool) -> anyhow::
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-    let lender = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     let principal_asset_id = issue_asset(&borrower, BORROWER_PRINCIPAL_ASSET_SUPPLY)?;
     let (offer_id, offer) = setup_pending_offer(

@@ -1,13 +1,14 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::setup::{final_supply, issue_auth_assets, prepare_vault_asset, setup_asset_auth_vault};
 
 fn default_vault_supplying_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     supply_goal: u64,
 ) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
     let (supplier_asset_id, keeper_asset_id) = issue_auth_assets(context, 1, 1)?;
@@ -35,9 +36,11 @@ fn default_vault_supplying_setup(
 }
 
 #[simplex::test]
-fn fails_to_supply_to_finalized_vault(context: simplex::TestContext) -> anyhow::Result<()> {
+fn fails_to_supply_to_finalized_vault(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) = default_vault_supplying_setup(&context, 7_000)?;
 
@@ -81,9 +84,11 @@ fn fails_to_supply_to_finalized_vault(context: simplex::TestContext) -> anyhow::
 }
 
 #[simplex::test]
-fn fails_to_supply_when_auth_utxo_is_invalid(context: simplex::TestContext) -> anyhow::Result<()> {
+fn fails_to_supply_when_auth_utxo_is_invalid(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (asset_auth_vault, vault_parameters) = default_vault_supplying_setup(&context, 1_000_000)?;
     let already_supplied = asset_auth_vault.get_already_supplied_amount();
@@ -138,10 +143,10 @@ fn fails_to_supply_when_auth_utxo_is_invalid(context: simplex::TestContext) -> a
 
 #[simplex::test]
 fn fails_to_supply_when_auth_utxo_burned_but_burn_flag_was_not_set(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) = default_vault_supplying_setup(&context, 5_000)?;
 

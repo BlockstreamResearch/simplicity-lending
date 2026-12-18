@@ -6,7 +6,7 @@ use crate::utils::{
     TxOutFilter, find_unique_op_return_asset_vout, find_unique_vout, has_matching_vout,
 };
 
-/// Vault covenant UTXO roles relative to a known vault instance / params.
+/// Vault covenant Utxo roles relative to a known vault instance / params.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetAuthVaultUtxoKind {
     /// Active vault for a known `already_supplied` storage value.
@@ -279,11 +279,9 @@ mod tests {
     use super::{AssetAuthVaultTxKind, AssetAuthVaultUtxoKind, is_vault_asset_utxo};
     use crate::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
     use crate::programs::program::SimplexProgram;
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -325,7 +323,7 @@ mod tests {
             liquidation_height: 0,
             with_keeper_asset_burn: true,
             with_supplier_asset_burn: true,
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 

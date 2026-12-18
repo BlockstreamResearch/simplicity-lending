@@ -1,5 +1,5 @@
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
@@ -23,7 +23,7 @@ const MAX_RATE: u16 = 65_535;
 const MAX_RATE_ISSUED_PRINCIPAL: u64 = 1_000_000_000_000_000;
 
 fn setup_pending(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     collateral_amount: u64,
     principal_amount: u64,
     principal_interest_rate: u16,
@@ -55,8 +55,8 @@ fn setup_pending(
 }
 
 fn setup_active(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let (txid, mut offer, params) =
         setup_pending(context, COLLATERAL, PRINCIPAL, RATE, 3 * PRINCIPAL)?;
@@ -68,9 +68,9 @@ fn setup_active(
 }
 
 fn liquidate(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
-    lender: &Signer,
+    lender: &Wallet,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let params = *offer.get_parameters();
@@ -98,7 +98,10 @@ fn liquidate(
     Ok(())
 }
 
-fn offer_collateral(context: &simplex::TestContext, offer: &LendingOffer) -> anyhow::Result<u64> {
+fn offer_collateral(
+    context: &simplex::elements::TestContext,
+    offer: &LendingOffer,
+) -> anyhow::Result<u64> {
     let provider = context.get_default_provider();
 
     Ok(provider.fetch_scripthash_utxos(&offer.get_script_pubkey())?[0].explicit_amount())
@@ -106,10 +109,10 @@ fn offer_collateral(context: &simplex::TestContext, offer: &LendingOffer) -> any
 
 #[simplex::test]
 fn large_partial_repayment_with_wide_collateral_product_succeeds(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 50_000_000_000_000)?;
@@ -122,10 +125,10 @@ fn large_partial_repayment_with_wide_collateral_product_succeeds(
 
 #[simplex::test]
 fn partial_repayment_of_all_but_one_unit_with_wide_product_succeeds(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     let amount = offer.get_current_debt() - 1;
@@ -140,24 +143,24 @@ fn partial_repayment_of_all_but_one_unit_with_wide_product_succeeds(
 
 #[simplex::test]
 fn wide_partial_repayments_then_full_repayment_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 10_000_000_000_000)?;
     partial_repay_offer(&context, &mut offer, borrower, 50_000_000_000_000)?;
 
-    full_repay_offer(&context, &mut offer, context.get_default_signer())
+    full_repay_offer(&context, &mut offer, context.get_default_wallet())
 }
 
 #[simplex::test]
 fn wide_partial_repayment_then_liquidation_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 50_000_000_000_000)?;
@@ -169,23 +172,23 @@ fn wide_partial_repayment_then_liquidation_succeed(
 // reach a `paid` value that a previous partial repayment already computed successfully.
 #[simplex::test]
 fn small_partial_then_full_repayment_on_large_offer_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 1_000_000_000_000)?;
 
-    full_repay_offer(&context, &mut offer, context.get_default_signer())
+    full_repay_offer(&context, &mut offer, context.get_default_wallet())
 }
 
 #[simplex::test]
 fn small_partial_then_liquidation_on_large_offer_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 1_000_000_000_000)?;
@@ -194,8 +197,10 @@ fn small_partial_then_liquidation_on_large_offer_succeed(
 }
 
 #[simplex::test]
-fn high_interest_offer_can_be_accepted(context: simplex::TestContext) -> anyhow::Result<()> {
-    let lender = context.random_signer();
+fn high_interest_offer_can_be_accepted(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let lender = context.random_wallet();
     let (txid, mut offer, params) = setup_pending(
         &context,
         COLLATERAL,
@@ -221,8 +226,10 @@ fn high_interest_offer_can_be_accepted(context: simplex::TestContext) -> anyhow:
 }
 
 #[simplex::test]
-fn high_interest_offer_can_be_cancelled(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn high_interest_offer_can_be_cancelled(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let (txid, offer, params) = setup_pending(
         &context,
         COLLATERAL,
@@ -255,23 +262,23 @@ fn high_interest_offer_can_be_cancelled(context: simplex::TestContext) -> anyhow
 // Every `mul_div_64` call site now takes the wide path: `before`, `after` and the validation.
 #[simplex::test]
 fn repeated_wide_partial_repayments_then_full_repayment_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 50_000_000_000_000)?;
     partial_repay_offer(&context, &mut offer, borrower, 20_000_000_000_000)?;
     partial_repay_offer(&context, &mut offer, borrower, 10_000_000_000_000)?;
 
-    full_repay_offer(&context, &mut offer, context.get_default_signer())
+    full_repay_offer(&context, &mut offer, context.get_default_wallet())
 }
 
 // Both the interest and the collateral products are wide.
 fn setup_active_with_max_rate(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let (txid, mut offer, params) = setup_pending(
         context,
@@ -294,10 +301,10 @@ fn setup_active_with_max_rate(
 
 #[simplex::test]
 fn max_rate_offer_partial_repayment_then_liquidation_succeed(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
-    let borrower = context.get_default_signer();
+    let lender = context.random_wallet();
+    let borrower = context.get_default_wallet();
     let (mut offer, _) = setup_active_with_max_rate(&context, &lender)?;
 
     partial_repay_offer(&context, &mut offer, borrower, 400_000_000_000_000)?;

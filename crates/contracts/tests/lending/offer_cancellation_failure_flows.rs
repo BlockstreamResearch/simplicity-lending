@@ -1,6 +1,7 @@
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::Txid;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::OfferParameters;
 
@@ -11,7 +12,7 @@ use super::setup::{
 };
 
 fn default_offer_cancellation_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<(Txid, LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -40,10 +41,10 @@ fn default_offer_cancellation_setup(
 
 #[simplex::test]
 fn offer_cancellation_fails_when_offer_is_not_pending(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (pending_offer_creation_txid, mut pending_offer, offer_parameters) =
         default_offer_cancellation_setup(&context)?;
@@ -94,9 +95,9 @@ fn offer_cancellation_fails_when_offer_is_not_pending(
 
 #[simplex::test]
 fn offer_cancellation_fails_when_pending_offer_utxo_is_not_0_input_index(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
+    let borrower = context.get_default_wallet();
 
     let (pending_offer_creation_txid, pending_offer, pending_offer_parameters) =
         default_offer_cancellation_setup(&context)?;
@@ -134,9 +135,9 @@ fn offer_cancellation_fails_when_pending_offer_utxo_is_not_0_input_index(
 
 #[simplex::test]
 fn offer_cancellation_fails_when_collateral_utxo_is_on_0_output_index(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
+    let borrower = context.get_default_wallet();
 
     let (pending_offer_creation_txid, pending_offer, pending_offer_parameters) =
         default_offer_cancellation_setup(&context)?;

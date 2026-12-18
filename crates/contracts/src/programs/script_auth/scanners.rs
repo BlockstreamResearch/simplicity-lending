@@ -5,10 +5,10 @@ use crate::programs::program::SimplexProgram;
 use crate::programs::script_auth::ScriptAuth;
 use crate::utils::{TxOutFilter, find_unique_vout, has_matching_vout};
 
-/// UTXO role relative to a known [`ScriptAuth`] instance.
+/// Utxo role relative to a known [`ScriptAuth`] instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptAuthUtxoKind {
-    /// Covenant program UTXO (`script_pubkey == auth.get_script_pubkey()`).
+    /// Covenant program Utxo (`script_pubkey == auth.get_script_pubkey()`).
     Program,
 }
 
@@ -42,7 +42,7 @@ impl ScriptAuth {
 
     /// Whether `script` is the authorizing script committed in `params.script_hash`.
     pub fn matches_authorizing_script(&self, script: &Script) -> bool {
-        hash_script(script) == self.get_parameters().script_hash
+        hash_script(script.as_bytes()) == self.get_parameters().script_hash
     }
 
     /// Classify an output as this program instance.
@@ -171,13 +171,11 @@ mod tests {
     use super::{ScriptAuthTxKind, ScriptAuthUtxoKind};
     use crate::programs::program::SimplexProgram;
     use crate::programs::script_auth::{ScriptAuth, ScriptAuthParameters};
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
-        utils::hash_script,
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
+    use simplex::utils::hash_script;
 
     fn asset(byte: u8) -> AssetId {
         AssetId::from_byte_array([byte; 32])
@@ -213,8 +211,8 @@ mod tests {
 
     fn test_auth(authorizing_script: &Script) -> ScriptAuth {
         ScriptAuth::new(ScriptAuthParameters {
-            script_hash: hash_script(authorizing_script),
-            network: SimplicityNetwork::default_regtest(),
+            script_hash: hash_script(authorizing_script.as_bytes()),
+            network: ElementsNetwork::default_regtest(),
         })
     }
 
