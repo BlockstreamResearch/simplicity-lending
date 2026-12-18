@@ -1,16 +1,17 @@
 use lending_contracts::programs::program::SimplexProgram;
 
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_withdrawable_on_liquidation_vault;
 
 #[simplex::test]
 fn withdraw_on_liquidation_succeeds_with_keeper_asset_burn(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 

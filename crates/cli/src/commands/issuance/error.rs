@@ -1,5 +1,7 @@
+use simplex::provider::ProviderError;
 use simplex::simplicityhl::elements::OutPoint;
-use simplex::{provider::ProviderError, signer::SignerError, transaction::UtxoError};
+use simplex::transaction::UtxoError;
+use simplex::wallet::WalletError;
 
 #[derive(thiserror::Error, Debug)]
 pub enum IssuanceCommandError {
@@ -19,12 +21,12 @@ pub enum IssuanceCommandError {
     },
 
     #[error("Simplex Signer error: {0}")]
-    Signer(#[from] SignerError),
+    Signer(#[from] WalletError),
 
     #[error("Simplex Provider error: {0}")]
     Provider(#[from] ProviderError),
 
-    #[error("Simplex UTXO error: {0}")]
+    #[error("Simplex Utxo error: {0}")]
     Utxo(#[from] UtxoError),
 
     #[error("Invalid entropy hex `{entropy}`: {source}")]

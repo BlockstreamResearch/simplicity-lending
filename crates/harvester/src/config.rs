@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::ElementsNetwork;
 
 use crate::error::HarvesterError;
 
@@ -26,7 +26,7 @@ pub struct IndexerSettings {
 #[derive(Debug, Clone)]
 pub struct EsploraSettings {
     pub base_url: String,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl EsploraSettings {
@@ -37,7 +37,7 @@ impl EsploraSettings {
         })
     }
 
-    pub fn simplicity_network(&self) -> SimplicityNetwork {
+    pub fn simplicity_network(&self) -> ElementsNetwork {
         self.network
     }
 }
@@ -58,11 +58,11 @@ impl<'de> Deserialize<'de> for EsploraSettings {
     }
 }
 
-fn simplicity_network(network: &str) -> Result<SimplicityNetwork, HarvesterError> {
+fn simplicity_network(network: &str) -> Result<ElementsNetwork, HarvesterError> {
     match network.to_lowercase().as_str() {
-        "liquid" => Ok(SimplicityNetwork::Liquid),
-        "liquidtestnet" => Ok(SimplicityNetwork::LiquidTestnet),
-        "regtest" | "elementsregtest" => Ok(SimplicityNetwork::default_regtest()),
+        "liquid" => Ok(ElementsNetwork::Liquid),
+        "liquidtestnet" => Ok(ElementsNetwork::LiquidTestnet),
+        "regtest" | "elementsregtest" => Ok(ElementsNetwork::default_regtest()),
         other => Err(HarvesterError::InvalidSetting {
             field: "esplora.network",
             value: other.to_owned(),
@@ -174,7 +174,7 @@ fn environment_source() -> config::Environment {
 mod tests {
     use std::collections::HashMap;
 
-    use simplex::provider::SimplicityNetwork;
+    use simplex::elements::ElementsNetwork;
 
     use super::{
         EsploraSettings, environment_source, load_configuration, resolve_configuration_dir,
@@ -215,7 +215,7 @@ mod tests {
         assert!(settings.withdraw.destination_address.is_empty());
         assert_eq!(
             settings.esplora.simplicity_network(),
-            SimplicityNetwork::LiquidTestnet
+            ElementsNetwork::LiquidTestnet
         );
     }
 

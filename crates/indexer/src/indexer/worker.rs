@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::ElementsNetwork;
 use sqlx::PgPool;
 use tokio::time::{Interval, interval};
 
@@ -39,7 +39,7 @@ impl<C: ChainSource> Worker<C> {
         settings: IndexerSettings,
         db_pool: PgPool,
         chain: C,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> anyhow::Result<Self> {
         let (last_indexed_height, last_indexed_hash) =
             match get_last_indexed_block(&db_pool).await? {

@@ -1,4 +1,5 @@
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
 
@@ -6,10 +7,10 @@ use super::common::wallet::split_first_signer_utxo;
 use super::setup::{get_pending_offer_utxos, setup_issuance_factory, setup_pending_offer};
 
 fn default_offer_cancellation_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<(FinalTransaction, LendingOfferParameters)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
 
@@ -51,9 +52,9 @@ fn default_offer_cancellation_setup(
 
 #[simplex::test]
 fn cancels_pending_offer_with_one_explicit_collateral_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut ft, offer_parameters) = default_offer_cancellation_setup(&context)?;
 
@@ -70,9 +71,9 @@ fn cancels_pending_offer_with_one_explicit_collateral_output(
 
 #[simplex::test]
 fn cancels_pending_offer_with_several_explicit_collateral_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut ft, offer_parameters) = default_offer_cancellation_setup(&context)?;
 
@@ -95,9 +96,9 @@ fn cancels_pending_offer_with_several_explicit_collateral_outputs(
 
 #[simplex::test]
 fn cancels_pending_offer_with_one_confidential_collateral_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut ft, offer_parameters) = default_offer_cancellation_setup(&context)?;
 

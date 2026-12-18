@@ -3,16 +3,16 @@ use lending_contracts::programs::fee_collector::{
 };
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Utxo, Wallet};
 use simplex::simplicityhl::elements::AssetId;
 use simplex::simplicityhl::elements::secp256k1_zkp::XOnlyPublicKey;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use super::common::issuance::issue_asset;
 use super::common::wallet::{get_split_utxo_ft, split_first_signer_utxo};
 
 pub(super) fn setup_fee_collector(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     initial_amount: u64,
     remaining_amounts: Vec<u64>,
 ) -> anyhow::Result<(FeeCollector, AssetId)> {
@@ -20,17 +20,17 @@ pub(super) fn setup_fee_collector(
         context,
         initial_amount,
         remaining_amounts,
-        context.get_default_signer().get_schnorr_public_key(),
+        context.get_default_wallet().get_schnorr_public_key(),
     )
 }
 
 pub(super) fn setup_fee_collector_with_withdrawal_pubkey(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     initial_amount: u64,
     remaining_amounts: Vec<u64>,
     withdrawal_pubkey: XOnlyPublicKey,
 ) -> anyhow::Result<(FeeCollector, AssetId)> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![1000, 5000, 10000]);
 
@@ -75,18 +75,18 @@ pub(super) fn setup_fee_collector_with_withdrawal_pubkey(
 }
 
 pub(super) fn get_collector_utxos(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     fee_collector: &FeeCollector,
-) -> anyhow::Result<Vec<UTXO>> {
+) -> anyhow::Result<Vec<Utxo>> {
     Ok(context
         .get_default_provider()
         .fetch_scripthash_utxos(&fee_collector.get_script_pubkey())?)
 }
 
 pub(super) fn get_collector_utxo(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     fee_collector: &FeeCollector,
-) -> anyhow::Result<UTXO> {
+) -> anyhow::Result<Utxo> {
     let collector_utxos = get_collector_utxos(context, fee_collector)?;
     assert_eq!(collector_utxos.len(), 1);
 
@@ -94,7 +94,7 @@ pub(super) fn get_collector_utxo(
 }
 
 pub(super) fn check_collector_amount(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     fee_collector: &FeeCollector,
     expected_amount: u64,
 ) -> anyhow::Result<()> {
@@ -107,7 +107,7 @@ pub(super) fn check_collector_amount(
 }
 
 pub(super) fn check_collector_empty(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     fee_collector: &FeeCollector,
 ) -> anyhow::Result<()> {
     assert!(get_collector_utxos(context, fee_collector)?.is_empty());
@@ -115,7 +115,7 @@ pub(super) fn check_collector_empty(
     Ok(())
 }
 
-pub(super) fn find_utxo_with_amount(utxos: &[UTXO], amount: u64) -> UTXO {
+pub(super) fn find_utxo_with_amount(utxos: &[Utxo], amount: u64) -> Utxo {
     let matching: Vec<_> = utxos
         .iter()
         .filter(|utxo| utxo.explicit_amount() == amount)
@@ -131,23 +131,23 @@ pub(super) fn find_utxo_with_amount(utxos: &[UTXO], amount: u64) -> UTXO {
 }
 
 pub(super) fn find_signer_asset_utxo(
-    signer: &Signer,
+    signer: &Wallet,
     asset_id: AssetId,
     amount: u64,
-) -> anyhow::Result<UTXO> {
+) -> anyhow::Result<Utxo> {
     Ok(find_utxo_with_amount(
         &signer.get_utxos_asset(asset_id)?,
         amount,
     ))
 }
 
-pub(super) fn add_native_input(ft: &mut FinalTransaction, utxo: UTXO) {
+pub(super) fn add_native_input(ft: &mut FinalTransaction, utxo: Utxo) {
     ft.add_input(PartialInput::new(utxo), Some(NativeSignature::Ecdsa));
 }
 
 pub(super) fn add_signer_output(
     ft: &mut FinalTransaction,
-    signer: &Signer,
+    signer: &Wallet,
     amount: u64,
     asset_id: AssetId,
 ) {
@@ -161,7 +161,7 @@ pub(super) fn add_signer_output(
 pub(super) fn add_deposit_program_input(
     ft: &mut FinalTransaction,
     fee_collector: &FeeCollector,
-    collector_utxo: UTXO,
+    collector_utxo: Utxo,
     output_index: u32,
     additional_amount: u64,
 ) {
@@ -177,12 +177,12 @@ pub(super) fn add_deposit_program_input(
 }
 
 pub(super) fn deposit_amount(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     fee_collector: &FeeCollector,
     asset_id: AssetId,
     additional_amount: u64,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let mut ft = FinalTransaction::new();
     add_native_input(
@@ -199,7 +199,7 @@ pub(super) fn deposit_amount(
     Ok(())
 }
 
-pub(super) fn assert_finalize_fails(signer: &Signer, ft: &FinalTransaction) {
+pub(super) fn assert_finalize_fails(signer: &Wallet, ft: &FinalTransaction) {
     assert!(
         signer.finalize(ft).is_err(),
         "expected finalize to fail, but it succeeded"

@@ -1,7 +1,8 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use simplex::{
-    provider::{EsploraProvider, ProviderTrait, SimplicityNetwork},
+    elements::{ElementsNetwork, EsploraProvider},
+    provider::ProviderTrait,
     simplicityhl::elements::Transaction,
 };
 
@@ -49,7 +50,7 @@ impl EsploraChainSource {
         }
     }
 
-    pub fn network(&self) -> SimplicityNetwork {
+    pub fn network(&self) -> ElementsNetwork {
         *self.provider.get_network()
     }
 }

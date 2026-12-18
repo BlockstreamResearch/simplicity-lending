@@ -1,6 +1,6 @@
 use lending_contracts::programs::program::SimplexProgram;
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{
     LendingOffer, LendingOfferParameters, OfferParameters, OfferRepaymentPhase,
@@ -13,8 +13,8 @@ use super::setup::{
 };
 
 fn default_partial_repayment_setup(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -53,7 +53,7 @@ fn default_partial_repayment_setup(
 }
 
 fn check_vault_balances(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
     expected_lender_vault_amount: u64,
     expected_protocol_fee_vault_amount: u64,
@@ -74,7 +74,7 @@ fn check_vault_balances(
 }
 
 fn check_offer_and_vault_utxos(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
@@ -112,11 +112,11 @@ fn check_offer_and_vault_utxos(
 
 #[simplex::test]
 fn partial_repayment_succeeds_in_no_repayments_phase_with_amount_less_than_the_total_fee_amount(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 
@@ -200,11 +200,11 @@ fn partial_repayment_succeeds_in_no_repayments_phase_with_amount_less_than_the_t
 
 #[simplex::test]
 fn partial_repayment_succeeds_in_no_repayments_phase_with_amount_bigger_than_the_total_fee_amount(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 
@@ -286,11 +286,11 @@ fn partial_repayment_succeeds_in_no_repayments_phase_with_amount_bigger_than_the
 
 #[simplex::test]
 fn partial_repayment_succeeds_in_repayment_offer_fee_phase_with_amount_less_than_the_total_fee_amount(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 
@@ -396,11 +396,11 @@ fn partial_repayment_succeeds_in_repayment_offer_fee_phase_with_amount_less_than
 
 #[simplex::test]
 fn partial_repayment_succeeds_in_principal_repayment_phase(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 
@@ -500,11 +500,11 @@ fn partial_repayment_succeeds_in_principal_repayment_phase(
 
 #[simplex::test]
 fn partial_repayment_succeeds_after_several_repayments(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 
@@ -604,10 +604,10 @@ fn partial_repayment_succeeds_after_several_repayments(
 
 #[simplex::test]
 fn partial_repayment_succeeds_after_several_repayments_with_different_amounts(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, _offer_parameters) = default_partial_repayment_setup(&context, &lender)?;
 

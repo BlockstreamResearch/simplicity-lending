@@ -1,13 +1,18 @@
-import { Chip } from '@heroui/react'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import { fetchFeeRateSatPerKvb } from '@/api/esplora/fee'
+import { useBlockHeight } from '@/api/esplora/hooks'
 import { fetchOffer } from '@/api/indexer/methods'
 import type { OfferShort } from '@/api/indexer/schemas'
 import { resolveNftOutpoints, resolvePendingOutpoint } from '@/api/indexer/utils'
+import { useAssetPriceUsd } from '@/api/prices/hooks'
+import DetailsPanel from '@/components/DetailsPanel'
+import TrashBinIcon from '@/components/icons/TrashBinIcon'
+import AmountHeroCard from '@/components/modals/AmountHeroCard'
 import OfferActionShell from '@/components/modals/OfferActionShell'
-import OfferDetailsBody from '@/components/modals/OfferDetailsBody'
+import { NETWORK_CONFIG } from '@/constants/network-config'
+import { useBlockDate } from '@/hooks/useBlockDate'
 import { useCancelOffer } from '@/hooks/useCancelOffer'
 import { useFormatAmount } from '@/hooks/useFormatAmount'
 import { useStandardTransactionFlow } from '@/hooks/useStandardTransactionFlow'
@@ -22,6 +27,9 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useWallet } from '@/providers/wallet/useWallet'
 import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
 import { SCRIPT_AUTH_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/script-auth/program'
+import { formatDateTime, formatUsd } from '@/utils/format'
+import { isOfferExpired } from '@/utils/offerActions'
+import { calcInterest } from '@/utils/offers'
 
 const CANCEL_WEIGHT_UNITS =
   LENDING_MAX_WEIGHT_TO_SATISFY.OfferCancellation +
@@ -46,7 +54,16 @@ export default function CancelOfferModal({
   const { cancelOffer } = useCancelOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
   const { addPendingTx } = usePendingTransactions()
-  const { formatCollateralDisplay } = useFormatAmount()
+  const { formatCollateralDisplay, formatCollateralAmount, formatPrincipalAmount, collateralUnit } =
+    useFormatAmount()
+  const createdDate = useBlockDate(offer.created_at_height)
+  const { data: currentBlockHeight } = useBlockHeight()
+  const collateralPriceUsd = useAssetPriceUsd(NETWORK_CONFIG.collateralAsset.id)
+  const collateralUsd = formatUsd(
+    offer.collateral_amount,
+    NETWORK_CONFIG.collateralAsset.decimals,
+    collateralPriceUsd,
+  )
 
   const cancelBorrowOffer = () =>
     runStandardTransactionFlow(async () => {
@@ -108,11 +125,7 @@ export default function CancelOfferModal({
     <OfferActionShell
       isOpen={isOpen}
       title='Cancel Offer'
-      chip={
-        <Chip color='danger' variant='soft' size='sm'>
-          Cancel
-        </Chip>
-      }
+      icon={{ Icon: TrashBinIcon, tone: 'danger' }}
       action={{
         label: 'Cancel Offer',
         variant: 'danger-soft',
@@ -128,7 +141,37 @@ export default function CancelOfferModal({
       }}
       onSuccess={onSuccess}
     >
-      <OfferDetailsBody offer={offer} />
+      <div className='text-foreground flex flex-col gap-8'>
+        <AmountHeroCard
+          label='Collateral Locked'
+          tooltip='The collateral you locked when creating the offer.'
+          icon={NETWORK_CONFIG.collateralAsset.icon}
+          value={formatCollateralAmount(offer.collateral_amount)}
+          unit={collateralUnit}
+          caption={collateralUsd && `≈ ${collateralUsd} at today's price`}
+        />
+        <DetailsPanel
+          title='Offer Details'
+          rows={[
+            { label: 'Asked For', value: formatPrincipalAmount(offer.principal_amount) },
+            {
+              label: 'Interest Offered',
+              value: formatPrincipalAmount(
+                calcInterest(offer.principal_amount, offer.interest_rate),
+              ),
+            },
+            { label: 'Created', value: createdDate ? formatDateTime(createdDate) : '–' },
+          ]}
+        />
+        <section className='bg-surface-secondary text-muted flex flex-col gap-1.5 rounded-xl p-6'>
+          <h4 className='text-h4'>Your collateral comes back to your wallet</h4>
+          <p className='text-base'>
+            {isOfferExpired(offer, currentBlockHeight)
+              ? 'Nobody accepted it before the deadline, so nobody can accept it now.'
+              : 'Nobody can accept the offer after you cancel it.'}
+          </p>
+        </section>
+      </div>
     </OfferActionShell>
   )
 }

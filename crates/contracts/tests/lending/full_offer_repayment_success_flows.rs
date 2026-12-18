@@ -1,6 +1,6 @@
 use lending_contracts::programs::program::SimplexProgram;
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{
     LendingOffer, LendingOfferParameters, OfferParameters, OfferRepaymentPhase,
@@ -13,8 +13,8 @@ use super::setup::{
 };
 
 fn default_full_repayment_setup(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -53,7 +53,7 @@ fn default_full_repayment_setup(
 }
 
 fn check_finalized_vaults(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
 ) -> anyhow::Result<()> {
     let lender_vault_utxo = get_lender_vault_utxo(context, offer)?;
@@ -80,11 +80,11 @@ fn check_finalized_vaults(
 
 #[simplex::test]
 fn full_repayment_succeeds_in_no_repayments_phase(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_full_repayment_setup(&context, &lender)?;
 
@@ -147,11 +147,11 @@ fn full_repayment_succeeds_in_no_repayments_phase(
 
 #[simplex::test]
 fn full_repayment_succeeds_in_repaying_offer_fees_phase(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_full_repayment_setup(&context, &lender)?;
 
@@ -230,11 +230,11 @@ fn full_repayment_succeeds_in_repaying_offer_fees_phase(
 
 #[simplex::test]
 fn full_repayment_succeeds_in_repaying_principal_phase(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_full_repayment_setup(&context, &lender)?;
 
@@ -315,11 +315,11 @@ fn full_repayment_succeeds_in_repaying_principal_phase(
 
 #[simplex::test]
 fn full_repayment_finalizes_protocol_fee_vault_after_fee_installments(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = default_full_repayment_setup(&context, &lender)?;
 

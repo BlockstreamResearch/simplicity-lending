@@ -1,19 +1,21 @@
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput};
+use simplex::elements::{FinalTransaction, PartialInput};
+
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_issuance_factory;
 
 #[simplex::test]
 fn fails_to_remove_issuance_factory_with_invalid_inputs_order(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (factory_asset_id, issuance_factory, _) = setup_issuance_factory(&context, 2, 0)?;
 
-    let random_signer = context.random_signer();
+    let random_wallet = context.random_wallet();
 
     let mut ft = FinalTransaction::new();
 
@@ -29,7 +31,7 @@ fn fails_to_remove_issuance_factory_with_invalid_inputs_order(
 
     issuance_factory.attach_factory_removing(&mut ft, issuance_factory_utxo);
 
-    let result = random_signer.finalize(&ft);
+    let result = random_wallet.finalize(&ft);
 
     assert!(
         result.is_err(),

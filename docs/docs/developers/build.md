@@ -8,11 +8,11 @@ Install the toolchain from [Versions](./versions.md) first. The contract artifac
 
 ## Contracts
 
-Simplex is installed with the installer from the Simplicity site, then pinned to the commit in [Versions](./versions.md):
+Simplex is installed with the installer from the Simplicity site, then pinned to the version in [Versions](./versions.md):
 
 ```bash
 curl -fsSL https://smplx.simplicity-lang.org | bash
-~/.simplex/bin/simplexup --commit 1945d11b47fff8838c3e99c210133519a9522324
+~/.simplex/bin/simplexup --install 0.4.0
 ```
 
 Add `~/.simplex/bin` to `PATH`. If `XDG_CONFIG_HOME` is set, the installer uses `$XDG_CONFIG_HOME/.simplex/bin` instead.

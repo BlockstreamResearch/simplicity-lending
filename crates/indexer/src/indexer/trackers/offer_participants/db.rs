@@ -89,7 +89,7 @@ pub async fn get_offer_participant_asset_id(
 }
 
 #[tracing::instrument(
-    name = "Inserting offer participant UTXO into DB",
+    name = "Inserting offer participant Utxo into DB",
     skip(sql_tx, participant_utxo),
     fields(offer_id = %participant_utxo.offer_id, txid = %hex::encode(&participant_utxo.txid), vout = %participant_utxo.vout)
 )]
@@ -116,7 +116,7 @@ pub async fn insert_participant_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to insert participant UTXO: {e:?}");
+        tracing::error!("Failed to insert participant Utxo: {e:?}");
         e
     })?;
 
@@ -124,7 +124,7 @@ pub async fn insert_participant_utxo(
 }
 
 #[tracing::instrument(
-    name = "Marking offer participant UTXO as spent in DB",
+    name = "Marking offer participant Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -150,7 +150,7 @@ pub async fn spend_participant_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark participant UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark participant Utxo as spent: {e:?}");
         e
     })?;
 

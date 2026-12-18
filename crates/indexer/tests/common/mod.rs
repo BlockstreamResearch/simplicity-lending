@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
 use anyhow::Context;
+use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
+use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::{
     insert_factory, insert_offer, insert_offer_utxo, insert_participant_utxo,
     update_factory_status, update_offer_status,
@@ -314,7 +316,7 @@ pub fn outpoint_from_offer_id(offer_id: i64, vout: u32) -> OutPoint {
     let seed_bytes = offer_id.to_be_bytes();
     txid_bytes[..8].copy_from_slice(&seed_bytes);
     txid_bytes[8..16].copy_from_slice(&seed_bytes);
-    // Perturb first byte so UTXO txid differs from offer's created_at_txid.
+    // Perturb first byte so Utxo txid differs from offer's created_at_txid.
     txid_bytes[0] ^= 0x5a;
     OutPoint {
         txid: Txid::from_byte_array(txid_bytes),
@@ -351,18 +353,46 @@ pub fn tx_with_input(spent: OutPoint, outputs: Vec<TxOut>) -> Transaction {
     }
 }
 
-/// Accepts the pending offer at `pending_outpoint`.
-pub fn acceptance_tx(pending_outpoint: OutPoint) -> Transaction {
-    tx_with_input(pending_outpoint, vec![normal_output(), normal_output()])
+/// Lending parameters of every offer [`offer_model`] builds: its asset, amount and rate
+/// fields don't depend on the seed.
+fn seeded_offer_params() -> LendingOfferParameters {
+    vault_tracking::offer_lending_params(&offer_model(0, Uuid::nil(), 0))
+        .expect("seeded offer has valid lending parameters")
 }
 
-/// Cancels the pending offer at `pending_outpoint`.
-pub fn cancellation_tx(pending_outpoint: OutPoint) -> Transaction {
+/// Accepts the pending offer seeded by [`seed_pending_offer`] at `pending_outpoint`: the
+/// active offer and the borrower's principal at the outputs the covenant pins.
+pub fn acceptance_tx(pending_outpoint: OutPoint) -> Transaction {
+    let params = seeded_offer_params();
+    let total_debt = params.offer_parameters.get_total_amount_to_repay();
+
     tx_with_input(
         pending_outpoint,
         vec![
-            null_data_output(),
-            null_data_output(),
+            vault_tracking::explicit_output(
+                params.collateral_asset_id,
+                params.offer_parameters.collateral_amount,
+                LendingOffer::new_active(params, total_debt).get_script_pubkey(),
+            ),
+            vault_tracking::explicit_output(
+                params.principal_asset_id,
+                params.offer_parameters.principal_amount,
+                params.get_principal_output_asset_auth().get_script_pubkey(),
+            ),
+        ],
+    )
+}
+
+/// Cancels the pending offer seeded by [`seed_pending_offer`] at `pending_outpoint`: both
+/// NFT burns at the outputs the covenant pins.
+pub fn cancellation_tx(pending_outpoint: OutPoint) -> Transaction {
+    let params = seeded_offer_params();
+
+    tx_with_input(
+        pending_outpoint,
+        vec![
+            vault_tracking::op_return_asset(params.lender_nft_asset_id),
+            vault_tracking::op_return_asset(params.borrower_nft_asset_id),
             normal_output(),
             normal_output(),
         ],

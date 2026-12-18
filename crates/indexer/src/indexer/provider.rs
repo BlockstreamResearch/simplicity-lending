@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use simplex::provider::{EsploraProvider, ProviderError};
+use simplex::elements::EsploraProvider;
+
+use simplex::provider::ProviderError;
 
 /// Runs a blocking call to the Simplex Esplora provider off the async runtime.
 pub(crate) async fn call_provider<T, F>(

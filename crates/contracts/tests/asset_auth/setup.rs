@@ -1,17 +1,17 @@
 use lending_contracts::programs::asset_auth::{AssetAuth, AssetAuthParameters};
 
-use simplex::transaction::FinalTransaction;
+use simplex::elements::FinalTransaction;
 
 use super::common::issuance::issue_asset;
 use super::common::wallet::split_first_signer_utxo;
 
 pub(super) fn setup_asset_auth(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     asset_amount: u64,
     with_asset_burn: bool,
 ) -> anyhow::Result<(AssetAuth, AssetAuthParameters)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![1000]);
 

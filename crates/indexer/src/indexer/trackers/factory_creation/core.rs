@@ -1,4 +1,5 @@
-use simplex::{provider::SimplicityNetwork, simplicityhl::elements::Transaction};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::Transaction;
 
 use lending_contracts::programs::issuance_factory::{
     IssuanceFactory, IssuanceFactoryCreation, IssuanceFactoryParameters,
@@ -16,11 +17,11 @@ use crate::{
 pub struct FactoryCreationsTracker {
     issuing_utxos_count: u8,
     reissuance_flags: u64,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl FactoryCreationsTracker {
-    pub fn new(issuing_utxos_count: u8, reissuance_flags: u64, network: SimplicityNetwork) -> Self {
+    pub fn new(issuing_utxos_count: u8, reissuance_flags: u64, network: ElementsNetwork) -> Self {
         Self {
             issuing_utxos_count,
             reissuance_flags,

@@ -9,9 +9,10 @@ use lending_indexer::indexer::{
 };
 use lending_indexer::models::{FactoryAuthModel, FactoryModel, FactoryStatus, FactoryUtxoModel};
 use lending_session::Session;
-use simplex::provider::{ProviderTrait, SimplicityNetwork};
+use simplex::elements::{ElementsNetwork, FinalTransaction, PartialInput, PartialOutput};
+use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -22,7 +23,7 @@ const FACTORY_REMOVE_BLOCK_HEIGHT: u64 = 140;
 pub const FACTORY_ISSUING_UTXOS_COUNT: u8 = 2;
 pub const FACTORY_REISSUANCE_FLAGS: u64 = 0;
 
-pub fn issuance_factory_for_network(network: SimplicityNetwork) -> IssuanceFactory {
+pub fn issuance_factory_for_network(network: ElementsNetwork) -> IssuanceFactory {
     IssuanceFactory::new(IssuanceFactoryParameters {
         issuing_utxos_count: FACTORY_ISSUING_UTXOS_COUNT,
         reissuance_flags: FACTORY_REISSUANCE_FLAGS,
@@ -253,14 +254,14 @@ fn transfer_factory_auth(
         .get_utxos_asset(policy_asset)?
         .into_iter()
         .find(|utxo| utxo.amount().unwrap() >= FEE_RESERVE)
-        .context("owner policy UTXO too small to fund auth transfer fee")?;
+        .context("owner policy Utxo too small to fund auth transfer fee")?;
     let policy_change = policy_utxo.amount().unwrap() - FEE_RESERVE;
     let owner_auth_utxo = factory_owner
         .signer()
         .get_utxos_asset(factory.asset_id)?
         .into_iter()
         .find(|utxo| utxo.outpoint == factory.auth_outpoint)
-        .context("owner auth NFT UTXO not found for transfer")?;
+        .context("owner auth NFT Utxo not found for transfer")?;
     let recipient_script_pubkey = recipient.signer().get_address().script_pubkey();
 
     let mut tx = FinalTransaction::new();

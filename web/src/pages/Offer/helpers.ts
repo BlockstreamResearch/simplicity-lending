@@ -5,9 +5,7 @@ import {
   BLOCKS_PER_HOUR,
   SECONDS_PER_MINUTE,
 } from '@/constants/blocks'
-import { NETWORK_CONFIG } from '@/constants/network-config'
 import { DISPLAY_LOCALE, formatBlocksDuration } from '@/utils/format'
-import { computeLtv, getLenderNetInterest } from '@/utils/offers'
 
 const LOAN_TERM_MAX_FRACTION_DIGITS = 2
 
@@ -36,10 +34,6 @@ export function getLoanDurationBlocks(offer: OfferShort): number {
   return offer.loan_expiration_height - offer.created_at_height
 }
 
-export function getLenderPayout(offer: OfferShort): bigint {
-  return offer.principal_amount + getLenderNetInterest(offer)
-}
-
 export function getLenderWithdrawn(offer: OfferDetails): bigint {
   return offer.withdrawals
     .filter(withdrawal => withdrawal.vault_type === 'lender')
@@ -50,16 +44,6 @@ export function getRepaidToLender(offer: OfferDetails): bigint {
   const lenderVault = offer.vaults.find(vault => vault.vault_type === 'lender')
   if (lenderVault) return lenderVault.already_supplied
   return getLenderWithdrawn(offer)
-}
-
-export function getOfferLtv(offer: OfferShort, collateralPriceUsd: number | null): number | null {
-  return computeLtv({
-    principal: offer.current_debt,
-    principalDecimals: NETWORK_CONFIG.principalAsset.decimals,
-    collateral: offer.collateral_remaining,
-    collateralDecimals: NETWORK_CONFIG.collateralAsset.decimals,
-    collateralUsd: collateralPriceUsd,
-  })
 }
 
 export function getLenderVaultBalance(offer: OfferDetails): bigint {

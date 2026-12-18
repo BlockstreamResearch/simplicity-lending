@@ -143,12 +143,19 @@ export function formatUsd(
   return negative ? `-$${formatted}` : `$${formatted}`
 }
 
+function withYearIfNotCurrent(
+  date: Date,
+  format: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormatOptions {
+  return date.getFullYear() === new Date().getFullYear() ? format : { ...format, year: 'numeric' }
+}
+
 export function formatDateTime(date: Date): string {
-  return date.toLocaleString(DISPLAY_LOCALE, DATE_TIME_FORMAT)
+  return date.toLocaleString(DISPLAY_LOCALE, withYearIfNotCurrent(date, DATE_TIME_FORMAT))
 }
 
 export function formatShortDate(date: Date): string {
-  return date.toLocaleDateString(DISPLAY_LOCALE, SHORT_DATE_FORMAT)
+  return date.toLocaleDateString(DISPLAY_LOCALE, withYearIfNotCurrent(date, SHORT_DATE_FORMAT))
 }
 
 export function scriptPubkeyToAddress(scriptPubkeyHex: string): string {

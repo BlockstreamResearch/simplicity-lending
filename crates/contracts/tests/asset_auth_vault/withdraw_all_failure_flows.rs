@@ -1,17 +1,17 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
 use simplex::simplicityhl::elements::Script;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::setup::{
     final_supply, fund_keeper, issue_auth_assets, prepare_vault_asset, setup_asset_auth_vault,
 };
 
 fn setup_non_finalized_vault(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     vault_asset_amounts: Vec<u64>,
     supply_goal: u64,
     with_keeper_asset_burn: bool,
@@ -41,8 +41,8 @@ fn setup_non_finalized_vault(
 }
 
 fn default_vault_withdrawing_all_setup(
-    context: &simplex::TestContext,
-    keeper: &Signer,
+    context: &simplex::elements::TestContext,
+    keeper: &Wallet,
     vault_asset_amounts: Vec<u64>,
     supply_goal: u64,
     with_keeper_asset_burn: bool,
@@ -62,10 +62,10 @@ fn default_vault_withdrawing_all_setup(
 
 #[simplex::test]
 fn withdraw_all_fails_when_vault_is_not_finalized(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         setup_non_finalized_vault(&context, &keeper, vec![5000], 2000, false)?;
@@ -109,10 +109,10 @@ fn withdraw_all_fails_when_vault_is_not_finalized(
 
 #[simplex::test]
 fn withdraw_all_fails_when_auth_utxo_is_invalid(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_all_setup(&context, &keeper, vec![5000], 2000, true)?;
@@ -165,10 +165,10 @@ fn withdraw_all_fails_when_auth_utxo_is_invalid(
 
 #[simplex::test]
 fn withdraw_all_fails_when_auth_utxo_burned_but_burn_flag_was_not_set(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_all_setup(&context, &keeper, vec![5000], 2000, false)?;
@@ -212,10 +212,10 @@ fn withdraw_all_fails_when_auth_utxo_burned_but_burn_flag_was_not_set(
 
 #[simplex::test]
 fn withdraw_all_fails_when_auth_utxo_was_not_burned_but_burn_flag_was_set(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let (asset_auth_vault, vault_parameters) =
         default_vault_withdrawing_all_setup(&context, &keeper, vec![5000], 2000, true)?;

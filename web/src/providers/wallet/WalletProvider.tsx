@@ -4,8 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { env } from '@/constants/env'
 import { NETWORK_CONFIG } from '@/constants/network-config'
 import { useSessionStorage } from '@/hooks/useSessionStorage'
-import { JadeBusyError, JadeDisconnectedError } from '@/lib/wallet-core/connector/errors'
-import { HumidConnector } from '@/lib/wallet-core/connector/humid'
+import {
+  ExtensionAccountChangedError,
+  JadeBusyError,
+  JadeDisconnectedError,
+} from '@/lib/wallet-core/connector/errors'
+import { ExtensionConnector } from '@/lib/wallet-core/connector/extension'
 import { JadeConnector } from '@/lib/wallet-core/connector/jade'
 import { SeedConnector } from '@/lib/wallet-core/connector/seed'
 import { SideSwapConnector } from '@/lib/wallet-core/connector/sideswap'
@@ -34,8 +38,8 @@ import {
 } from './types'
 import { WalletContext } from './WalletContext'
 
-const SESSION_STORAGE_KEY = 'jade_wallet_session'
-// Assets the app moves; Humid reports coins per asset, so these are the ones it's asked for.
+const SESSION_STORAGE_KEY = 'wallet_session'
+// Assets the app moves; extensions report coins per asset, so these are the ones they're asked for.
 const APP_ASSET_IDS = [
   ...new Set([
     NETWORK_CONFIG.collateralAsset.id,
@@ -51,7 +55,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const sessionRef = useRef<WalletSession | null>(null)
   const connectingRef = useRef(false)
-  // Cancels the in-flight SideSwap login/sign request, if any.
+  // Cancels the in-flight SideSwap or extension request, if any.
   const pendingCancelRef = useRef<(() => Promise<void>) | null>(null)
   // Self-broadcast txs not yet confirmed per the indexer — reconciled after every full
   // scan so a stale scan can't silently undo their locally-applied effect.
@@ -115,7 +119,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       syncInFlightRef.current = null
       // Reset UI immediately. Connector teardown runs in background and may hang if the device
       // was unplugged mid-session.
-      session?.connector.disconnect().catch(console.warn)
+      session?.connector.disconnect({ revoke: error === undefined }).catch(console.warn)
       setSavedSession(null)
       setState(s => ({
         ...INITIAL_WALLET_STATE,
@@ -216,7 +220,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
             pendingBalances: pending,
           }))
         })
-        .catch(console.warn)
+        .catch((err: unknown) => {
+          if (!(err instanceof ExtensionAccountChangedError)) {
+            console.warn(err)
+            return
+          }
+          ErrorHandler.process(err)
+          endSession({ error: err.message }).catch(console.warn)
+        })
     }
 
     const id = setInterval(refreshBalances, BALANCE_POLL_INTERVAL_MS)
@@ -235,7 +246,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('focus', refreshBalances)
     }
-  }, [state.connectionStatus, loadBalancesShared])
+  }, [state.connectionStatus, loadBalancesShared, endSession])
 
   const connect = useCallback(
     async (variant: WalletType, options?: ConnectOptions) => {
@@ -244,15 +255,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const attempt = ++connectionChangeCounterRef.current
 
       const useSideSwap = options?.sideswap === true
-      const useHumid = options?.humid === true
-      const isExternalWallet = useSideSwap || useHumid
+      const extension = options?.extension
+      const isExternalWallet = useSideSwap || extension !== undefined
       // seedMnemonic is a runtime choice from the demo-mode seed connect form; falling back to
       // VITE_DEBUG_MNEMONIC preserves the existing local-dev auto-connect behavior.
       const mnemonic = isExternalWallet
         ? null
         : options?.seedMnemonic || env.VITE_DEBUG_MNEMONIC || null
       const isJade = !isExternalWallet && mnemonic === null
-      const signerType = useSideSwap ? 'sideswap' : useHumid ? 'humid' : isJade ? 'jade' : 'seed'
+      const signerType = useSideSwap ? 'sideswap' : (extension ?? (isJade ? 'jade' : 'seed'))
       setState(s => ({ ...s, syncing: true, error: null, isError: false }))
 
       let connector: WalletConnector | null = null
@@ -268,11 +279,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
         connector = (() => {
           if (useSideSwap) return new SideSwapConnector(env.VITE_SIDESWAP_WS_URL!)
-          if (useHumid) return new HumidConnector(network)
+          if (extension) {
+            return new ExtensionConnector(extension, network, options?.resumeOnly === true)
+          }
           if (mnemonic === null) return new JadeConnector(lwkNetwork)
           return new SeedConnector(lwkNetwork, mnemonic)
         })()
 
+        if (extension) pendingCancelRef.current = async () => connector?.disconnect()
         await connector.connect()
         // The native 'connect' event only fires for a device that was already paired and
         // got replugged — a fresh pick-and-connect never triggers it.
@@ -338,7 +352,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           descriptorStr: descriptor.toString(),
           seedMnemonic: mnemonic ?? undefined,
           sideswap: useSideSwap,
-          humid: useHumid,
+          extension,
         }
         setSavedSession(saved)
 
@@ -396,8 +410,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await connect(savedSession.walletType, {
       seedMnemonic: savedSession.seedMnemonic,
       sideswap: savedSession.sideswap,
-      humid: savedSession.humid,
-      resumeOnly: savedSession.sideswap,
+      extension: savedSession.extension,
+      resumeOnly: savedSession.sideswap || savedSession.extension !== undefined,
     })
   }, [savedSession, connect])
 

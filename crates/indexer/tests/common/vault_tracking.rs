@@ -6,17 +6,27 @@ use lending_contracts::programs::lending::LendingOffer;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::TrackerRegistry;
 use lending_indexer::models::{OfferModel, OfferStatus, OfferVaultModel, UtxoType, VaultType};
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential},
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{
+    AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
-    factory_model, outpoint_from_offer_id, seed_factory_row, seed_offer_row, seed_offer_utxo_row,
-    tx_with_inputs, unique_32_bytes_from_uuid, unspent_offer_utxo,
+    factory_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
+    seed_offer_row, seed_offer_utxo_row, tx_with_inputs, unique_32_bytes_from_uuid,
+    unspent_offer_utxo,
 };
+
+/// Repayments spend the borrower NFT from input 0 and the active offer from input 1, followed
+/// by the lender and protocol fee vaults, as the covenant requires.
+fn repayment_inputs(active_input: OutPoint, vault_inputs: &[OutPoint]) -> Vec<OutPoint> {
+    let borrower_nft_input = outpoint_with_txid_byte(0xb0, 0);
+    let mut inputs = vec![borrower_nft_input, active_input];
+    inputs.extend_from_slice(vault_inputs);
+    inputs
+}
 
 pub const TRACKABLE_REPAYMENT_HEIGHT: u64 = 200;
 pub const FIRST_PARTIAL_AMOUNT: u64 = 500;
@@ -126,7 +136,7 @@ pub async fn load_registry(pool: &PgPool) -> anyhow::Result<TrackerRegistry> {
         pool,
         protocol_fee_keeper_asset_id,
         BTreeSet::from(ALLOWED_PROTOCOL_FEE_RATES),
-        SimplicityNetwork::LiquidTestnet,
+        ElementsNetwork::LiquidTestnet,
         None,
     )
     .await
@@ -245,7 +255,7 @@ pub async fn count_unspent_utxos_of_type(
 pub fn offer_lending_params(
     offer: &OfferModel,
 ) -> anyhow::Result<lending_contracts::programs::lending::LendingOfferParameters> {
-    offer.to_lending_offer_parameters(SimplicityNetwork::LiquidTestnet)
+    offer.to_lending_offer_parameters(ElementsNetwork::LiquidTestnet)
 }
 
 pub fn build_full_repayment_tx(
@@ -283,7 +293,7 @@ pub fn build_full_repayment_tx(
         script(&[0x99]),
     ));
 
-    Ok(tx_with_inputs(vec![active_input], outputs))
+    Ok(tx_with_inputs(repayment_inputs(active_input, &[]), outputs))
 }
 
 pub fn build_first_partial_repayment_tx(
@@ -331,7 +341,10 @@ pub fn build_first_partial_repayment_tx(
         ));
     }
 
-    Ok((tx_with_inputs(vec![active_input], outputs), debt_after))
+    Ok((
+        tx_with_inputs(repayment_inputs(active_input, &[]), outputs),
+        debt_after,
+    ))
 }
 
 /// A repayment after the first one. The protocol fee vault is spent when `protocol_vault_input` is
@@ -376,9 +389,8 @@ pub fn build_second_partial_repayment_tx(
     let collateral_after =
         collateral_before - (collateral_unlocked_total - collateral_unlocked_before);
 
-    let mut inputs = vec![lender_vault_input];
+    let mut inputs = repayment_inputs(active_input, &[lender_vault_input]);
     inputs.extend(protocol_vault_input);
-    inputs.push(active_input);
 
     let mut outputs = vec![
         explicit_output(params.borrower_nft_asset_id, 1, script(&[0x51])),
@@ -455,7 +467,7 @@ pub fn build_principal_phase_partial_repayment_tx(
         collateral_before - (collateral_unlocked_total - collateral_unlocked_before);
 
     Ok(tx_with_inputs(
-        vec![lender_vault_input, active_input],
+        repayment_inputs(active_input, &[lender_vault_input]),
         vec![
             explicit_output(params.borrower_nft_asset_id, 1, script(&[0x51])),
             explicit_output(
@@ -484,7 +496,7 @@ pub fn build_full_repayment_after_partials_tx(
     let protocol_fee = params.offer_parameters.get_total_protocol_fee();
     let lender_amount = params.offer_parameters.get_total_amount_to_repay() - protocol_fee;
 
-    let mut inputs = vec![lender_vault_input, active_input];
+    let mut inputs = repayment_inputs(active_input, &[lender_vault_input]);
     if let Some(protocol_input) = protocol_vault_input {
         inputs.push(protocol_input);
     }
@@ -715,7 +727,7 @@ fn script(bytes: &[u8]) -> Script {
     Script::from(bytes.to_vec())
 }
 
-fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) -> TxOut {
+pub fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) -> TxOut {
     let mut output = TxOut {
         script_pubkey,
         ..Default::default()
@@ -725,7 +737,7 @@ fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) -> TxO
     output
 }
 
-fn op_return_asset(asset_id: AssetId) -> TxOut {
+pub fn op_return_asset(asset_id: AssetId) -> TxOut {
     let mut output = TxOut {
         script_pubkey: Script::new_op_return(b"burn"),
         ..Default::default()

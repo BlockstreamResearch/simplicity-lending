@@ -272,6 +272,7 @@ export default function RepayOfferModal({
       <div className='text-foreground flex flex-col gap-8'>
         <AmountHeroCard
           label='Left to Repay'
+          tooltip='What you still owe, interest included.'
           icon={principalAsset.icon}
           value={formatAmount(offer.current_debt, principalAsset.decimals)}
           unit={principalAsset.symbol}
@@ -312,6 +313,21 @@ export default function RepayOfferModal({
                   <span className='text-success'>
                     + {formatCollateralDisplay(collateralReturned)}
                   </span>
+                ),
+            },
+            {
+              label: 'Your Wallet',
+              value:
+                remainingDebt === null || enteredAmount > spendable ? (
+                  formatPrincipalAmount(principalBalance)
+                ) : (
+                  <>
+                    <span className='text-muted line-through'>
+                      {formatAmount(principalBalance, principalAsset.decimals)}
+                    </span>
+                    <span className='text-muted'>→</span>
+                    {formatPrincipalAmount(principalBalance - enteredAmount - feeBuffer)}
+                  </>
                 ),
             },
           ]}

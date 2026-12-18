@@ -1,7 +1,8 @@
-use simplex::signer::Signer;
+use simplex::elements::{
+    FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo, Wallet,
+};
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
@@ -11,9 +12,9 @@ use lending_contracts::utils::get_random_seed;
 use super::common::issuance::issue_asset;
 
 pub(super) fn setup_issuance_factory(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<IssuanceFactory> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let signer_policy_utxo =
         signer.get_utxos_asset(context.get_network().policy_asset())?[0].clone();
@@ -50,12 +51,12 @@ pub(super) fn setup_issuance_factory(
 }
 
 pub(super) fn fund_lender(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
     principal_asset_id: AssetId,
     principal_to_send: u64,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let principal_utxo = signer.get_utxos_asset(principal_asset_id)?[0].clone();
     let policy_utxo = signer.get_utxos_asset(context.get_network().policy_asset())?[0].clone();
@@ -95,7 +96,7 @@ pub(super) fn fund_lender(
     Ok(())
 }
 
-pub(super) fn make_confidential(signer: &Signer, asset_utxo: UTXO) -> anyhow::Result<()> {
+pub(super) fn make_confidential(signer: &Wallet, asset_utxo: Utxo) -> anyhow::Result<()> {
     let mut ft = FinalTransaction::new();
 
     ft.add_output(
@@ -114,13 +115,13 @@ pub(super) fn make_confidential(signer: &Signer, asset_utxo: UTXO) -> anyhow::Re
 }
 
 pub(super) fn setup_pending_offer(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer_parameters: OfferParameters,
     factory: IssuanceFactory,
     total_principal_amount: u64,
 ) -> anyhow::Result<(Txid, LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let protocol_fee_keeper_asset_id = issue_asset(context, 1)?;
     let principal_asset_id = issue_asset(context, total_principal_amount)?;
@@ -198,10 +199,10 @@ pub(super) fn setup_pending_offer(
 }
 
 pub(super) fn accept_pending_offer(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     pending_offer: &mut LendingOffer,
     pending_offer_creation_txid: Txid,
-    lender: &Signer,
+    lender: &Wallet,
 ) -> anyhow::Result<Txid> {
     let pending_offer_parameters = *pending_offer.get_parameters();
 
@@ -251,9 +252,9 @@ pub(super) fn accept_pending_offer(
 }
 
 pub(super) fn partial_repay_offer(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     active_offer: &mut LendingOffer,
-    borrower: &Signer,
+    borrower: &Wallet,
     amount_to_repay: u64,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
@@ -331,9 +332,9 @@ pub(super) fn partial_repay_offer(
 }
 
 pub(super) fn full_repay_offer(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &mut LendingOffer,
-    borrower: &Signer,
+    borrower: &Wallet,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let params = *offer.get_parameters();
@@ -388,10 +389,10 @@ pub(super) fn full_repay_offer(
 }
 
 pub(super) fn get_pending_offer_utxos(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     pending_offer: &LendingOffer,
     pending_offer_creation_txid: Txid,
-) -> anyhow::Result<(UTXO, UTXO)> {
+) -> anyhow::Result<(Utxo, Utxo)> {
     let provider = context.get_default_provider();
 
     let pending_offer_utxo =
@@ -399,7 +400,7 @@ pub(super) fn get_pending_offer_utxos(
 
     let pending_offer_creation_tx = provider.fetch_transaction(&pending_offer_creation_txid)?;
 
-    let lender_nft_utxo = UTXO {
+    let lender_nft_utxo = Utxo {
         outpoint: OutPoint::new(pending_offer_creation_txid, 3),
         txout: pending_offer_creation_tx.output[3].clone(),
         secrets: None,
@@ -409,10 +410,10 @@ pub(super) fn get_pending_offer_utxos(
 }
 
 pub(super) fn get_active_offer_utxos(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     active_offer: &LendingOffer,
     active_offer_creation_txid: Txid,
-) -> anyhow::Result<(UTXO, UTXO)> {
+) -> anyhow::Result<(Utxo, Utxo)> {
     let provider = context.get_default_provider();
 
     let active_offer_utxo =
@@ -420,7 +421,7 @@ pub(super) fn get_active_offer_utxos(
 
     let active_offer_creation_tx = provider.fetch_transaction(&active_offer_creation_txid)?;
 
-    let lender_nft_utxo = UTXO {
+    let lender_nft_utxo = Utxo {
         outpoint: OutPoint::new(active_offer_creation_txid, 2),
         txout: active_offer_creation_tx.output[2].clone(),
         secrets: None,
@@ -430,9 +431,9 @@ pub(super) fn get_active_offer_utxos(
 }
 
 pub(super) fn get_lender_vault_utxo(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
-) -> anyhow::Result<UTXO> {
+) -> anyhow::Result<Utxo> {
     let provider = context.get_default_provider();
     let lender_vault = offer.get_lender_vault();
 
@@ -440,9 +441,9 @@ pub(super) fn get_lender_vault_utxo(
 }
 
 pub(super) fn get_protocol_fee_vault_utxo(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
-) -> anyhow::Result<UTXO> {
+) -> anyhow::Result<Utxo> {
     let provider = context.get_default_provider();
     let protocol_fee_vault = offer.get_protocol_fee_vault();
 
@@ -450,9 +451,9 @@ pub(super) fn get_protocol_fee_vault_utxo(
 }
 
 pub(super) fn get_active_offer_vaults_utxos(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     offer: &LendingOffer,
-) -> anyhow::Result<(Option<UTXO>, Option<UTXO>)> {
+) -> anyhow::Result<(Option<Utxo>, Option<Utxo>)> {
     let provider = context.get_default_provider();
 
     let lender_vault = offer.get_lender_vault();

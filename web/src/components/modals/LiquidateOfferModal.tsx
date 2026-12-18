@@ -13,6 +13,8 @@ import {
   resolveLenderNftOutpoint,
   toOutpoint,
 } from '@/api/indexer/utils'
+import { useAssetPriceUsd } from '@/api/prices/hooks'
+import CardAlert from '@/components/CardAlert'
 import DetailsPanel from '@/components/DetailsPanel'
 import TriangleExclamationIcon from '@/components/icons/TriangleExclamationIcon'
 import AmountHeroCard from '@/components/modals/AmountHeroCard'
@@ -34,7 +36,7 @@ import { usePendingTransactions } from '@/providers/pendingTransactions/usePendi
 import { useWallet } from '@/providers/wallet/useWallet'
 import { ASSET_AUTH_VAULT_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/asset-auth-vault/program'
 import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatUsd } from '@/utils/format'
 
 const LIQUIDATE_WEIGHT_UNITS =
   LENDING_MAX_WEIGHT_TO_SATISFY.Liquidation +
@@ -69,7 +71,13 @@ export default function LiquidateOfferModal({
   const { data: offerDetails } = useOffer(offer.id)
   const deadlineDate = useBlockDate(offer.loan_expiration_height, offer.created_at_height)
 
+  const collateralPriceUsd = useAssetPriceUsd(NETWORK_CONFIG.collateralAsset.id)
   const liveOffer = offerDetails ?? offer
+  const collateralUsd = formatUsd(
+    liveOffer.collateral_remaining,
+    NETWORK_CONFIG.collateralAsset.decimals,
+    collateralPriceUsd,
+  )
   const vaultBalance = offerDetails ? getActiveLenderVaultBalance(offerDetails) : 0n
 
   const liquidateExpiredOffer = ({ fromVault }: LiquidateSubmission) =>
@@ -167,8 +175,10 @@ export default function LiquidateOfferModal({
       <div className='text-foreground flex flex-col gap-8'>
         <AmountHeroCard
           label='Collateral to Liquidate'
+          tooltip='All collateral still locked in the loan.'
           icon={NETWORK_CONFIG.collateralAsset.icon}
           value={formatCollateralAmount(liveOffer.collateral_remaining)}
+          caption={collateralUsd && `≈ ${collateralUsd} at today's price`}
           unit={collateralUnit}
         />
         <DetailsPanel
@@ -200,9 +210,11 @@ export default function LiquidateOfferModal({
               : []),
           ]}
         />
-        <div className='border-warning/30 bg-warning/10 text-warning rounded-2xl border px-4 py-3 text-sm'>
-          This ends the loan. The borrower won&apos;t be able to repay anymore.
-        </div>
+        <CardAlert
+          variant='warning'
+          isFilled
+          description="This ends the loan. The borrower won't be able to repay anymore."
+        />
       </div>
     </OfferActionShell>
   )

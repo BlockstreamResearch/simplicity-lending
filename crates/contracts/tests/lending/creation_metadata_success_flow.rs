@@ -8,7 +8,7 @@ use super::common::wallet::split_first_signer_utxo;
 use super::setup::{setup_issuance_factory, setup_pending_offer};
 
 fn default_pending_offer_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<(Txid, LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -37,7 +37,7 @@ fn default_pending_offer_setup(
 
 #[simplex::test]
 fn creates_pending_offer_with_creation_metadata(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let (lending_offer_creation_txid, _, lending_offer_parameters) =
@@ -98,7 +98,9 @@ fn creates_pending_offer_with_creation_metadata(
 }
 
 #[simplex::test]
-fn decodes_pending_offer_creation_metadata(context: simplex::TestContext) -> anyhow::Result<()> {
+fn decodes_pending_offer_creation_metadata(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
     let (lending_offer_creation_txid, _, lending_offer_parameters) =
         default_pending_offer_setup(&context)?;

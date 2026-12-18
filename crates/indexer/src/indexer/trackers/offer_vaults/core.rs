@@ -1,7 +1,5 @@
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{OutPoint, Transaction},
-};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{OutPoint, Transaction};
 use sqlx::PgPool;
 use std::collections::HashMap;
 
@@ -19,10 +17,10 @@ use crate::{
 };
 use lending_contracts::programs::{
     asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters, AssetAuthVaultTxKind},
-    lending::{LendingOfferParameters, LendingOfferRepaymentScan},
+    lending::{LendingOffer, LendingOfferParameters, LendingOfferRepaymentScan},
 };
 
-/// Pre-spend vault UTXO amounts: `(lender_amount, protocol_fee_amount)`.
+/// Pre-spend vault Utxo amounts: `(lender_amount, protocol_fee_amount)`.
 pub type VaultAmountsBefore = (u64, Option<u64>);
 
 /// Pre-spend vault amounts keyed by offer_id for active offers in a transaction.
@@ -32,7 +30,7 @@ pub type VaultSnapshotsByOffer = HashMap<i64, Option<VaultAmountsBefore>>;
 pub struct VaultWatchEntry {
     pub offer_id: i64,
     pub vault_type: VaultType,
-    /// Physical amount of this UTXO (may differ from `already_supplied` after a WithdrawPart).
+    /// Physical amount of this Utxo (may differ from `already_supplied` after a WithdrawPart).
     pub amount: u64,
     /// `already_supplied` storage slot value of the covenant — needed to reconstruct
     /// `AssetAuthVault::new_active` for classification.
@@ -42,11 +40,11 @@ pub struct VaultWatchEntry {
 
 pub struct VaultsTracker {
     cache: WatchCache<VaultWatchEntry>,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl VaultsTracker {
-    pub async fn load(db_pool: &PgPool, network: SimplicityNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
             cache: load_offer_vaults_cache(db_pool).await?,
             network,
@@ -74,14 +72,35 @@ impl VaultsTracker {
     /// continuing vault outputs (`index_repayment_vaults`) so the unique active-vault index
     /// is satisfied. Pre-spend amounts for classification are taken from a snapshot
     /// captured earlier in `TrackerRegistry::process_tx`.
+    ///
+    /// `repaying_offer_id` is the active offer spent at the repayment offer input, if any.
+    /// Its vaults spent at the repayment vault inputs are supplied by that repayment, so they
+    /// are only marked spent here: `OffersTracker` indexes their continuing outputs at the
+    /// positions the covenant pins.
     pub async fn process_tx_spends(
         &mut self,
         sql_tx: &mut DbTx<'_>,
         tx: &Transaction,
         block_height: u64,
+        repaying_offer_id: Option<i64>,
     ) -> anyhow::Result<()> {
-        for input in &tx.input {
-            if let Some(entry) = self.cache.get(&input.previous_output).copied() {
+        for (input_index, input) in (0u32..).zip(&tx.input) {
+            let Some(entry) = self.cache.get(&input.previous_output).copied() else {
+                continue;
+            };
+
+            if repaying_offer_id == Some(entry.offer_id)
+                && is_repayment_vault_input(&entry, input_index)
+            {
+                self.on_repayment_vault_spend(
+                    sql_tx,
+                    tx,
+                    &input.previous_output,
+                    entry,
+                    block_height,
+                )
+                .await?;
+            } else {
                 self.on_vault_spend(sql_tx, tx, &input.previous_output, entry, block_height)
                     .await?;
             }
@@ -192,6 +211,26 @@ impl VaultsTracker {
             block_height,
         )
         .await
+    }
+
+    async fn on_repayment_vault_spend(
+        &mut self,
+        sql_tx: &mut DbTx<'_>,
+        tx: &Transaction,
+        old_outpoint: &OutPoint,
+        entry: VaultWatchEntry,
+        block_height: u64,
+    ) -> anyhow::Result<()> {
+        spend_offer_vault(sql_tx, old_outpoint, block_height, tx.txid()).await?;
+        self.cache.remove(old_outpoint);
+
+        tracing::debug!(
+            offer_id = %entry.offer_id,
+            vault_type = ?entry.vault_type,
+            "Vault Utxo supplied by a repayment; new output will be indexed by OffersTracker"
+        );
+
+        Ok(())
     }
 
     async fn on_vault_spend(
@@ -307,7 +346,7 @@ impl VaultsTracker {
                 tracing::debug!(
                     offer_id = %entry.offer_id,
                     vault_type = ?entry.vault_type,
-                    "Vault UTXO spent in repayment context; new output will be indexed by OffersTracker"
+                    "Vault Utxo spent in repayment context; new output will be indexed by OffersTracker"
                 );
             }
         }
@@ -348,10 +387,24 @@ impl VaultsTracker {
             amount = %entry.amount,
             already_supplied = %entry.already_supplied,
             is_finalized = %entry.is_finalized,
-            "Vault UTXO indexed"
+            "Vault Utxo indexed"
         );
 
         Ok(())
+    }
+}
+
+fn is_repayment_vault_input(entry: &VaultWatchEntry, input_index: u32) -> bool {
+    let layout = LendingOffer::partial_repayment_layout(
+        LendingOffer::REPAYMENT_BORROWER_NFT_INPUT_INDEX,
+        LendingOffer::REPAYMENT_BORROWER_NFT_OUTPUT_INDEX,
+    );
+
+    match entry.vault_type {
+        VaultType::Lender => layout.lender_vault_input == Some(input_index),
+        VaultType::ProtocolFee => {
+            !entry.is_finalized && layout.protocol_fee_vault_input == Some(input_index)
+        }
     }
 }
 

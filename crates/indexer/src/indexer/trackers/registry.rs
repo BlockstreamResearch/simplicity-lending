@@ -2,10 +2,9 @@ use std::collections::BTreeSet;
 
 use sqlx::PgPool;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Transaction},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{AssetId, Transaction};
 
 use crate::{
     db::DbTx,
@@ -32,7 +31,7 @@ impl TrackerRegistry {
         db_pool: &PgPool,
         protocol_fee_keeper_asset_id: AssetId,
         allowed_protocol_fee_rates: BTreeSet<u16>,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
         asset_registration: Option<AssetRegistration>,
     ) -> anyhow::Result<Self> {
         // TODO: move factory parameters to config
@@ -116,9 +115,10 @@ impl TrackerRegistry {
             .await?;
 
         let vault_snapshots = self.offers.vault_snapshots_for_tx(tx, &self.vaults);
+        let repaying_offer_id = self.offers.repaying_offer_id(tx);
 
         self.vaults
-            .process_tx_spends(sql_tx, tx, block_height)
+            .process_tx_spends(sql_tx, tx, block_height, repaying_offer_id)
             .await?;
 
         let offer_spent = self

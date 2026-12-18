@@ -1,6 +1,7 @@
 # Simplex config
 
-# [build]
+[build]
+unstable_features = ["imports"]
 # src_dir = "./simf"
 # simf_files = ["*.simf"]
 # out_dir = "./src/artifacts"

@@ -17,7 +17,7 @@ use lending_indexer::indexer::{
 };
 use lending_indexer::models::{OfferStatus, UtxoType};
 use serial_test::serial;
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Transaction};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -55,15 +55,13 @@ async fn seed(pool: &PgPool) -> anyhow::Result<Seeded> {
     })
 }
 
-/// Another acceptance of the same offer, e.g. by a different lender.
+/// Another acceptance of the same offer, e.g. by a different lender: an extra output at a
+/// position the covenant leaves free gives it another txid.
 fn competing_acceptance(pending_outpoint: OutPoint) -> Transaction {
-    tx_with_input(
-        pending_outpoint,
-        vec![
-            normal_output(),
-            explicit_asset_output(9, non_op_return_script()),
-        ],
-    )
+    let mut tx = acceptance_tx(pending_outpoint);
+    tx.output
+        .push(explicit_asset_output(9, non_op_return_script()));
+    tx
 }
 
 /// A transaction no tracker cares about; makes otherwise empty blocks distinct.
@@ -82,7 +80,7 @@ async fn start_worker(pool: &PgPool, chain: &FakeChain) -> anyhow::Result<Worker
         },
         pool.clone(),
         chain.clone(),
-        SimplicityNetwork::LiquidTestnet,
+        ElementsNetwork::LiquidTestnet,
     )
     .await
 }

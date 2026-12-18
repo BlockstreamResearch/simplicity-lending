@@ -1,6 +1,6 @@
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::FinalTransaction;
+use simplex::elements::FinalTransaction;
 
 use super::setup::{
     add_deposit_program_input, add_native_input, add_signer_output, check_collector_amount,
@@ -10,7 +10,7 @@ use super::setup::{
 
 #[simplex::test]
 fn deposits_additional_funds_into_a_single_utxo(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let initial_amount = 3_000;
     let additional_amount = 5_000;
@@ -24,7 +24,9 @@ fn deposits_additional_funds_into_a_single_utxo(
 }
 
 #[simplex::test]
-fn deposits_twice_and_keeps_a_single_utxo(context: simplex::TestContext) -> anyhow::Result<()> {
+fn deposits_twice_and_keeps_a_single_utxo(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let initial_amount = 2_000;
     let first_deposit = 3_000;
     let second_deposit = 4_000;
@@ -48,8 +50,10 @@ fn deposits_twice_and_keeps_a_single_utxo(context: simplex::TestContext) -> anyh
 }
 
 #[simplex::test]
-fn deposits_with_change_from_a_larger_input(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn deposits_with_change_from_a_larger_input(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let extra_utxo_amount = 8_000;
     let additional_amount = 5_000;
@@ -81,9 +85,9 @@ fn deposits_with_change_from_a_larger_input(context: simplex::TestContext) -> an
 
 #[simplex::test]
 fn deposits_when_continuing_output_is_not_the_first_output(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let extra_utxo_amount = 8_000;
     let additional_amount = 5_000;
@@ -115,9 +119,9 @@ fn deposits_when_continuing_output_is_not_the_first_output(
 
 #[simplex::test]
 fn deposits_multiple_small_utxos_in_one_transaction(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
     let initial_amount = 2_000;
     let small_utxos = [1_000, 2_500, 3_000];
     let additional_amount = small_utxos.iter().sum();
@@ -144,8 +148,10 @@ fn deposits_multiple_small_utxos_in_one_transaction(
 }
 
 #[simplex::test]
-fn merges_two_collector_utxos_without_a_key(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn merges_two_collector_utxos_without_a_key(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let extra_amount = 4_000;
     let (fee_collector, asset_id) =
@@ -187,8 +193,10 @@ fn merges_two_collector_utxos_without_a_key(context: simplex::TestContext) -> an
 }
 
 #[simplex::test]
-fn recreates_collector_after_full_withdrawal(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn recreates_collector_after_full_withdrawal(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let additional_amount = 5_000;
     let (fee_collector, asset_id) =

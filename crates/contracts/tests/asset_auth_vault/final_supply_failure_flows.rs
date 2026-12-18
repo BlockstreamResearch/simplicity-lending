@@ -1,12 +1,14 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+
+use simplex::transaction::NativeSignature;
 
 use super::setup::{final_supply, issue_auth_assets, prepare_vault_asset, setup_asset_auth_vault};
 
 fn default_final_vault_supplying_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     with_supplier_asset_burn: bool,
 ) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
     let (supplier_asset_id, keeper_asset_id) = issue_auth_assets(context, 1, 1)?;
@@ -35,10 +37,10 @@ fn default_final_vault_supplying_setup(
 
 #[simplex::test]
 fn final_supply_fails_when_vault_already_finalized(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_final_vault_supplying_setup(&context, false)?;
@@ -83,10 +85,10 @@ fn final_supply_fails_when_vault_already_finalized(
 
 #[simplex::test]
 fn final_supply_fails_when_auth_utxo_is_invalid(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_final_vault_supplying_setup(&context, false)?;
@@ -138,10 +140,10 @@ fn final_supply_fails_when_auth_utxo_is_invalid(
 
 #[simplex::test]
 fn final_supply_fails_when_auth_utxo_was_not_burned_but_burn_flag_was_set(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_final_vault_supplying_setup(&context, true)?;
