@@ -38,7 +38,7 @@ SQLX_OFFLINE=true cargo clippy --workspace --all-targets --all-features -- -D wa
 
 `SQLX_OFFLINE=true` uses the checked-in `.sqlx` metadata, so these checks do not need a running database. The indexer and session tests do. They are described in [Run locally](./local-setup.md).
 
-The workspace members under `crates/` are the contracts, the session library that builds protocol transactions, the `lending-cli` binary, the indexer, and the harvester. The indexer binary is `simplicity-lending-indexer`. The harvester binary is `lending-harvester`, and it moves protocol fees into the [fee collector](../contracts/fee-collector.md).
+The workspace members under `crates/` are the contracts, the session library that builds protocol transactions, the indexer, and the harvester. The indexer binary is `simplicity-lending-indexer`. The harvester binary is `lending-harvester`, and it moves protocol fees into the [fee collector](../contracts/fee-collector.md).
 
 ## Web app
 
