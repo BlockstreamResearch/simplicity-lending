@@ -15,7 +15,7 @@ The protocol is a demo running on Liquid testnet. It is being actively tested an
 ## How a loan works
 
 1. **A borrower publishes an offer.** They lock collateral in a contract and state how much principal they want, the fee they will pay for it, and how long the loan lasts. Until someone funds the offer, the borrower can cancel it and take the collateral back.
-2. **A lender funds the offer.** The lender provides the principal to the borrower. The loan is now active and its deadline is fixed.
+2. **A lender funds the offer.** The lender provides the principal to the borrower. The loan is now active. Its deadline was already fixed when the offer was published.
 3. **The borrower repays.** The borrower repays the principal plus the fee, in one transaction or in several. Each payment releases a share of the collateral back to them, and the last one releases the rest.
 4. **Or the term expires.** If the debt has not been cleared by the deadline, the lender can liquidate the position and claim the collateral that is left.
 
@@ -23,7 +23,7 @@ The fee is a single rate, fixed for the whole term. The lender receives it minus
 
 While the loan is open, the collateral is held by neither the counterparty nor the protocol. It sits in a contract output, and a role token in your own wallet is what lets you act on the loan. [Roles](./protocol/roles.md) explains that token. [Actions](./protocol/actions.md) lists what it authorizes.
 
-An indexer watches the chain and lists open offers for the app. It only reads: it cannot move funds, and every change still requires a transaction signed by you.
+An indexer watches the chain and lists open offers for the app. It only reads: it cannot move funds, and everything you do still requires a transaction signed by you.
 
 ## Liquidation follows the term, not the price
 

@@ -15,7 +15,7 @@ curl -fsSL https://smplx.simplicity-lang.org | bash
 ~/.simplex/bin/simplexup --install 0.4.0
 ```
 
-Add `~/.simplex/bin` to `PATH`. If `XDG_CONFIG_HOME` is set, the installer uses `$XDG_CONFIG_HOME/.simplex/bin` instead.
+The installer adds `~/.simplex/bin` to `PATH` in your shell profile, so `simplex` is found in a new terminal. If `XDG_CONFIG_HOME` is set, the installer uses `$XDG_CONFIG_HOME/.simplex/bin` instead.
 
 From `crates/contracts`:
 
@@ -25,7 +25,7 @@ simplex build
 simplex test
 ```
 
-`simplex install` downloads the SimplicityHL library the contracts import. `simplex build` writes `src/artifacts/` from the `.simf` sources. `simplex test` runs the contract tests. That is the check CI runs for this crate.
+`simplex install` downloads the SimplicityHL library the contracts import. `simplex build` writes `src/artifacts/` from the `.simf` sources. `simplex test` runs the contract tests, and `simplex test --no-simplex` runs the plain Rust tests. CI runs both.
 
 ## Rust workspace
 

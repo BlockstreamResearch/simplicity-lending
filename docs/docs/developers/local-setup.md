@@ -25,7 +25,7 @@ cp .env.example .env
 
 The script starts Postgres, creates the `lending-indexer` database, and runs the migrations. `SKIP_DOCKER=true ./scripts/init_db.sh` migrates a Postgres that is already listening on port 5432. It connects as the user `app` with the password `secret`, which has to exist there and be allowed to create databases.
 
-`DATABASE_URL` in `.env` is required. The API, the indexer, sqlx, and the tests all read it, and the value in the example matches the database the script starts.
+`DATABASE_URL` in `.env` is required. The API, the indexer, sqlx, and the tests all read it, and the value in the example matches the database the script starts. For a Postgres of your own, change it to `postgres://app:secret@localhost:5432/lending-indexer`.
 
 The other settings are in `configuration/base.yaml`. Any of them can be overridden with an `INDEXER_<SECTION>__<KEY>` variable, such as `INDEXER_APPLICATION__PORT`.
 
@@ -38,7 +38,7 @@ RUN_MODE=api cargo run -p lending-indexer
 RUN_MODE=indexer cargo run -p lending-indexer
 ```
 
-`RUN_MODE` defaults to `api`, so a bare `cargo run -p lending-indexer` serves the API and does no indexing. The worker is what watches Liquid testnet and writes offers into the database. Its Esplora URL and network are under `esplora` in `configuration/base.yaml`. On an empty database it starts from `indexer.last_indexed_height`.
+`RUN_MODE` defaults to `api`, so a bare `cargo run -p lending-indexer` serves the API and does no indexing. The worker is what watches Liquid testnet and writes offers into the database. Its Esplora URL and network are under `esplora` in `configuration/base.yaml`. On an empty database it starts at the block after `indexer.last_indexed_height`.
 
 The API is at `http://localhost:8000`. Swagger UI is at `http://localhost:8000/swagger-ui/`. A request path on this port is the handler path, such as `/offers`.
 
@@ -62,7 +62,7 @@ The session tests also start a local Liquid node. They run the `elementsd` and `
 
 ## Web app
 
-The app needs the API from the [root compose file](./docker.md#indexer-and-api), not the one started on the host. The API itself sends no CORS headers, so the browser blocks requests to it from the dev server, which is another origin. It does not serve prices either. The nginx in that compose file adds the headers for `localhost` and proxies the price request. Both setups use port 8000, so stop the API on the host first.
+The app needs the API from the [root compose file](./docker.md#indexer-and-api), not the one started on the host. The nginx in that compose file adds the CORS headers for `localhost` and proxies the price request, and the API itself does neither. Both setups use port 8000, so stop the API on the host first.
 
 Build LWK as [Build](./build.md#web-app) describes. Then, from `web/`:
 

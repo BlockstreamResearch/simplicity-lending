@@ -36,6 +36,6 @@ Which actions this height blocks is covered in [Actions](./actions.md).
 
 ## Loan-to-value
 
-Loan-to-value is not one of the four terms, and the contract does not store it. The app compares the principal with the current value of the collateral and refuses to publish an offer above 55%. That check happens once, at creation, and it is not repeated afterwards. Without a price for the collateral, the app skips it. A fall in the collateral's price during the term does not liquidate the loan. Only the deadline does.
+Loan-to-value is not one of the four terms, and the contract does not store it. The app compares the principal, counting 1 TEST as 1 USD, with the current value of the collateral and refuses to publish an offer above 55%. That check happens once, at creation, and it is not repeated afterwards. Without a price for the collateral, the app skips it. On the offer page, a lender sees the current loan-to-value, which compares the debt still owed with the collateral still locked. A fall in the collateral's price during the term does not liquidate the loan. Only the deadline does.
 
 How these values are entered is covered in [Create an offer](../borrower/create-offer.md). What a lender sees before funding is covered in [Review an offer](../lender/review-offer.md).

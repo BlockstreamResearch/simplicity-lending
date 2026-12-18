@@ -31,7 +31,7 @@ An offer moves through a small set of states. The state decides which action is 
 
 :::warning[An expired offer can still be funded]
 
-The contract checks the deadline in one place: liquidating an active loan. Funding a pending offer does not consult it, and neither does cancelling. The app hides the funding action once the deadline block has passed, but that is only a check in the interface. A transaction built outside the app is still valid.
+Only liquidating an active loan checks the deadline. Funding a pending offer does not consult it, and neither does cancelling. The app hides the funding action once the deadline block has passed, but that is only a check in the interface. A transaction built outside the app is still valid.
 
 Leaving an expired offer open means a lender can fund it and liquidate immediately afterwards, because the loan is already past its deadline. The collateral comes back when the borrower cancels, and cancellation stays possible for as long as the offer is pending.
 

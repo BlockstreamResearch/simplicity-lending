@@ -27,7 +27,7 @@ The stack runs five services:
 
 The example file sets `API_PORT` to 8000, so the API is at `http://localhost:8000`. Paths are the API's own paths, such as `http://localhost:8000/offers` and `http://localhost:8000/swagger-ui/`. The web app is started separately and pointed at that URL, as [Run locally](./local-setup.md) describes.
 
-The containers do not use `DATABASE_URL` from the example file. Compose builds their URL from the `POSTGRES_*` values. The one in the file points at `localhost`, for sqlx and the tests on your machine. This stack does not publish its Postgres on the host, so that URL needs a database of its own, as in [Run locally](./local-setup.md).
+The containers do not use `DATABASE_URL` from the example file: Compose builds theirs from the `POSTGRES_*` values. The one in the file is for sqlx and the tests on your machine. This stack does not publish its Postgres on the host, so that URL needs a database of its own, as in [Run locally](./local-setup.md).
 
 ## Full stack
 

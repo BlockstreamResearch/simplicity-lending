@@ -8,7 +8,7 @@ The issuance factory is the borrower's account. It is the output that issues the
 
 ## Where it is spent
 
-[Creating an account](../borrower/create-account.md) produces this output and the token that authorizes it. [Publishing an offer](../borrower/create-offer.md) spends both: the factory output is recreated, the token is handed back, and the new assets, including the borrower NFT and the lender NFT, are issued. A second path destroys the factory and burns the token. That removes the account. The app does not offer it.
+[Creating an account](../borrower/create-account.md) produces this output and the token that authorizes it. [Publishing an offer](../borrower/create-offer.md) spends both: the factory output is recreated, the token is handed back, and the two new assets, the borrower NFT and the lender NFT, are issued. A second path destroys the factory and burns the token. That removes the account.
 
 ## Parameters
 
@@ -16,7 +16,7 @@ These values are fixed when the output is created. Changing either of them produ
 
 | Parameter | Type | What it fixes |
 | --- | --- | --- |
-| `ISSUING_UTXOS_COUNT` | `u8` | How many assets the spending transaction issues. The first is issued by this output's own input, and the others by the inputs right after it, one each. |
+| `ISSUING_UTXOS_COUNT` | `u8` | How many assets the spending transaction issues. |
 | `REISSUANCE_FLAGS` | `u64` | One bit per issued asset. A set bit requires a non-zero reissuance token. A clear bit requires a reissuance amount of zero. |
 
 ## Spending paths

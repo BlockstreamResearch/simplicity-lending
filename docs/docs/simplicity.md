@@ -14,7 +14,7 @@ The [language documentation](https://docs.simplicity-lang.org/) is where syntax,
 
 On Liquid, a Simplicity contract is the spending condition of a single output. It does not keep running in the background. It executes at the moment a transaction tries to spend that output, it sees that transaction as a whole, and it either accepts the spend or the transaction is rejected.
 
-The wallet is what builds the transaction. The contract only checks it. This is what it means, in the introduction, that the contract decides how a loan ends. Repayment and liquidation are two different transactions a wallet can propose, and once the deadline block is reached both of them satisfy the contract. The position goes to whichever transaction confirms first.
+The wallet is what builds the transaction. The contract only checks it. Repayment and liquidation are two different transactions a wallet can propose, and once the deadline block is reached both of them satisfy the contract. The position goes to whichever transaction confirms first.
 
 ## Terms are part of the address
 
@@ -28,13 +28,13 @@ The [lending](./contracts/lending.md) contract and the [asset auth vault](./cont
 
 ## What a contract can see
 
-A contract does not look up an account balance or a price. It inspects the transaction in front of it: the asset and the amount on each input and output, the assets an input issues, the script guarding an output, and the block height the transaction is valid at. It can also verify a signature over that transaction. Everything this documentation describes a contract as "checking" is one of these. Requiring the borrower NFT on a given input means comparing that input's asset and amount with the values stored in the contract. A deadline means comparing the transaction's block height with the height stored as a parameter.
+A contract does not look up an account balance or a price. It inspects the transaction in front of it: the asset, the amount, and the script on each input and output, the assets an input issues, and the block height the transaction is valid at. It can also verify a signature over that transaction. Everything this documentation describes a contract as "checking" is one of these. Requiring the borrower NFT on a given input means comparing that input's asset and amount with the values stored in the contract. A deadline means comparing the transaction's block height with the height stored as a parameter.
 
 ## Several contracts in one transaction
 
-The protocol is six contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract checks only the input it guards.
+The protocol is six contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract runs only for the input it guards.
 
-[Lending](./contracts/lending.md) is the offer. The [issuance factory](./contracts/issuance-factory.md) creates the role tokens for an account. [Script auth](./contracts/script-auth.md) holds a token until one specific contract spends it. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [fee collector](./contracts/fee-collector.md) accumulates the protocol fees. The [Contracts](./contracts/lending.md) section describes each of them.
+[Lending](./contracts/lending.md) is the offer. The [issuance factory](./contracts/issuance-factory.md) creates the role tokens for an account. [Script auth](./contracts/script-auth.md) holds a token until the transaction that spends it also spends one specific contract. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [fee collector](./contracts/fee-collector.md) accumulates the protocol fees. The [Contracts](./contracts/lending.md) section describes each of them.
 
 :::warning[Send explicit amounts only]
 
