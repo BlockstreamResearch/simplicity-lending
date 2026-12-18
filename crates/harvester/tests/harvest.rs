@@ -1,44 +1,28 @@
 mod common;
 
-use lending_harvester::commands::harvest;
 use sqlx::PgPool;
 
-use common::{
-    TestEnv, VaultSpec, balance, fetch_tx, issue_asset, mempool_txids, scripthash_utxos,
-    seed_vaults,
-};
+use common::{TestEnv, VaultSpec, balance, fetch_tx, issue_asset, spends};
 
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn first_harvest_creates_the_collector(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    let vaults = seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(1_000, env.keeper_asset),
-            VaultSpec::new(400, env.keeper_asset),
-        ],
-    )
-    .await?;
+    let vaults = env.seed_keeper_vaults(&[1_000, 400]).await?;
     let ctx = env.ctx()?;
 
     let (txid, outpoint) = env.harvest_round(&ctx).await?;
 
     assert_eq!(outpoint.txid, txid);
-    let state = env.state()?.expect("collector state is saved");
-    assert_eq!(state.outpoint, Some(outpoint));
-    assert_eq!(state.pending_txid, None);
+    env.assert_collector(outpoint, 1_400)?;
 
-    let collector = env.collector_utxos()?;
-    assert_eq!(collector.len(), 1);
-    assert_eq!(collector[0].outpoint, outpoint);
-    assert_eq!(collector[0].explicit_amount(), 1_400);
-
+    let tx = fetch_tx(&env.context, &txid)?;
     for vault in &vaults {
-        assert!(scripthash_utxos(&env.context, &vault.script)?.is_empty());
+        assert!(spends(&tx, vault.outpoint));
+        assert_eq!(env.full_fee_withdrawals(vault.offer_id).await?, 1);
     }
+    assert_eq!(env.indexed_vaults().await?.total_count, 0);
 
     assert_eq!(balance(&env.harvest, env.keeper_asset)?, 1);
-    let tx = fetch_tx(&env.context, &txid)?;
     let mut keeper_inputs = 0;
     for input in &tx.input {
         let previous = fetch_tx(&env.context, &input.previous_output.txid)?;
@@ -48,23 +32,8 @@ async fn first_harvest_creates_the_collector(pool: PgPool) -> anyhow::Result<()>
         }
     }
     assert_eq!(keeper_inputs, 1);
-    for vault in &vaults {
-        assert!(
-            tx.input
-                .iter()
-                .any(|input| input.previous_output == vault.outpoint)
-        );
-    }
 
-    assert_eq!(env.indexed_vaults().await?.total_count, 0);
-    for vault in &vaults {
-        assert_eq!(env.full_fee_withdrawals(vault.offer_id).await?, 1);
-    }
-
-    let mempool = mempool_txids(&env.esplora_url)?;
-    harvest(&ctx).await?;
-    assert_eq!(env.state()?, Some(state));
-    assert_eq!(mempool_txids(&env.esplora_url)?, mempool);
+    env.assert_harvest_is_noop(&ctx).await?;
 
     Ok(())
 }
@@ -72,41 +41,16 @@ async fn first_harvest_creates_the_collector(pool: PgPool) -> anyhow::Result<()>
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn harvest_tops_up_the_existing_collector(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(1_000, env.keeper_asset),
-            VaultSpec::new(400, env.keeper_asset),
-        ],
-    )
-    .await?;
+    env.seed_keeper_vaults(&[1_000, 400]).await?;
     let ctx = env.ctx()?;
     let (_, old_outpoint) = env.harvest_round(&ctx).await?;
 
-    seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(700, env.keeper_asset),
-            VaultSpec::new(300, env.keeper_asset),
-        ],
-    )
-    .await?;
+    env.seed_keeper_vaults(&[700, 300]).await?;
     let (txid, outpoint) = env.harvest_round(&ctx).await?;
 
-    let tx = fetch_tx(&env.context, &txid)?;
-    assert!(
-        tx.input
-            .iter()
-            .any(|input| input.previous_output == old_outpoint)
-    );
-
+    assert!(spends(&fetch_tx(&env.context, &txid)?, old_outpoint));
     assert_eq!(outpoint.txid, txid);
-    assert_ne!(outpoint, old_outpoint);
-
-    let collector = env.collector_utxos()?;
-    assert_eq!(collector.len(), 1);
-    assert_eq!(collector[0].outpoint, outpoint);
-    assert_eq!(collector[0].explicit_amount(), 2_400);
+    env.assert_collector(outpoint, 2_400)?;
 
     Ok(())
 }
@@ -115,19 +59,18 @@ async fn harvest_tops_up_the_existing_collector(pool: PgPool) -> anyhow::Result<
 async fn harvest_skips_invalid_vaults(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
     let foreign_keeper = issue_asset(env.funder(), env.funder(), 1)?;
-    let vaults = seed_vaults(
-        &env,
-        &[
+    let vaults = env
+        .seed_vaults(&[
             VaultSpec::new(300, env.keeper_asset),
             VaultSpec::new(1_000, env.keeper_asset).indexed_as(1_100),
             VaultSpec::new(800, env.keeper_asset).indexer_only(),
             VaultSpec::new(600, foreign_keeper),
-        ],
-    )
-    .await?;
+        ])
+        .await?;
     let [normal, mismatched, _, foreign] = vaults.as_slice() else {
         anyhow::bail!("expected four seeded vaults");
     };
+    // The valid vault comes last, so the invalid ones before it must be skipped, not fatal.
     let indexed = env.indexed_vaults().await?;
     assert_eq!(
         indexed.items.last().map(|vault| vault.offer_id.as_str()),
@@ -137,33 +80,13 @@ async fn harvest_skips_invalid_vaults(pool: PgPool) -> anyhow::Result<()> {
 
     let (txid, outpoint) = env.harvest_round(&ctx).await?;
 
-    let collector = env.collector_utxos()?;
-    assert_eq!(collector.len(), 1);
-    assert_eq!(collector[0].outpoint, outpoint);
-    assert_eq!(collector[0].explicit_amount(), 300);
-
-    let tx = fetch_tx(&env.context, &txid)?;
-    assert!(
-        tx.input
-            .iter()
-            .any(|input| input.previous_output == normal.outpoint)
-    );
-
-    assert!(scripthash_utxos(&env.context, &normal.script)?.is_empty());
-    for (vault, amount) in [(mismatched, 1_000), (foreign, 600)] {
-        let utxos = scripthash_utxos(&env.context, &vault.script)?;
-        assert_eq!(utxos.len(), 1);
-        assert_eq!(utxos[0].outpoint, vault.outpoint);
-        assert_eq!(utxos[0].explicit_amount(), amount);
-    }
-
+    env.assert_collector(outpoint, 300)?;
+    assert!(spends(&fetch_tx(&env.context, &txid)?, normal.outpoint));
+    env.assert_unspent(mismatched, 1_000)?;
+    env.assert_unspent(foreign, 600)?;
     assert_eq!(env.indexed_vaults().await?.total_count, 3);
 
-    let state = env.state()?;
-    let mempool = mempool_txids(&env.esplora_url)?;
-    harvest(&ctx).await?;
-    assert_eq!(env.state()?, state);
-    assert_eq!(mempool_txids(&env.esplora_url)?, mempool);
+    env.assert_harvest_is_noop(&ctx).await?;
 
     Ok(())
 }

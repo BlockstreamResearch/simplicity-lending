@@ -9,12 +9,12 @@ use lending_harvester::state::State;
 use simplex::simplicityhl::elements::Txid;
 use sqlx::PgPool;
 
-use common::{TestEnv, VaultSpec, fetch_tx, mempool_txids, seed_vaults, wait_in_mempool};
+use common::{TestEnv, fetch_tx, mempool_txids, wait_in_mempool};
 
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn harvest_waits_for_the_pending_transaction_in_mempool(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    seed_vaults(&env, &[VaultSpec::new(1_000, env.keeper_asset)]).await?;
+    env.seed_keeper_vaults(&[1_000]).await?;
     let ctx = env.ctx()?;
 
     harvest(&ctx).await?;
@@ -47,14 +47,7 @@ async fn harvest_waits_for_the_pending_transaction_in_mempool(pool: PgPool) -> a
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn vanished_first_harvest_is_replaced(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(1_000, env.keeper_asset),
-            VaultSpec::new(400, env.keeper_asset),
-        ],
-    )
-    .await?;
+    env.seed_keeper_vaults(&[1_000, 400]).await?;
     let ctx = env.ctx()?;
     let vanished = Txid::from_byte_array(get_random_seed());
     env.write_state(&State {
@@ -69,11 +62,9 @@ async fn vanished_first_harvest_is_replaced(pool: PgPool) -> anyhow::Result<()> 
     assert_ne!(txid, vanished);
     let state = env.settle(&ctx).await?.expect("collector state is saved");
 
-    let collector = env.collector_utxos()?;
-    assert_eq!(collector.len(), 1);
-    assert_eq!(collector[0].outpoint.txid, txid);
-    assert_eq!(collector[0].explicit_amount(), 1_400);
-    assert_eq!(state.outpoint, Some(collector[0].outpoint));
+    let outpoint = state.outpoint.expect("collector outpoint is saved");
+    assert_eq!(outpoint.txid, txid);
+    env.assert_collector(outpoint, 1_400)?;
     assert_eq!(state.pending_txid, None);
     assert!(!state.pending_collector_output);
 
@@ -85,7 +76,7 @@ async fn a_just_broadcast_transaction_unknown_to_esplora_stays_pending(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    seed_vaults(&env, &[VaultSpec::new(1_000, env.keeper_asset)]).await?;
+    env.seed_keeper_vaults(&[1_000]).await?;
     let ctx = env.ctx()?;
     let unknown = Txid::from_byte_array(get_random_seed());
     let state = State {

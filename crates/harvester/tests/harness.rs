@@ -2,16 +2,11 @@ mod common;
 
 use std::str::FromStr;
 
-use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
-use lending_contracts::programs::program::SimplexProgram;
-use lending_indexer::client::ProtocolFeeVaultsParams;
-use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
+use anyhow::Context;
+use simplex::simplicityhl::elements::Txid;
 use sqlx::PgPool;
 
-use common::{
-    HARVEST_LBTC_AMOUNT, PRINCIPAL_ASSET_AMOUNT, TestEnv, VaultSpec, WITHDRAW_LBTC_AMOUNT, balance,
-    scripthash_utxos, seed_vaults,
-};
+use common::{HARVEST_LBTC_AMOUNT, PRINCIPAL_ASSET_AMOUNT, TestEnv, WITHDRAW_LBTC_AMOUNT, balance};
 
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn environment_is_funded_and_isolated(pool: PgPool) -> anyhow::Result<()> {
@@ -22,18 +17,13 @@ async fn environment_is_funded_and_isolated(pool: PgPool) -> anyhow::Result<()> 
     assert_eq!(balance(&env.withdraw, policy_asset)?, WITHDRAW_LBTC_AMOUNT);
     assert_eq!(balance(&env.harvest, env.keeper_asset)?, 1);
     assert_eq!(
-        balance(env.context.get_default_wallet(), env.principal_asset)?,
+        balance(env.funder(), env.principal_asset)?,
         PRINCIPAL_ASSET_AMOUNT
     );
     assert!(env.withdraw.get_utxos_asset(env.keeper_asset)?.is_empty());
     assert!(env.destination.get_utxos()?.is_empty());
 
-    let vaults = env
-        .indexer
-        .list_protocol_fee_vaults(&ProtocolFeeVaultsParams::new(
-            env.principal_asset.to_string(),
-        ))
-        .await?;
+    let vaults = env.indexed_vaults().await?;
     assert!(vaults.items.is_empty());
     assert_eq!(vaults.total_count, 0);
     assert_eq!(vaults.total_amount, "0");
@@ -47,49 +37,28 @@ async fn environment_is_funded_and_isolated(pool: PgPool) -> anyhow::Result<()> 
     Ok(())
 }
 
+// That the harvester can spend the seeded vaults is covered end to end by the harvest tests.
 #[sqlx::test(migrator = "common::MIGRATOR")]
-async fn seeded_vaults_match_what_the_harvester_reconstructs(pool: PgPool) -> anyhow::Result<()> {
+async fn seeded_vaults_are_indexed_and_funded(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    let seeded = seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(1_000, env.keeper_asset),
-            VaultSpec::new(400, env.keeper_asset),
-        ],
-    )
-    .await?;
-    assert_eq!(seeded.len(), 2);
+    let amounts = [1_000, 400];
+    let seeded = env.seed_keeper_vaults(&amounts).await?;
 
     let vaults = env.indexed_vaults().await?;
     assert_eq!(vaults.total_count, 2);
     assert_eq!(vaults.items.len(), 2);
-    assert_eq!(vaults.items[0].amount, "1000");
-    assert_eq!(vaults.items[1].amount, "400");
-
-    let network = *env.context.get_network();
-    for dto in &vaults.items {
-        let program = AssetAuthVault::new_finalized(AssetAuthVaultParameters {
-            vault_asset_id: env.principal_asset,
-            keeper_asset_id: AssetId::from_str(&dto.protocol_fee_keeper_asset)?,
-            supplier_asset_id: AssetId::from_str(&dto.borrower_nft_asset)?,
-            supply_goal: dto.supply_goal.parse()?,
-            liquidation_height: 0,
-            with_keeper_asset_burn: false,
-            with_supplier_asset_burn: false,
-            network,
-        });
-        let utxos = scripthash_utxos(&env.context, &program.get_script_pubkey())?;
-        assert_eq!(utxos.len(), 1);
-        assert_eq!(
-            utxos[0].outpoint,
-            OutPoint {
-                txid: Txid::from_str(&dto.txid)?,
-                vout: dto.vout,
-            }
-        );
-        assert_eq!(utxos[0].explicit_amount(), dto.amount.parse::<u64>()?);
-        assert_eq!(dto.protocol_fee_keeper_asset, env.keeper_asset.to_string());
+    for (vault, amount) in seeded.iter().zip(amounts) {
+        let dto = vaults
+            .items
+            .iter()
+            .find(|dto| dto.offer_id == vault.offer_id.to_string())
+            .context("seeded vault is not listed")?;
+        assert_eq!(Txid::from_str(&dto.txid)?, vault.outpoint.txid);
+        assert_eq!(dto.vout, vault.outpoint.vout);
+        assert_eq!(dto.amount, amount.to_string());
         assert_eq!(dto.supply_goal, dto.amount);
+        assert_eq!(dto.protocol_fee_keeper_asset, env.keeper_asset.to_string());
+        env.assert_unspent(vault, amount)?;
     }
 
     env.sync_indexer().await?;

@@ -8,10 +8,12 @@ use lending_indexer::indexer::{
     insert_factory, insert_offer, insert_offer_vault, update_offer_status,
 };
 use lending_indexer::models::{FactoryModel, OfferModel, OfferStatus, OfferVaultModel, VaultType};
+use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
 use super::{PROTOCOL_FEE_RATE, TestEnv, fetch_tx, fund_scripts};
 
+#[derive(Clone, Copy)]
 pub struct VaultSpec {
     amount: u64,
     keeper: AssetId,
@@ -52,120 +54,138 @@ struct PreparedVault {
     script: Script,
 }
 
-pub async fn seed_vaults(env: &TestEnv, specs: &[VaultSpec]) -> anyhow::Result<Vec<SeededVault>> {
-    if specs.is_empty() {
-        return Ok(Vec::new());
+impl TestEnv {
+    /// Seeds finalized protocol-fee vaults of `amounts`, all guarded by the harvester's keeper.
+    pub async fn seed_keeper_vaults(&self, amounts: &[u64]) -> anyhow::Result<Vec<SeededVault>> {
+        let specs: Vec<_> = amounts
+            .iter()
+            .map(|&amount| VaultSpec::new(amount, self.keeper_asset))
+            .collect();
+
+        self.seed_vaults(&specs).await
     }
 
-    // Index earlier blocks first: the height bump at the end skips only the funding block.
-    env.sync_indexer().await?;
-    let network = *env.context.get_network();
-    let tip = env.context.get_default_provider().fetch_tip_height()?;
-    let mut prepared = Vec::with_capacity(specs.len());
-    for spec in specs {
-        let params = offer_params(env.principal_asset, spec.keeper, spec.amount, tip, network)?;
-        let vault = AssetAuthVault::new_finalized(params.get_protocol_fee_vault_parameters());
-        prepared.push(PreparedVault {
-            spec: VaultSpec {
-                amount: spec.amount,
-                keeper: spec.keeper,
-                indexed_amount: spec.indexed_amount,
-                on_chain: spec.on_chain,
-            },
-            params,
-            script: vault.get_script_pubkey(),
-        });
-    }
+    /// Funds the on-chain vaults in one transaction and indexes every vault as a finalized
+    /// protocol-fee vault of a repaid offer.
+    pub async fn seed_vaults(&self, specs: &[VaultSpec]) -> anyhow::Result<Vec<SeededVault>> {
+        if specs.is_empty() {
+            return Ok(Vec::new());
+        }
 
-    let funded = prepared
-        .iter()
-        .filter(|vault| vault.spec.on_chain)
-        .map(|vault| (vault.script.clone(), vault.spec.amount))
-        .collect::<Vec<_>>();
-    let funding_txid = if funded.is_empty() {
-        None
-    } else {
-        Some(fund_scripts(env.funder(), env.principal_asset, &funded)?)
-    };
-    let height = env.context.get_default_provider().fetch_tip_height()?;
+        // Index earlier blocks first: the height bump at the end skips only the funding block.
+        self.sync_indexer().await?;
+        let network = *self.context.get_network();
+        let tip = self.context.get_default_provider().fetch_tip_height()?;
+        let prepared = specs
+            .iter()
+            .map(|&spec| {
+                let params =
+                    offer_params(self.principal_asset, spec.keeper, spec.amount, tip, network)?;
+                let script =
+                    AssetAuthVault::new_finalized(params.get_protocol_fee_vault_parameters())
+                        .get_script_pubkey();
+                Ok(PreparedVault {
+                    spec,
+                    params,
+                    script,
+                })
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
 
-    let mut sql_tx = env.pool.begin().await?;
-    let factory_id = if let Some(id) = env.factory_id.get().copied() {
-        id
-    } else {
-        let factory = dummy_factory(env)?;
-        insert_factory(&mut sql_tx, &factory)
-            .await?
-            .context("factory insert returned no id")?;
-        factory.id
-    };
-
-    let mut seeded = Vec::with_capacity(prepared.len());
-    for vault in prepared {
-        let outpoint = if vault.spec.on_chain {
-            let txid = funding_txid.expect("on-chain vaults share the funding transaction");
-            let tx = fetch_tx(&env.context, &txid)?;
-            let vout = tx
-                .output
-                .iter()
-                .position(|output| output.script_pubkey == vault.script)
-                .context("funded vault output is missing")? as u32;
-            OutPoint { txid, vout }
+        let funded: Vec<_> = prepared
+            .iter()
+            .filter(|vault| vault.spec.on_chain)
+            .map(|vault| (vault.script.clone(), vault.spec.amount))
+            .collect();
+        let funding_tx = if funded.is_empty() {
+            None
         } else {
-            OutPoint {
-                txid: random_txid()?,
-                vout: 0,
+            let txid = fund_scripts(self.funder(), self.principal_asset, &funded)?;
+            Some(fetch_tx(&self.context, &txid)?)
+        };
+        let height = self.context.get_default_provider().fetch_tip_height()?;
+
+        let mut sql_tx = self.pool.begin().await?;
+        let factory_id = match self.factory_id.get() {
+            Some(&id) => id,
+            None => {
+                let factory = dummy_factory(network);
+                insert_factory(&mut sql_tx, &factory)
+                    .await?
+                    .context("factory insert returned no id")?;
+                factory.id
             }
         };
 
-        let mut offer =
-            OfferModel::new(&vault.params, factory_id, u64::from(height), random_txid()?);
-        offer.current_debt = 0;
-        let offer_id = insert_offer(&mut sql_tx, &offer)
-            .await?
-            .context("offer insert returned no id")?;
-        update_offer_status(
-            &mut sql_tx,
-            offer_id,
-            OfferStatus::Repaid,
-            u64::from(height),
-        )
-        .await?;
+        let mut seeded = Vec::with_capacity(prepared.len());
+        for vault in prepared {
+            let outpoint = if vault.spec.on_chain {
+                let tx = funding_tx
+                    .as_ref()
+                    .expect("on-chain vaults share the funding transaction");
+                let vout = tx
+                    .output
+                    .iter()
+                    .position(|output| output.script_pubkey == vault.script)
+                    .context("funded vault output is missing")?;
+                OutPoint {
+                    txid: tx.txid(),
+                    vout: u32::try_from(vout)?,
+                }
+            } else {
+                OutPoint {
+                    txid: random_txid(),
+                    vout: 0,
+                }
+            };
 
-        let supply_goal = vault.params.offer_parameters.get_total_protocol_fee() as i64;
-        insert_offer_vault(
-            &mut sql_tx,
-            &OfferVaultModel {
-                id: 0,
+            let mut offer =
+                OfferModel::new(&vault.params, factory_id, u64::from(height), random_txid());
+            offer.current_debt = 0;
+            let offer_id = insert_offer(&mut sql_tx, &offer)
+                .await?
+                .context("offer insert returned no id")?;
+            update_offer_status(
+                &mut sql_tx,
                 offer_id,
-                vault_type: VaultType::ProtocolFee,
-                txid: outpoint.txid.as_byte_array().to_vec(),
-                vout: outpoint.vout as i32,
-                amount: vault.spec.indexed_amount.unwrap_or(vault.spec.amount) as i64,
-                already_supplied: supply_goal,
-                is_finalized: true,
-                created_at_height: i64::from(height),
-                updated_at_height: i64::from(height),
-                spent_txid: None,
-                spent_at_height: None,
-            },
-        )
-        .await?;
+                OfferStatus::Repaid,
+                u64::from(height),
+            )
+            .await?;
 
-        seeded.push(SeededVault {
-            offer_id,
-            outpoint,
-            script: vault.script,
-        });
+            let supply_goal = vault.params.offer_parameters.get_total_protocol_fee() as i64;
+            insert_offer_vault(
+                &mut sql_tx,
+                &OfferVaultModel {
+                    id: 0,
+                    offer_id,
+                    vault_type: VaultType::ProtocolFee,
+                    txid: outpoint.txid.as_byte_array().to_vec(),
+                    vout: outpoint.vout as i32,
+                    amount: vault.spec.indexed_amount.unwrap_or(vault.spec.amount) as i64,
+                    already_supplied: supply_goal,
+                    is_finalized: true,
+                    created_at_height: i64::from(height),
+                    updated_at_height: i64::from(height),
+                    spent_txid: None,
+                    spent_at_height: None,
+                },
+            )
+            .await?;
+
+            seeded.push(SeededVault {
+                offer_id,
+                outpoint,
+                script: vault.script,
+            });
+        }
+        sql_tx.commit().await?;
+
+        let _ = self.factory_id.set(factory_id);
+        self.indexed_height.set(u64::from(height));
+
+        Ok(seeded)
     }
-    sql_tx.commit().await?;
-
-    if env.factory_id.get().is_none() {
-        let _ = env.factory_id.set(factory_id);
-    }
-    env.indexed_height.set(u64::from(height));
-
-    Ok(seeded)
 }
 
 fn offer_params(
@@ -173,16 +193,16 @@ fn offer_params(
     keeper: AssetId,
     protocol_fee: u64,
     tip: u32,
-    network: simplex::elements::ElementsNetwork,
+    network: ElementsNetwork,
 ) -> anyhow::Result<LendingOfferParameters> {
     let principal_amount = protocol_fee
         .checked_mul(100)
         .context("protocol-fee amount is too large")?;
     let params = LendingOfferParameters {
-        collateral_asset_id: random_asset()?,
+        collateral_asset_id: random_asset(),
         principal_asset_id: principal,
-        borrower_nft_asset_id: random_asset()?,
-        lender_nft_asset_id: random_asset()?,
+        borrower_nft_asset_id: random_asset(),
+        lender_nft_asset_id: random_asset(),
         protocol_fee_keeper_asset_id: keeper,
         offer_parameters: OfferParameters {
             collateral_amount: 3_000,
@@ -201,23 +221,23 @@ fn offer_params(
     Ok(params)
 }
 
-fn dummy_factory(env: &TestEnv) -> anyhow::Result<FactoryModel> {
-    Ok(FactoryModel::new(
+fn dummy_factory(network: ElementsNetwork) -> FactoryModel {
+    FactoryModel::new(
         &IssuanceFactory::new(IssuanceFactoryParameters {
             issuing_utxos_count: 2,
             reissuance_flags: 0,
-            network: *env.context.get_network(),
+            network,
         }),
-        random_asset()?,
+        random_asset(),
         1,
-        random_txid()?,
-    ))
+        random_txid(),
+    )
 }
 
-fn random_asset() -> anyhow::Result<AssetId> {
-    Ok(AssetId::from_byte_array(get_random_seed()))
+fn random_asset() -> AssetId {
+    AssetId::from_byte_array(get_random_seed())
 }
 
-fn random_txid() -> anyhow::Result<Txid> {
-    Ok(Txid::from_byte_array(get_random_seed()))
+fn random_txid() -> Txid {
+    Txid::from_byte_array(get_random_seed())
 }

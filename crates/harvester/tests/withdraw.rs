@@ -4,19 +4,12 @@ use lending_harvester::commands::withdraw;
 use lending_harvester::error::HarvesterError;
 use sqlx::PgPool;
 
-use common::{TestEnv, VaultSpec, balance, seed_vaults};
+use common::{TestEnv, balance};
 
 #[sqlx::test(migrator = "common::MIGRATOR")]
 async fn withdraw_moves_the_collector_to_the_destination(pool: PgPool) -> anyhow::Result<()> {
     let env = TestEnv::setup(pool).await?;
-    seed_vaults(
-        &env,
-        &[
-            VaultSpec::new(1_000, env.keeper_asset),
-            VaultSpec::new(400, env.keeper_asset),
-        ],
-    )
-    .await?;
+    env.seed_keeper_vaults(&[1_000, 400]).await?;
     let ctx = env.ctx()?;
     env.harvest_round(&ctx).await?;
 

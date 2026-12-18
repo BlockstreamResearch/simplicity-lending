@@ -12,7 +12,7 @@ use lending_indexer::client::IndexerClient;
 use simplex::elements::Utxo;
 use simplex::simplicityhl::elements::{OutPoint, Script, Txid};
 
-use super::{TestEnv, mine, scripthash_utxos, wait_in_mempool};
+use super::{SeededVault, TestEnv, mempool_txids, mine, scripthash_utxos, wait_in_mempool};
 
 impl TestEnv {
     pub fn ctx(&self) -> anyhow::Result<AppContext> {
@@ -97,5 +97,35 @@ impl TestEnv {
             .outpoint
             .context("confirmed collector outpoint is missing")?;
         Ok((txid, outpoint))
+    }
+
+    /// Checks the collector script holds exactly one UTXO: `outpoint`, with `amount`.
+    pub fn assert_collector(&self, outpoint: OutPoint, amount: u64) -> anyhow::Result<()> {
+        let collector = self.collector_utxos()?;
+        assert_eq!(collector.len(), 1, "collector UTXOs: {collector:?}");
+        assert_eq!(collector[0].outpoint, outpoint);
+        assert_eq!(collector[0].explicit_amount(), amount);
+        Ok(())
+    }
+
+    /// Checks `vault` still holds its UTXO, with `amount`.
+    pub fn assert_unspent(&self, vault: &SeededVault, amount: u64) -> anyhow::Result<()> {
+        let utxos = scripthash_utxos(&self.context, &vault.script)?;
+        assert_eq!(utxos.len(), 1, "vault UTXOs: {utxos:?}");
+        assert_eq!(utxos[0].outpoint, vault.outpoint);
+        assert_eq!(utxos[0].explicit_amount(), amount);
+        Ok(())
+    }
+
+    /// Runs a harvest pass and checks it changes neither the collector state nor the mempool.
+    pub async fn assert_harvest_is_noop(&self, ctx: &AppContext) -> anyhow::Result<()> {
+        let state = self.state()?;
+        let mempool = mempool_txids(&self.esplora_url)?;
+
+        harvest(ctx).await?;
+
+        assert_eq!(self.state()?, state);
+        assert_eq!(mempool_txids(&self.esplora_url)?, mempool);
+        Ok(())
     }
 }

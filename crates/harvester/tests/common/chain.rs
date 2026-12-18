@@ -7,7 +7,7 @@ use simplex::elements::{
     TestContext, Utxo, Wallet,
 };
 use simplex::provider::ProviderTrait;
-use simplex::simplicityhl::elements::{AssetId, Script, Transaction, Txid};
+use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, Txid};
 use simplex::transaction::NativeSignature;
 use tokio::time::Instant;
 
@@ -65,6 +65,12 @@ pub fn scripthash_utxos(context: &TestContext, script: &Script) -> anyhow::Resul
     Ok(context
         .get_default_provider()
         .fetch_scripthash_utxos(script)?)
+}
+
+pub fn spends(tx: &Transaction, outpoint: OutPoint) -> bool {
+    tx.input
+        .iter()
+        .any(|input| input.previous_output == outpoint)
 }
 
 pub fn fund_scripts(
