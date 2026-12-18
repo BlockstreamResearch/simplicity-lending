@@ -14,7 +14,11 @@ After a [partial repayment](../borrower/repay.md#repay-a-part) the lender does n
 
 An active vault cannot be emptied this way, so at least the smallest unit of the asset has to stay in it. The app claims everything except that unit.
 
-{/* TODO: add the transaction diagram for a partial claim */}
+<TxDiagram>
+
+![Partial repayment claim](../schemas/lender/partial-claim.svg)
+
+</TxDiagram>
 
 ## Claim in full
 

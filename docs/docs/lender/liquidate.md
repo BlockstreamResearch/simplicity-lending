@@ -12,8 +12,6 @@ The principal output from funding stays where it is, so the borrower can still [
 
 The app offers this action on an active loan after the deadline block.
 
-{/* TODO: replace the diagram, it does not show the lender's vault that is emptied after a partial repayment */}
-
 <TxDiagram>
 
 ![Liquidation transaction](../schemas/lender/liquidate-offer.svg)

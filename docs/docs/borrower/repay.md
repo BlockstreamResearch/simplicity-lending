@@ -16,7 +16,11 @@ Every payment has to leave something for the lender. The contract rejects one so
 
 The transaction spends the borrower NFT and the active [lending](../contracts/lending.md) output, plus enough of the principal asset to cover the payment. The borrower NFT is returned, because the next payment needs it. The remaining collateral goes back into the lending output, which now stores the reduced debt, and the released collateral is paid to the borrower. The first payment creates the lender's vault, and every later one spends that vault and adds to it. The protocol fee vault is created and extended in the same way, but only by payments that include a share of the protocol fee. The payment that completes that fee finalizes it. Any principal above the payment, and the tL-BTC left after the network fee, comes back to the wallet.
 
-{/* TODO: add the transaction diagram for a partial repayment */}
+<TxDiagram>
+
+![Partial repayment transaction](../schemas/borrower/partial-repay.svg)
+
+</TxDiagram>
 
 A partial repayment does not move the deadline. If the rest is not repaid by then, the lender can [liquidate](../lender/liquidate.md) the loan and take the collateral still in the offer. What has already been paid is not returned.
 
