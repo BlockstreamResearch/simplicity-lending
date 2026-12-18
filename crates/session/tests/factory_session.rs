@@ -4,17 +4,17 @@ use anyhow::Context;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
 use lending_session::SessionError;
-use serial_test::serial;
 use simplex::elements::{
     ElementsNetwork, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Wallet,
 };
 use simplex::simplicityhl::elements::{AssetId, Txid};
 use simplex::transaction::NativeSignature;
+use sqlx::PgPool;
 
 use utils::{
     FACTORY_ISSUING_UTXOS_COUNT, FACTORY_REISSUANCE_FLAGS, build_session,
     build_session_with_signer, create_active_factory, create_and_broadcast_factory,
-    issuance_factory_for_network, seed_active_factory, setup_it_context_pool, start_indexer_api,
+    issuance_factory_for_network, seed_active_factory, setup_it_context, start_indexer_api,
 };
 
 fn issue_only_program_factory_utxo(
@@ -63,10 +63,9 @@ fn issue_only_program_factory_utxo(
     ))
 }
 
-#[tokio::test]
-#[serial]
-async fn create_factory_builds_and_broadcasts_transaction() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn create_factory_builds_and_broadcasts_transaction(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool).await?;
 
     let session = build_session(&context, &indexer_url);
@@ -112,10 +111,11 @@ async fn create_factory_builds_and_broadcasts_transaction() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn create_factory_returns_no_policy_utxos_for_unfunded_signer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn create_factory_returns_no_policy_utxos_for_unfunded_signer(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool).await?;
 
     let unfunded_signer = context.random_wallet();
@@ -128,10 +128,11 @@ async fn create_factory_returns_no_policy_utxos_for_unfunded_signer() -> anyhow:
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn create_factory_rejects_when_indexer_reports_existing_factory() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn create_factory_rejects_when_indexer_reports_existing_factory(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
 
     let signer = context.create_wallet(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
@@ -167,10 +168,9 @@ async fn create_factory_rejects_when_indexer_reports_existing_factory() -> anyho
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn create_factory_fails_when_factory_already_exists() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn create_factory_fails_when_factory_already_exists(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -186,11 +186,11 @@ async fn create_factory_fails_when_factory_already_exists() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factory_builds_and_broadcasts_transaction_when_factory_exists() -> anyhow::Result<()>
-{
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factory_builds_and_broadcasts_transaction_when_factory_exists(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -212,11 +212,11 @@ async fn remove_factory_builds_and_broadcasts_transaction_when_factory_exists() 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factory_returns_factory_program_utxo_not_found_when_outpoint_mismatches()
--> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factory_returns_factory_program_utxo_not_found_when_outpoint_mismatches(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -247,11 +247,11 @@ async fn remove_factory_returns_factory_program_utxo_not_found_when_outpoint_mis
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factory_returns_auth_nft_utxo_not_found_when_wallet_missing_auth_token()
--> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factory_returns_auth_nft_utxo_not_found_when_wallet_missing_auth_token(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -279,11 +279,11 @@ async fn remove_factory_returns_auth_nft_utxo_not_found_when_wallet_missing_auth
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factory_returns_invalid_state_for_oversized_issuing_utxos_count()
--> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factory_returns_invalid_state_for_oversized_issuing_utxos_count(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
 
     let signer = context.create_wallet(&context.get_config().mnemonic);
     let signer_script = signer.get_address().script_pubkey().to_bytes();
@@ -316,10 +316,9 @@ async fn remove_factory_returns_invalid_state_for_oversized_issuing_utxos_count(
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn remove_factory_reports_not_found_for_missing_asset() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn remove_factory_reports_not_found_for_missing_asset(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool).await?;
 
     let session = build_session(&context, &indexer_url);

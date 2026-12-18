@@ -3,23 +3,24 @@ mod utils;
 use lending_indexer::indexer::update_offer_status;
 use lending_indexer::models::OfferStatus;
 use lending_session::SessionError;
-use serial_test::serial;
+use sqlx::PgPool;
 
 use utils::{
     DEFAULT_LOAN_EXPIRATION_OFFSET, TEST_PRINCIPAL_AMOUNT, accept_pending_offer,
     assert_offer_status, build_session, build_session_with_signer, cancel_pending_offer,
     claim_lender_vault, create_active_factory, create_and_broadcast_offer,
     dummy_principal_asset_id, fund_asset_outputs, issue_asset, liquidate_active_offer,
-    offer_params, repay_active_offer, seed_pending_offer, setup_it_context_pool,
-    setup_pending_offer, start_indexer_api,
+    offer_params, repay_active_offer, seed_pending_offer, setup_it_context, setup_pending_offer,
+    start_indexer_api,
 };
 
 const BORROWER_PRINCIPAL_ASSET_SUPPLY: u64 = 30_000;
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_burns_nfts_and_returns_collateral_to_borrower() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_burns_nfts_and_returns_collateral_to_borrower(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -88,10 +89,11 @@ async fn cancel_offer_burns_nfts_and_returns_collateral_to_borrower() -> anyhow:
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_returns_offer_not_pending_for_active_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_returns_offer_not_pending_for_active_offer(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -118,11 +120,11 @@ async fn cancel_offer_returns_offer_not_pending_for_active_offer() -> anyhow::Re
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoint()
--> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoint(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
@@ -151,10 +153,9 @@ async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoi
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_cannot_cancel_another_borrowers_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn borrower_cannot_cancel_another_borrowers_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower_a = build_session(&context, &indexer_url);
     let borrower_b = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
@@ -178,10 +179,9 @@ async fn borrower_cannot_cancel_another_borrowers_offer() -> anyhow::Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_fails_on_active_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_fails_on_active_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
@@ -217,10 +217,9 @@ async fn cancel_offer_fails_on_active_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_fails_when_already_cancelled() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_fails_when_already_cancelled(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
 
@@ -248,10 +247,9 @@ async fn cancel_offer_fails_when_already_cancelled() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_fails_on_repaid_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_fails_on_repaid_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
@@ -275,10 +273,10 @@ async fn cancel_offer_fails_on_repaid_offer() -> anyhow::Result<()> {
         principal_asset_id,
         &[TEST_PRINCIPAL_AMOUNT],
     )?;
-    let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
+    accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     let result = borrower.cancel_offer(&offer_id.to_string()).await;
@@ -290,10 +288,9 @@ async fn cancel_offer_fails_on_repaid_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_fails_on_claimed_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_fails_on_claimed_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
@@ -320,8 +317,7 @@ async fn cancel_offer_fails_on_claimed_offer() -> anyhow::Result<()> {
     let (_, accept_txid) = accept_pending_offer(&lender, &pool, offer_id, &offer).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Active).await?;
 
-    let repay_txid =
-        repay_active_offer(&borrower, &pool, offer_id, accept_txid, &offer.parameters).await?;
+    let repay_txid = repay_active_offer(&borrower, &pool, offer_id, &offer.parameters).await?;
     assert_offer_status(&borrower, offer_id, OfferStatus::Repaid).await?;
 
     claim_lender_vault(&lender, &pool, offer_id, accept_txid, repay_txid).await?;
@@ -336,10 +332,9 @@ async fn cancel_offer_fails_on_claimed_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn cancel_offer_fails_on_liquidated_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn cancel_offer_fails_on_liquidated_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
@@ -383,10 +378,9 @@ async fn cancel_offer_fails_on_liquidated_offer() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_cannot_cancel_pending_offer() -> anyhow::Result<()> {
-    let (context, pool) = setup_it_context_pool().await?;
+#[sqlx::test(migrator = "utils::MIGRATOR")]
+async fn lender_cannot_cancel_pending_offer(pool: PgPool) -> anyhow::Result<()> {
+    let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
     let lender = build_session_with_signer(&context, context.random_wallet(), &indexer_url);

@@ -2073,11 +2073,9 @@ name = "lending-session"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "dotenvy",
  "lending-contracts",
  "lending-indexer",
  "serde",
- "serial_test",
  "smplx-std",
  "sqlx",
  "thiserror",

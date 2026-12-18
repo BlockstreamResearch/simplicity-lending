@@ -65,8 +65,25 @@ pub enum SessionError {
     #[error("Lender vault not found")]
     LenderVaultNotFound,
 
+    #[error("Protocol fee vault not found")]
+    ProtocolFeeVaultNotFound,
+
+    #[error(
+        "Repayment amount must be positive, below the current debt and leave a share for the lender"
+    )]
+    InvalidRepaymentAmount,
+
+    #[error("Offer has an active lender vault")]
+    ActiveLenderVaultExists,
+
+    #[error("Offer has no active lender vault")]
+    NoActiveLenderVault,
+
     #[error("Indexer returned invalid `{field}` value for offer: {value}")]
     InvalidOfferData { field: &'static str, value: String },
+
+    #[error("Indexer returned an outpoint with invalid txid: {txid}")]
+    InvalidIndexerOutpoint { txid: String },
 
     #[error("Indexer offer parameters do not match the offer creation transaction")]
     OfferParametersMismatch,
