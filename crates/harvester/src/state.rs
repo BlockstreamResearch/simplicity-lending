@@ -39,6 +39,16 @@ impl StateLock {
 }
 
 impl State {
+    /// A collector at `outpoint` with no transaction in flight.
+    pub fn settled(outpoint: OutPoint) -> Self {
+        Self {
+            outpoint: Some(outpoint),
+            pending_txid: None,
+            pending_collector_output: false,
+            pending_since: None,
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Option<Self>, HarvesterError> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -65,6 +75,14 @@ impl State {
             return Err(io_error(path, source));
         }
         Ok(())
+    }
+
+    /// Saves `state`, or removes the state file when there is none.
+    pub fn store(path: &Path, state: Option<&Self>) -> Result<(), HarvesterError> {
+        match state {
+            Some(state) => state.save(path),
+            None => Self::remove(path),
+        }
     }
 
     pub fn remove(path: &Path) -> Result<(), HarvesterError> {
@@ -221,6 +239,22 @@ mod tests {
             State::load(&path).unwrap_err(),
             HarvesterError::InvalidState { .. }
         ));
+    }
+
+    #[test]
+    fn store_saves_a_state_and_removes_the_file_for_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let state = State::settled(OutPoint {
+            txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
+            vout: 0,
+        });
+
+        State::store(&path, Some(&state)).unwrap();
+        assert_eq!(State::load(&path).unwrap(), Some(state));
+
+        State::store(&path, None).unwrap();
+        assert!(!path.exists());
     }
 
     #[test]

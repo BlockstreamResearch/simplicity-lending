@@ -30,39 +30,24 @@ pub(super) fn settle_pending(
     let provider = esplora_provider(ctx);
 
     match transaction_status(&provider, &txid)? {
-        Some(false) => Err(HarvesterError::PendingInMempool {
+        Some(true) => confirm(ctx, path, &provider, &txid, state.pending_collector_output),
+        None if !broadcast_recently(state.pending_since, now_secs()) => {
+            tracing::warn!(%txid, "collector transaction left the mempool");
+            let state = without_pending(state);
+            State::store(path, state.as_ref())?;
+
+            Ok(state)
+        }
+        // In the mempool, or broadcast too recently for Esplora to know it yet.
+        Some(false) | None => Err(HarvesterError::PendingInMempool {
             txid: txid.to_string(),
         }),
-        Some(true) => confirm(ctx, path, &provider, &txid, state.pending_collector_output),
-        None if broadcast_recently(state.pending_since, now_secs()) => {
-            Err(HarvesterError::PendingInMempool {
-                txid: txid.to_string(),
-            })
-        }
-        None => {
-            tracing::warn!(%txid, "collector transaction left the mempool");
-            match without_pending(state) {
-                Some(state) => {
-                    state.save(path)?;
-                    Ok(Some(state))
-                }
-                None => {
-                    State::remove(path)?;
-                    Ok(None)
-                }
-            }
-        }
     }
 }
 
 /// The state to keep once the pending transaction is gone: the previous collector, if any.
 fn without_pending(state: State) -> Option<State> {
-    state.outpoint.is_some().then_some(State {
-        pending_txid: None,
-        pending_collector_output: false,
-        pending_since: None,
-        ..state
-    })
+    state.outpoint.map(State::settled)
 }
 
 /// Esplora may not see a just-broadcast transaction yet, so it is not treated as dropped at once.
@@ -94,10 +79,7 @@ pub(super) fn publish(
 
     if let Err(err) = esplora_provider(ctx).broadcast_transaction(transaction) {
         if refused(&err) {
-            match previous {
-                Some(state) => state.save(path)?,
-                None => State::remove(path)?,
-            }
+            State::store(path, previous)?;
         }
         return Err(err.into());
     }
@@ -137,12 +119,7 @@ fn confirm(
                 txid: *txid,
                 vout: *vout,
             };
-            let state = State {
-                outpoint: Some(outpoint),
-                pending_txid: None,
-                pending_collector_output: false,
-                pending_since: None,
-            };
+            let state = State::settled(outpoint);
             state.save(path)?;
             tracing::info!(%outpoint, "collector transaction confirmed");
             Ok(Some(state))
