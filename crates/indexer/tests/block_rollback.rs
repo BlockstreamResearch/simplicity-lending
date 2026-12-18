@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use common::db_state::{
     assert_block_rolls_back, assert_rollback_restores, block_hash, block_processor,
-    dump_indexer_state, finish_block, index_block,
+    dump_indexer_state, dumped_tables, finish_block, index_block,
 };
 use common::vault_tracking::{
     FIRST_PARTIAL_AMOUNT, SECOND_PARTIAL_AMOUNT, TRACKABLE_REPAYMENT_HEIGHT,
@@ -583,6 +583,107 @@ async fn rollback_refuses_a_block_without_parent() -> anyhow::Result<()> {
         Err(RollbackError::MissingParent { height: BLOCK })
     ));
     assert_eq!(dump_indexer_state(&pool).await?, before);
+
+    Ok(())
+}
+
+/// Tables that hold indexer state but are left out of [`dump_indexer_state`], and why.
+const UNDUMPED_TABLES: &[&str] = &[
+    // Rollback adds rows to it on purpose, so the state after a rollback differs from the
+    // state before the block; its own tests cover it.
+    "offer_id_reservations",
+];
+
+/// Every column holding a block height, grouped by how `rollback_block` reverts it. A
+/// migration that adds one must make the rollback revert it before listing it here.
+const HEIGHT_COLUMNS: &[(&str, &str)] = &[
+    // Rows created in the block are deleted.
+    ("factories", "created_at_height"),
+    ("factory_utxos", "created_at_height"),
+    ("factory_auths", "created_at_height"),
+    ("offers", "created_at_height"),
+    ("offer_utxos", "created_at_height"),
+    ("offer_participants", "created_at_height"),
+    ("offer_vaults", "created_at_height"),
+    ("offer_repayments", "height"),
+    ("offer_vault_withdrawals", "height"),
+    // Spends recorded in the block are cleared.
+    ("factory_utxos", "spent_at_height"),
+    ("factory_auths", "spent_at_height"),
+    ("offer_utxos", "spent_at_height"),
+    ("offer_participants", "spent_at_height"),
+    ("offer_vaults", "spent_at_height"),
+    // Updated in place; restored from the state snapshots.
+    ("offers", "updated_at_height"),
+    // Written once with the row, which is deleted with its creation block.
+    ("offer_vaults", "updated_at_height"),
+    // Rollback bookkeeping.
+    ("sync_state", "last_indexed_height"),
+    ("indexed_blocks", "height"),
+    ("offer_state_snapshots", "height"),
+    ("offer_state_snapshots", "updated_at_height"),
+    ("factory_state_snapshots", "height"),
+];
+
+#[tokio::test]
+#[serial]
+async fn every_table_is_compared_by_the_rollback_tests() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+
+    let mut tables: Vec<String> = sqlx::query_scalar(
+        r#"
+        SELECT table_name::TEXT FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+          AND table_name <> '_sqlx_migrations'
+        "#,
+    )
+    .fetch_all(&pool)
+    .await?;
+    tables.sort();
+
+    let mut expected: Vec<String> = dumped_tables()
+        .chain(UNDUMPED_TABLES.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    expected.sort();
+
+    assert_eq!(
+        tables, expected,
+        "a new table must be dumped by `dump_indexer_state`, so the rollback tests compare it"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
+async fn every_height_column_is_reverted_by_the_rollback() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+
+    let mut columns: Vec<(String, String)> = sqlx::query_as(
+        r#"
+        SELECT c.table_name::TEXT, c.column_name::TEXT
+        FROM information_schema.columns c
+        JOIN information_schema.tables t
+          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+          AND c.column_name LIKE '%height%'
+        "#,
+    )
+    .fetch_all(&pool)
+    .await?;
+    columns.sort();
+
+    let mut expected: Vec<(String, String)> = HEIGHT_COLUMNS
+        .iter()
+        .map(|(table, column)| ((*table).to_owned(), (*column).to_owned()))
+        .collect();
+    expected.sort();
+
+    assert_eq!(
+        columns, expected,
+        "a new height column must be reverted by `rollback_block` and listed in HEIGHT_COLUMNS"
+    );
 
     Ok(())
 }

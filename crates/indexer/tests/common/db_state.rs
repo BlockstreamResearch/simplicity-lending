@@ -29,6 +29,11 @@ const DUMPED_TABLES: &[(&str, &str, Option<&str>)] = &[
     ("sync_state", "id", None),
 ];
 
+/// Names of the tables [`dump_indexer_state`] compares.
+pub fn dumped_tables() -> impl Iterator<Item = &'static str> {
+    DUMPED_TABLES.iter().map(|(table, _, _)| *table)
+}
+
 pub fn block_hash(height: u64) -> String {
     format!("hash-{height}")
 }
