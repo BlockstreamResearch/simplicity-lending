@@ -32,7 +32,7 @@ pub struct EsploraSettings {
 impl EsploraSettings {
     pub fn new(base_url: String, network: &str) -> Result<Self, HarvesterError> {
         Ok(Self {
-            base_url,
+            base_url: base_url.trim_end_matches('/').to_owned(),
             network: simplicity_network(network)?,
         })
     }
@@ -273,6 +273,14 @@ mod tests {
             resolve_configuration_dir(Some("/etc/harvester"), default_dir),
             std::path::PathBuf::from("/etc/harvester")
         );
+    }
+
+    #[test]
+    fn esplora_base_url_drops_trailing_slashes() {
+        let settings =
+            EsploraSettings::new("https://liquid.network/api//".to_owned(), "liquid").unwrap();
+
+        assert_eq!(settings.base_url, "https://liquid.network/api");
     }
 
     #[test]

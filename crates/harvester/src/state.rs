@@ -13,6 +13,9 @@ pub struct State {
     pub outpoint: Option<OutPoint>,
     pub pending_txid: Option<Txid>,
     pub pending_collector_output: bool,
+    /// Unix time (seconds) when `pending_txid` was broadcast.
+    #[serde(default)]
+    pub pending_since: Option<u64>,
 }
 
 #[must_use = "the collector state stays locked until this value is dropped"]
@@ -36,6 +39,16 @@ impl StateLock {
 }
 
 impl State {
+    /// A collector at `outpoint` with no transaction in flight.
+    pub fn settled(outpoint: OutPoint) -> Self {
+        Self {
+            outpoint: Some(outpoint),
+            pending_txid: None,
+            pending_collector_output: false,
+            pending_since: None,
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Option<Self>, HarvesterError> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -62,6 +75,14 @@ impl State {
             return Err(io_error(path, source));
         }
         Ok(())
+    }
+
+    /// Saves `state`, or removes the state file when there is none.
+    pub fn store(path: &Path, state: Option<&Self>) -> Result<(), HarvesterError> {
+        match state {
+            Some(state) => state.save(path),
+            None => Self::remove(path),
+        }
     }
 
     pub fn remove(path: &Path) -> Result<(), HarvesterError> {
@@ -130,14 +151,13 @@ mod tests {
     use simplex::simplicityhl::elements::{OutPoint, Txid};
 
     use crate::error::HarvesterError;
-    use crate::test_utils::TempDir;
 
     use super::{State, StateLock};
 
     #[test]
     fn roundtrip_replaces_the_previous_file() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
         let state = State {
             outpoint: Some(OutPoint {
                 txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
@@ -145,6 +165,7 @@ mod tests {
             }),
             pending_txid: Some(Txid::from_str(&"bb".repeat(32)).unwrap()),
             pending_collector_output: true,
+            pending_since: Some(1_700_000_000),
         };
 
         state.save(&path).unwrap();
@@ -153,29 +174,49 @@ mod tests {
         let cleared = State {
             pending_txid: None,
             pending_collector_output: false,
+            pending_since: None,
             ..state
         };
         cleared.save(&path).unwrap();
 
         assert_eq!(State::load(&path).unwrap().as_ref(), Some(&cleared));
-        assert!(!dir.path.join("state.json.tmp").exists());
+        assert!(!dir.path().join("state.json.tmp").exists());
 
         let empty = State {
             outpoint: None,
             pending_txid: None,
             pending_collector_output: false,
+            pending_since: None,
         };
         empty.save(&path).unwrap();
         assert_eq!(State::load(&path).unwrap().as_ref(), Some(&empty));
     }
 
     #[test]
+    fn state_without_pending_since_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let txid = "bb".repeat(32);
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"outpoint":null,"pending_txid":"{txid}","pending_collector_output":true}}"#
+            ),
+        )
+        .unwrap();
+
+        let state = State::load(&path).unwrap().unwrap();
+        assert_eq!(state.pending_txid, Some(Txid::from_str(&txid).unwrap()));
+        assert_eq!(state.pending_since, None);
+    }
+
+    #[test]
     fn lock_can_be_taken_again_after_it_is_dropped() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
 
         let held = StateLock::lock(&path).unwrap();
-        assert!(dir.path.join("state.json.lock").exists());
+        assert!(dir.path().join("state.json.lock").exists());
         drop(held);
 
         let _again = StateLock::lock(&path).unwrap();
@@ -183,15 +224,15 @@ mod tests {
 
     #[test]
     fn missing_file_is_absent_state() {
-        let dir = TempDir::new();
+        let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(State::load(&dir.path.join("state.json")).unwrap(), None);
+        assert_eq!(State::load(&dir.path().join("state.json")).unwrap(), None);
     }
 
     #[test]
     fn invalid_json_is_an_error() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
         std::fs::write(&path, b"{").unwrap();
 
         assert!(matches!(
@@ -201,9 +242,25 @@ mod tests {
     }
 
     #[test]
+    fn store_saves_a_state_and_removes_the_file_for_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let state = State::settled(OutPoint {
+            txid: Txid::from_str(&"aa".repeat(32)).unwrap(),
+            vout: 0,
+        });
+
+        State::store(&path, Some(&state)).unwrap();
+        assert_eq!(State::load(&path).unwrap(), Some(state));
+
+        State::store(&path, None).unwrap();
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn remove_tolerates_a_missing_state_file() {
-        let dir = TempDir::new();
-        let path = dir.path.join("state.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
 
         State::remove(&path).unwrap();
         assert!(!path.exists());

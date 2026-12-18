@@ -135,20 +135,22 @@ jobs:
           cd crates/indexer
           SKIP_DOCKER=true ./scripts/init_db.sh
 
-      # Every crate but the contracts, tested by `simplex test` in their own job, and the session,
-      # run below with its own thread count. A new crate is picked up here automatically.
+      # Every crate but the contracts, tested by `simplex test` in their own job, and the session
+      # and harvester, run below with their own thread count. A new crate is picked up here
+      # automatically.
       - name: Run crate tests
-        run: cargo test --workspace --exclude lending-contracts --exclude lending-session
+        run: cargo test --workspace --exclude lending-contracts --exclude lending-session --exclude lending-harvester
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
         with:
           tool: nextest
 
-      # Each session test starts its own `elementsd` and `electrs`, so the threads are capped at
-      # the runner's cores. The retries cover the same confirmation wait as in the contract tests.
-      - name: Run session tests
-        run: cargo nextest run -p lending-session --test-threads 4 --retries 2
+      # Each session and harvester test starts its own `elementsd` and `electrs`, so the threads
+      # are capped at the runner's cores. The retries cover the same confirmation wait as in the
+      # contract tests.
+      - name: Run session and harvester tests
+        run: cargo nextest run -p lending-session -p lending-harvester --test-threads 4 --retries 2
 
       - name: Check that queries are fresh
         if: matrix.toolchain == 'stable'
