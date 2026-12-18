@@ -99,7 +99,14 @@ pub(super) fn prepare_harvest(
                 return Ok(BuildStep::Skip);
             };
 
-            let on_chain = vault_utxo.explicit_amount();
+            let Some(on_chain) = collectable_amount(&vault_utxo, principal_asset) else {
+                tracing::warn!(
+                    offer_id = %vault.offer_id,
+                    %outpoint,
+                    "skipping vault: protocol-fee Utxo is not an explicit principal-asset output"
+                );
+                return Ok(BuildStep::Skip);
+            };
             if on_chain != indexed_amount {
                 tracing::warn!(
                     offer_id = %vault.offer_id,
@@ -179,6 +186,15 @@ pub(super) fn prepare_harvest(
         },
     )?;
     Ok(batch)
+}
+
+/// The amount of a vault Utxo the harvester can collect: explicit, in the principal asset.
+fn collectable_amount(utxo: &Utxo, principal_asset: AssetId) -> Option<u64> {
+    if utxo.txout.asset.explicit() == Some(principal_asset) {
+        utxo.txout.value.explicit()
+    } else {
+        None
+    }
 }
 
 fn vault_fault<T>(
@@ -455,6 +471,25 @@ mod tests {
             super::choose_keeper(&attached, true, other),
             super::KeeperChoice::Attach
         );
+    }
+
+    #[test]
+    fn only_an_explicit_principal_asset_vault_can_be_collected() {
+        let principal = asset_id("11");
+        let other = asset_id("22");
+
+        assert_eq!(
+            super::collectable_amount(&explicit_keeper(principal, 500, 0), principal),
+            Some(500)
+        );
+        assert_eq!(
+            super::collectable_amount(&explicit_keeper(other, 500, 0), principal),
+            None
+        );
+        for (explicit_asset, explicit_value) in [(true, false), (false, true), (false, false)] {
+            let utxo = confidential_keeper(principal, 500, 0, explicit_asset, explicit_value);
+            assert_eq!(super::collectable_amount(&utxo, principal), None);
+        }
     }
 
     fn asset_id(byte: &str) -> simplex::simplicityhl::elements::AssetId {

@@ -77,18 +77,40 @@ pub(super) fn publish(
     };
     pending.save(path)?;
 
-    if let Err(err) = esplora_provider(ctx).broadcast_transaction(transaction) {
-        if refused(&err) {
-            State::store(path, previous)?;
+    match esplora_provider(ctx).broadcast_transaction(transaction) {
+        Ok(_) => tracing::info!(%txid, "broadcast collector transaction"),
+        Err(err) if already_known(&err) => {
+            tracing::info!(%txid, "the node already has the collector transaction");
         }
-        return Err(err.into());
+        Err(err) => {
+            if refused(&err) {
+                State::store(path, previous)?;
+            }
+            return Err(err.into());
+        }
     }
-    tracing::info!(%txid, "broadcast collector transaction");
     Ok(())
 }
 
+/// The node rejected the transaction because it already has it, in the mempool or in a block,
+/// so the pending state stays.
+fn already_known(err: &ProviderError) -> bool {
+    const KNOWN: [&str; 4] = [
+        "txn-already-in-mempool",
+        "txn-already-known",
+        "already in block chain",
+        "outputs already in utxo set",
+    ];
+
+    matches!(
+        err,
+        ProviderError::BroadcastRejected { message, .. }
+            if KNOWN.iter().any(|known| message.to_lowercase().contains(known))
+    )
+}
+
 /// The node turned the transaction down, so it cannot be in the mempool; a timeout, a rate limit
-/// or a server error leaves that open.
+/// or a server error leaves that open. Check [`already_known`] first.
 fn refused(err: &ProviderError) -> bool {
     matches!(
         err,
@@ -191,7 +213,7 @@ mod tests {
 
     use crate::state::State;
 
-    use super::{VANISH_GRACE_SECS, broadcast_recently, refused, without_pending};
+    use super::{VANISH_GRACE_SECS, already_known, broadcast_recently, refused, without_pending};
 
     #[test]
     fn dropped_first_harvest_leaves_no_collector() {
@@ -258,5 +280,28 @@ mod tests {
         assert!(!refused(&rejected(429)));
         assert!(!refused(&rejected(502)));
         assert!(!refused(&ProviderError::Request("timed out".to_owned())));
+    }
+
+    #[test]
+    fn a_transaction_the_node_already_has_is_not_a_failed_broadcast() {
+        let rejected = |message: &str| ProviderError::BroadcastRejected {
+            status: 400,
+            url: "http://esplora/tx".to_owned(),
+            message: message.to_owned(),
+        };
+
+        for message in [
+            r#"sendrawtransaction RPC error: {"code":-26,"message":"txn-already-in-mempool"}"#,
+            r#"sendrawtransaction RPC error: {"code":-26,"message":"txn-already-known"}"#,
+            r#"sendrawtransaction RPC error: {"code":-27,"message":"Transaction already in block chain"}"#,
+            r#"sendrawtransaction RPC error: {"code":-27,"message":"Transaction outputs already in utxo set"}"#,
+        ] {
+            assert!(already_known(&rejected(message)), "{message}");
+        }
+        assert!(!already_known(&rejected("bad-txns-inputs-missingorspent")));
+        assert!(!already_known(&rejected("txn-mempool-conflict")));
+        assert!(!already_known(&ProviderError::Request(
+            "txn-already-in-mempool".to_owned()
+        )));
     }
 }
