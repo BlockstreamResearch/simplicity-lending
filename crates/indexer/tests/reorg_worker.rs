@@ -336,6 +336,43 @@ async fn lagging_tip_changes_nothing() -> anyhow::Result<()> {
 
 #[tokio::test]
 #[serial]
+async fn hash_served_for_another_height_is_neither_indexed_nor_rolled_back() -> anyhow::Result<()> {
+    let pool = test_pool().await?;
+    let seeded = seed(&pool).await?;
+    let chain = FakeChain::new(BASE);
+    chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
+    let mut worker = start_worker(&pool, &chain).await?;
+    sync(&mut worker).await?;
+    let indexed = dump_indexer_state(&pool).await?;
+
+    // The block served for `BASE + 2` is `BASE + 3`, whose parent isn't the last indexed block.
+    chain.push(vec![noise(1)]);
+    chain.push(vec![noise(2)]);
+    chain.misreport_hash_at(BASE + 2, Some(BASE + 3));
+
+    let error = worker
+        .step()
+        .await
+        .expect_err("wrong height must be refused");
+    assert!(error.to_string().contains("is at height"), "{error:#}");
+    assert_eq!(worker.last_indexed_height(), BASE + 1);
+    assert_eq!(dump_indexer_state(&pool).await?, indexed);
+
+    chain.misreport_hash_at(BASE + 2, None);
+
+    assert_eq!(
+        sync(&mut worker).await?,
+        vec![
+            StepOutcome::Indexed(BASE + 2),
+            StepOutcome::Indexed(BASE + 3)
+        ]
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+#[serial]
 async fn restarted_worker_detects_a_reorg_that_happened_while_it_was_down() -> anyhow::Result<()> {
     let pool = test_pool().await?;
     let seeded = seed(&pool).await?;

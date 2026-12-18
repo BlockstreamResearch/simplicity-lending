@@ -144,19 +144,27 @@ impl<C: ChainSource> Worker<C> {
 
         let height = self.last_indexed_height + 1;
         let hash = self.chain.block_hash_at(height).await?;
+        let block = self.chain.block(&hash).await?;
+
+        // A hash served for another height (e.g. by a lagging backend) must neither be indexed
+        // nor, through its parent link, roll back a block that is still in the chain.
+        anyhow::ensure!(
+            u64::from(block.header.height) == height,
+            "block {hash} served for height {height} is at height {}",
+            block.header.height
+        );
 
         // Comparing hashes at the last height alone races with a reorg between the check and
         // this fetch; the parent link of the fetched block does not.
-        if self.chain.block_parent_hash(&hash).await? != last_hash {
+        if block.header.prev_blockhash.to_string() != last_hash {
             return self.rollback_last_block().await;
         }
 
-        let txs = self.chain.block_txs(&hash).await?;
         self.block_processor
             .process_block(ChainBlock {
                 height,
                 hash: hash.clone(),
-                txs,
+                txs: block.txdata,
             })
             .await?;
 
