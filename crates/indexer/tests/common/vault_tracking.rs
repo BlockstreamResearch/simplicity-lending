@@ -6,9 +6,9 @@ use lending_contracts::programs::lending::LendingOffer;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::TrackerRegistry;
 use lending_indexer::models::{OfferModel, OfferStatus, OfferVaultModel, UtxoType, VaultType};
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential},
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{
+    AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -136,7 +136,7 @@ pub async fn load_registry(pool: &PgPool) -> anyhow::Result<TrackerRegistry> {
         pool,
         protocol_fee_keeper_asset_id,
         BTreeSet::from(ALLOWED_PROTOCOL_FEE_RATES),
-        SimplicityNetwork::LiquidTestnet,
+        ElementsNetwork::LiquidTestnet,
         None,
     )
     .await
@@ -157,6 +157,13 @@ pub async fn process_tx_through_registry(
     registry.commit_block();
     sql_tx.commit().await?;
     Ok(())
+}
+
+pub fn vault_of_type(vaults: &[OfferVaultModel], vault_type: VaultType) -> &OfferVaultModel {
+    vaults
+        .iter()
+        .find(|vault| vault.vault_type == vault_type)
+        .unwrap_or_else(|| panic!("missing {vault_type:?} vault"))
 }
 
 pub async fn fetch_offer_status(pool: &PgPool, offer_id: i64) -> anyhow::Result<OfferStatus> {
@@ -248,7 +255,7 @@ pub async fn count_unspent_utxos_of_type(
 pub fn offer_lending_params(
     offer: &OfferModel,
 ) -> anyhow::Result<lending_contracts::programs::lending::LendingOfferParameters> {
-    offer.to_lending_offer_parameters(SimplicityNetwork::LiquidTestnet)
+    offer.to_lending_offer_parameters(ElementsNetwork::LiquidTestnet)
 }
 
 pub fn build_full_repayment_tx(
@@ -730,7 +737,7 @@ pub fn explicit_output(asset_id: AssetId, amount: u64, script_pubkey: Script) ->
     output
 }
 
-fn op_return_asset(asset_id: AssetId) -> TxOut {
+pub fn op_return_asset(asset_id: AssetId) -> TxOut {
     let mut output = TxOut {
         script_pubkey: Script::new_op_return(b"burn"),
         ..Default::default()

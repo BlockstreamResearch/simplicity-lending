@@ -99,6 +99,13 @@ export function mapJadeRpcError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+export class ExtensionAccountChangedError extends Error {
+  constructor(walletName: string) {
+    super(`You switched accounts in ${walletName}. Reconnect your wallet to use the new one`)
+    this.name = 'ExtensionAccountChangedError'
+  }
+}
+
 export class SeedNotConnectedError extends Error {
   constructor() {
     super('Seed signer is not connected')

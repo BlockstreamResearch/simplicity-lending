@@ -81,7 +81,7 @@ version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -92,7 +92,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -1146,7 +1146,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -1659,7 +1659,7 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
- "rustls 0.23.47",
+ "rustls",
  "tokio",
  "tokio-rustls",
  "tower-service",
@@ -1987,22 +1987,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2"
 
 [[package]]
-name = "lending-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "dotenvy",
- "hex",
- "lending-contracts",
- "minreq 2.14.1",
- "serde",
- "smplx-std",
- "thiserror",
- "tokio",
-]
-
-[[package]]
 name = "lending-contracts"
 version = "0.1.0"
 dependencies = [
@@ -2026,7 +2010,7 @@ dependencies = [
  "lending-indexer",
  "libc",
  "minreq 3.0.0",
- "rustls 0.23.47",
+ "rustls",
  "serde",
  "serde_json",
  "serial_test",
@@ -2055,7 +2039,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "serial_test",
  "smplx-std",
  "sqlx",
  "thiserror",
@@ -2077,11 +2060,9 @@ name = "lending-session"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "dotenvy",
  "lending-contracts",
  "lending-indexer",
  "serde",
- "serial_test",
  "smplx-std",
  "sqlx",
  "thiserror",
@@ -2250,11 +2231,8 @@ version = "2.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05015102dad0f7d61691ca347e9d9d9006685a64aefb3d79eecf62665de2153d"
 dependencies = [
- "rustls 0.21.12",
- "rustls-webpki 0.101.7",
  "serde",
  "serde_json",
- "webpki-roots 0.25.4",
 ]
 
 [[package]]
@@ -2263,8 +2241,8 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "659579df697b372ef9e36f02fcbb41f6d6f157dcec7db9c9618fa0f23cf0fc20"
 dependencies = [
- "rustls 0.23.47",
- "rustls-webpki 0.103.17",
+ "rustls",
+ "rustls-webpki",
  "serde",
  "serde_json",
  "webpki-roots 1.0.12",
@@ -2301,7 +2279,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2651,7 +2629,7 @@ dependencies = [
  "quinn-proto",
  "quinn-udp",
  "rustc-hash",
- "rustls 0.23.47",
+ "rustls",
  "socket2",
  "thiserror",
  "tokio",
@@ -2672,7 +2650,7 @@ dependencies = [
  "rand 0.9.4",
  "ring",
  "rustc-hash",
- "rustls 0.23.47",
+ "rustls",
  "rustls-pki-types",
  "slab",
  "thiserror",
@@ -2888,7 +2866,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "quinn",
- "rustls 0.23.47",
+ "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
  "serde",
@@ -3035,19 +3013,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "rustls"
-version = "0.21.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f56a14d1f48b391359b22f731fd4bd7e43c97f3c50eee276f3aa09c94784d3e"
-dependencies = [
- "log",
- "ring",
- "rustls-webpki 0.101.7",
- "sct",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3061,7 +3027,7 @@ dependencies = [
  "once_cell",
  "ring",
  "rustls-pki-types",
- "rustls-webpki 0.103.17",
+ "rustls-webpki",
  "subtle",
  "zeroize",
 ]
@@ -3099,14 +3065,14 @@ dependencies = [
  "jni",
  "log",
  "once_cell",
- "rustls 0.23.47",
+ "rustls",
  "rustls-native-certs",
  "rustls-platform-verifier-android",
- "rustls-webpki 0.103.17",
+ "rustls-webpki",
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3114,16 +3080,6 @@ name = "rustls-platform-verifier-android"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f87165f0995f63a9fbeea62b64d10b4d9d8e78ec6d7d51fb2125fda7bb36788f"
-
-[[package]]
-name = "rustls-webpki"
-version = "0.101.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765"
-dependencies = [
- "ring",
- "untrusted",
-]
 
 [[package]]
 name = "rustls-webpki"
@@ -3184,16 +3140,6 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "sct"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da046153aa2352493d6cb7da4b6e5c0c057d8a1d0a9aa8560baffdd945acd414"
-dependencies = [
- "ring",
- "untrusted",
-]
 
 [[package]]
 name = "secp256k1"
@@ -3356,31 +3302,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serial_test"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "699f4197115b8a7e7ff19c9a315a4bd6fffec26cc4626ef45ecaea389e081c6d"
-dependencies = [
- "futures-executor",
- "futures-util",
- "log",
- "once_cell",
- "parking_lot",
- "serial_test_derive",
-]
-
-[[package]]
-name = "serial_test_derive"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94e153fc76e1c6a068703d6d29c508a0b15c061c4b7e43da59cc097bc342673c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
 name = "sha1"
 version = "0.10.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3390,6 +3311,12 @@ dependencies = [
  "cpufeatures 0.2.17",
  "digest 0.10.7",
 ]
+
+[[package]]
+name = "sha1_smol"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
 
 [[package]]
 name = "sha2"
@@ -3462,9 +3389,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "simplicity-lang"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cff7b10251528d46d9cf60238267911984fedbb0948cccea98dd74fc6bf9f729"
+checksum = "a03138826eddd85e2229ad2a3d2e9ea320d2aa41361b9a95b132d980e02292f8"
 dependencies = [
  "bitcoin",
  "bitcoin_hashes 1.2.0",
@@ -3479,9 +3406,9 @@ dependencies = [
 
 [[package]]
 name = "simplicity-sys"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "955935733b2735665b4735d9b1361eade6be4c7aea6bca2640345e4c81756f58"
+checksum = "1c2845afb59faf126ba5c53e5d87350765b610c947872ff0ebade05b70263dc3"
 dependencies = [
  "bitcoin_hashes 1.2.0",
  "cc",
@@ -3489,9 +3416,9 @@ dependencies = [
 
 [[package]]
 name = "simplicityhl"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "850c93fc9906e3324a299f50912d6176cdb381d31959362a7dd116fd2d0679a3"
+checksum = "e62e7caea8f927270679df5d2273ca6294a44b500283654ea59817d32578e30e"
 dependencies = [
  "ariadne",
  "base64 0.21.7",
@@ -3524,9 +3451,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-build"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5460c78e995cbdbfd82d95606948ad42a16bf125dff7e3789ec42e2629d76682"
+checksum = "828d6e477e568c64029d582ed894596b6e2d3d6eb29f633f18a4d2a295b8ba8c"
 dependencies = [
  "globwalk",
  "pathdiff",
@@ -3536,6 +3463,7 @@ dependencies = [
  "serde",
  "serde_json",
  "simplicityhl",
+ "smplx-sdk",
  "syn 3.0.9",
  "thiserror",
  "toml",
@@ -3544,9 +3472,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-macros"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00aa74926b2b64f5f1ec833e505ac71fa0657426539bc422ecd6eb45c4783525"
+checksum = "2845d9ca6dc2a9c83e8457bfb373d05b3b09d20293cfb4041a56b66db1c909b2"
 dependencies = [
  "smplx-build",
  "smplx-test",
@@ -3555,9 +3483,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-regtest"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b358e4e18f4385434b0d2d02a349b5bff974471237a1c5307acc533b6197f19"
+checksum = "498fdfcbdeb39a3b9eb300b8acca04086c2c50239a462f2afec301525c229f13"
 dependencies = [
  "electrsd",
  "hex",
@@ -3571,9 +3499,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-sdk"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fa1cf061f90f8e04ddb9e2c8e16b5f7102932e85300de33266a7dc97ed8db54"
+checksum = "61c4b30c3f30ee2d4253c090327be6877ce6609f99d8a9507de79262999bff02"
 dependencies = [
  "bip39 3.0.0",
  "bitcoincore-rpc",
@@ -3589,9 +3517,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-std"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "814bbf7c16aafe1fb8e12c90d24c23f2174a3dacaf260c4441779a1919f9d6a8"
+checksum = "9ba7e99779ef385d153ee89d13c64b537d0c8e7ced856b66373078bbd05be600"
 dependencies = [
  "either",
  "rand 0.10.3",
@@ -3605,9 +3533,9 @@ dependencies = [
 
 [[package]]
 name = "smplx-test"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "488bcd394a025a3120f946770eaca79f37d2f03750b94359c0b4ffd243bf2c25"
+checksum = "14767136d235a688561da03a23dc22096d6d8c566d002f87f677c5dffb67c91f"
 dependencies = [
  "electrsd",
  "proc-macro2",
@@ -3630,7 +3558,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "52d1cfed4120b4d927bf7c0f86d2087a4a7d6027c906d9f9d525a80573b9be51"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3689,7 +3617,7 @@ dependencies = [
  "memchr",
  "once_cell",
  "percent-encoding",
- "rustls 0.23.47",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3866,7 +3794,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -3962,10 +3890,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -4094,7 +4022,7 @@ version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1729aa945f29d91ba541258c8df89027d5792d85a8841fb65e8bf0f4ede4ef61"
 dependencies = [
- "rustls 0.23.47",
+ "rustls",
  "tokio",
 ]
 
@@ -4426,7 +4354,7 @@ dependencies = [
  "cookie_store",
  "log",
  "percent-encoding",
- "rustls 0.23.47",
+ "rustls",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -4529,6 +4457,7 @@ dependencies = [
  "getrandom 0.4.2",
  "js-sys",
  "serde_core",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 
@@ -4728,12 +4657,6 @@ dependencies = [
 
 [[package]]
 name = "webpki-roots"
-version = "0.25.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f20c57d8d7db6d3b86154206ae5d8fba62dd39573114de97c2cb0578251f8e1"
-
-[[package]]
-name = "webpki-roots"
 version = "0.26.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
@@ -4794,7 +4717,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

@@ -13,7 +13,7 @@ export interface WalletRequest<T> {
 export interface WalletConnector {
   readonly id: string | null
   connect(): Promise<void>
-  disconnect(): Promise<void>
+  disconnect(options?: { revoke?: boolean }): Promise<void>
   getDescriptor(variant: WalletType): Promise<WalletRequest<WolletDescriptor>>
   signPset(pset: Pset): Promise<WalletRequest<Pset>>
   isConnected: boolean

@@ -2,22 +2,20 @@ mod common;
 
 use std::time::Duration;
 
-use lending_indexer::api::server::run_server;
 use lending_indexer::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
 use lending_indexer::models::{OfferStatus, ParticipantType, UtxoType};
 use reqwest::StatusCode;
 use serde_json::Value;
-use serial_test::serial;
 use simplex::simplicityhl::elements::OutPoint;
 use sqlx::PgPool;
-use tokio::net::TcpListener;
 use tokio::time::timeout;
 use uuid::Uuid;
 
+use crate::common::api::{ApiServer, start_api};
 use crate::common::{
     factory_model, offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
     seed_offer_row, seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state,
-    spent_offer_utxo, spent_participant, test_pool, unique_32_bytes_from_uuid, unspent_offer_utxo,
+    spent_offer_utxo, spent_participant, unique_32_bytes_from_uuid, unspent_offer_utxo,
     unspent_participant, vault_tracking,
 };
 
@@ -39,17 +37,6 @@ fn find_list_item(items: &Value, offer_id: i64) -> Option<&Value> {
         .as_array()?
         .iter()
         .find(|item| offer_id_from_json(item) == Some(offer_id))
-}
-
-async fn start_api(pool: PgPool) -> anyhow::Result<(String, tokio::task::JoinHandle<()>)> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let addr = listener.local_addr()?;
-    let handle = tokio::spawn(async move {
-        run_server(listener, pool).await;
-    });
-    // Socket is already listening after `bind`; kernel buffers early
-    // connection attempts, so no startup sleep is required.
-    Ok((format!("http://{addr}"), handle))
 }
 
 async fn response_json(response: reqwest::Response) -> anyhow::Result<Value> {
@@ -115,11 +102,9 @@ fn assert_offer_ids_match_unordered(value: &Value, expected: &[i64]) {
     assert_eq!(offer_ids_from_array(value), expected_ids);
 }
 
-#[tokio::test]
-#[serial]
-async fn health_endpoints_report_liveness_and_readiness() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-    let (base_url, _server) = start_api(pool).await?;
+#[sqlx::test]
+async fn health_endpoints_report_liveness_and_readiness(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
     let health = http.get(format!("{base_url}/health")).send().await?;
@@ -132,6 +117,7 @@ async fn health_endpoints_report_liveness_and_readiness() -> anyhow::Result<()> 
     let ready_json = response_json(ready).await?;
     assert_eq!(ready_json["status"], "ok");
 
+    server.stop().await;
     Ok(())
 }
 
@@ -244,9 +230,7 @@ const FACTORY_CREATION_HEIGHT: i64 = 41;
 const PENDING_OFFER_HEIGHT: i64 = 42;
 const ACTIVE_OFFER_HEIGHT: i64 = 43;
 
-async fn setup_seeded_api() -> anyhow::Result<(String, tokio::task::JoinHandle<()>, i64, i64)> {
-    let pool = test_pool().await?;
-
+async fn setup_seeded_api(pool: PgPool) -> anyhow::Result<(String, ApiServer, i64, i64)> {
     let factory_id = Uuid::new_v4();
 
     let factory = factory_model(
@@ -277,10 +261,11 @@ async fn setup_seeded_api() -> anyhow::Result<(String, tokio::task::JoinHandle<(
     Ok((base_url, server_handle, pending_offer, active_offer))
 }
 
-#[tokio::test]
-#[serial]
-async fn get_offers_returns_all_seeded_offers_with_correct_status() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn get_offers_returns_all_seeded_offers_with_correct_status(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let json = get_json(&http, format!("{base_url}/offers")).await?;
@@ -308,15 +293,12 @@ async fn get_offers_returns_all_seeded_offers_with_correct_status() -> anyhow::R
     assert_eq!(participant_script(pending_item, "lender"), Some("50ac"));
     assert!(pending_item.get("borrower_principal_utxo").is_none());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_expose_and_sort_by_updated_at_height() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn offers_expose_and_sort_by_updated_at_height(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
     seed_factory_row(
         &pool,
@@ -369,7 +351,7 @@ async fn offers_expose_and_sort_by_updated_at_height() -> anyhow::Result<()> {
         pending_id.to_string()
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
@@ -386,10 +368,8 @@ async fn seed_pending_offer_with_expiration(
     seed_offer_row(pool, &mut offer).await
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_not_expired_filters_by_sync_state_height() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offers_not_expired_filters_by_sync_state_height(pool: PgPool) -> anyhow::Result<()> {
     seed_sync_state(&pool, 1_000).await?;
 
     let factory_id = Uuid::new_v4();
@@ -434,7 +414,7 @@ async fn offers_not_expired_filters_by_sync_state_height() -> anyhow::Result<()>
         .await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
@@ -465,11 +445,10 @@ async fn seed_pending_offer_with_participant_script(
     Ok(offer_id)
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_exclude_participant_script_filters_own_pending_offers() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn offers_exclude_participant_script_filters_own_pending_offers(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
     seed_factory_row(
         &pool,
@@ -527,15 +506,12 @@ async fn offers_exclude_participant_script_filters_own_pending_offers() -> anyho
         .await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_exclude_participant_script_honors_role() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn offers_exclude_participant_script_honors_role(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
     seed_factory_row(
         &pool,
@@ -591,7 +567,7 @@ async fn offers_exclude_participant_script_honors_role() -> anyhow::Result<()> {
         offer_a.to_string()
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
@@ -638,11 +614,8 @@ async fn seed_participant_moves(
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn participant_scope_follows_nft_moves_within_one_block() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn participant_scope_follows_nft_moves_within_one_block(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
 
     let offer_a = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
@@ -718,15 +691,12 @@ async fn participant_scope_follows_nft_moves_within_one_block() -> anyhow::Resul
         assert_eq!(participant_script(&details, "borrower"), Some(owner));
     }
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn participant_scope_keeps_last_owner_after_nft_burn() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn participant_scope_keeps_last_owner_after_nft_burn(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
 
     let mut offer = offer_model(30, factory_id, 100);
@@ -762,15 +732,12 @@ async fn participant_scope_keeps_last_owner_after_nft_burn() -> anyhow::Result<(
     let details = get_json(&http, format!("{base_url}/offers/{offer_id}")).await?;
     assert_eq!(participant_script(&details, "borrower"), Some("62ac"));
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn participant_scope_separates_roles_moved_by_one_tx() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn participant_scope_separates_roles_moved_by_one_tx(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
 
     let offer_id = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
@@ -829,14 +796,13 @@ async fn participant_scope_separates_roles_moved_by_one_tx() -> anyhow::Result<(
     .await?;
     assert_ids_match_unordered(offer_list_items(&exclude_lender), &[]);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn get_offers_overview_returns_active_totals_only() -> anyhow::Result<()> {
-    let (base_url, server_handle, _pending_offer, _active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn get_offers_overview_returns_active_totals_only(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, _pending_offer, _active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let overview = get_json(&http, format!("{base_url}/offers/overview")).await?;
@@ -855,14 +821,15 @@ async fn get_offers_overview_returns_active_totals_only() -> anyhow::Result<()> 
     );
     assert_eq!(overview["active_loan_principal"][0]["amount"], "506");
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn get_offers_by_script_returns_only_owners_of_unspent_match() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn get_offers_by_script_returns_only_owners_of_unspent_match(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     // `52ac` = current unspent borrower script across both seeded offers;
@@ -882,15 +849,14 @@ async fn get_offers_by_script_returns_only_owners_of_unspent_match() -> anyhow::
     .await?;
     assert_eq!(historical.as_array().map_or(0, Vec::len), 0);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_filters_apply_status_asset_pagination_and_order() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn offers_filters_apply_status_asset_pagination_and_order(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
 
     let factory = factory_model(factory_id, 30, unique_32_bytes_from_uuid(factory_id));
@@ -1031,14 +997,12 @@ async fn offers_filters_apply_status_asset_pagination_and_order() -> anyhow::Res
         offer_e.to_string()
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn query_endpoints_return_empty_arrays_when_no_matches() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn query_endpoints_return_empty_arrays_when_no_matches(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1049,14 +1013,12 @@ async fn query_endpoints_return_empty_arrays_when_no_matches() -> anyhow::Result
     .await?;
     assert_eq!(by_script.as_array().map_or(0, Vec::len), 0);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn validation_errors_match_error_contract() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn validation_errors_match_error_contract(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1077,16 +1039,14 @@ async fn validation_errors_match_error_contract() -> anyhow::Result<()> {
         "bad_request"
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
 /// Regression: guards the "no sleep" assumption in `start_api`. The server
 /// must accept a request immediately after the helper returns.
-#[tokio::test]
-#[serial]
-async fn server_accepts_connection_immediately_after_start_api() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn server_accepts_connection_immediately_after_start_api(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1097,14 +1057,12 @@ async fn server_accepts_connection_immediately_after_start_api() -> anyhow::Resu
     .await??;
     assert!(response.status().is_success());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn events_sse_receives_block_indexed_after_notify() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn events_sse_receives_block_indexed_after_notify(pool: PgPool) -> anyhow::Result<()> {
     let notify_pool = pool.clone();
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
@@ -1147,14 +1105,12 @@ async fn events_sse_receives_block_indexed_after_notify() -> anyhow::Result<()> 
     assert!(body.contains(r#""type":"block_indexed""#));
     assert!(body.contains(r#""height":2500001"#));
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_endpoint_returns_400_on_invalid_status_enum() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offers_endpoint_returns_400_on_invalid_status_enum(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1169,14 +1125,12 @@ async fn offers_endpoint_returns_400_on_invalid_status_enum() -> anyhow::Result<
          fails the endpoint is silently ignoring the filter -> regression"
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offers_endpoint_returns_400_on_invalid_path_id() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offers_endpoint_returns_400_on_invalid_path_id(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1186,7 +1140,7 @@ async fn offers_endpoint_returns_400_on_invalid_path_id() -> anyhow::Result<()> 
         .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
@@ -1288,10 +1242,8 @@ struct ExpectedParticipantDto {
     spent_at_height: Option<u64>,
 }
 
-#[tokio::test]
-#[serial]
-async fn openapi_json_endpoint_returns_spec() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn openapi_json_endpoint_returns_spec(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -1306,14 +1258,13 @@ async fn openapi_json_endpoint_returns_spec() -> anyhow::Result<()> {
     assert_eq!(json["info"]["version"], env!("CARGO_PKG_VERSION"));
     assert!(json["paths"]["/offers"].is_object());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_details_full_dto_shape() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, _active) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn offer_details_full_dto_shape(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, _active) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let raw = get_json(&http, format!("{base_url}/offers/{pending_offer}")).await?;
@@ -1355,14 +1306,13 @@ async fn offer_details_full_dto_shape() -> anyhow::Result<()> {
             .any(|p| p.participant_type == "lender" && p.script_pubkey == "50ac")
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn active_offer_details_includes_borrower_principal_utxo() -> anyhow::Result<()> {
-    let (base_url, server_handle, _pending, active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn active_offer_details_includes_borrower_principal_utxo(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, _pending, active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let raw = get_json(&http, format!("{base_url}/offers/{active_offer}")).await?;
@@ -1383,14 +1333,12 @@ async fn active_offer_details_includes_borrower_principal_utxo() -> anyhow::Resu
         .expect("active offer should include borrower_principal_utxo");
     assert_eq!(principal.vout, 1);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn repaid_offer_details_includes_active_vaults() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn repaid_offer_details_includes_active_vaults(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let mut offer = vault_tracking::repaid_offer_model(10, factory_id, 500);
     let offer_id = seed_offer_row(&pool, &mut offer).await?;
@@ -1461,14 +1409,14 @@ async fn repaid_offer_details_includes_active_vaults() -> anyhow::Result<()> {
     );
     assert_eq!(dto.vaults[0].amount, lender_amount.to_string());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn active_offer_details_after_partial_includes_vaults_and_repayment() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn active_offer_details_after_partial_includes_vaults_and_repayment(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         vault_tracking::seed_trackable_active_offer(&pool, factory_id, 11, 100).await?;
@@ -1536,14 +1484,12 @@ async fn active_offer_details_after_partial_includes_vaults_and_repayment() -> a
     );
     assert!(dto.withdrawals.is_empty());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_details_after_lender_claim_includes_withdrawal() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offer_details_after_lender_claim_includes_withdrawal(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         vault_tracking::seed_trackable_active_offer(&pool, factory_id, 12, 100).await?;
@@ -1609,14 +1555,13 @@ async fn offer_details_after_lender_claim_includes_withdrawal() -> anyhow::Resul
     assert_eq!(dto.withdrawals[0].vault_amount_after, "0");
     assert!(dto.vaults.iter().all(|vault| vault.vault_type != "lender"));
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_overview_returns_totals_for_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, _pending, _active) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn borrower_overview_returns_totals_for_script(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, _pending, _active) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let overview = get_json(
@@ -1649,14 +1594,13 @@ async fn borrower_overview_returns_totals_for_script() -> anyhow::Result<()> {
         0
     );
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_offers_returns_paginated_list_for_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn borrower_offers_returns_paginated_list_for_script(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let offers = get_json(
@@ -1704,14 +1648,15 @@ async fn borrower_offers_returns_paginated_list_for_script() -> anyhow::Result<(
     .await?;
     assert_eq!(unknown_wallet["total"], 0);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_overview_is_not_filtered_by_offer_list_params() -> anyhow::Result<()> {
-    let (base_url, server_handle, _pending, _active) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn borrower_overview_is_not_filtered_by_offer_list_params(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (base_url, server_handle, _pending, _active) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let overview = get_json(
@@ -1722,16 +1667,13 @@ async fn borrower_overview_is_not_filtered_by_offer_list_params() -> anyhow::Res
     assert_eq!(overview["pending_offers"], 1);
     assert_eq!(overview["active_loans"], 1);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
 const REPAID_OFFER_HEIGHT: i64 = 44;
 
-async fn setup_seeded_lender_api() -> anyhow::Result<(String, tokio::task::JoinHandle<()>, i64, i64)>
-{
-    let pool = test_pool().await?;
-
+async fn setup_seeded_lender_api(pool: PgPool) -> anyhow::Result<(String, ApiServer, i64, i64)> {
     let factory_id = Uuid::new_v4();
 
     let factory = factory_model(
@@ -1762,10 +1704,9 @@ async fn setup_seeded_lender_api() -> anyhow::Result<(String, tokio::task::JoinH
     Ok((base_url, server_handle, active_offer, repaid_offer))
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_overview_returns_active_and_repaid_totals() -> anyhow::Result<()> {
-    let (base_url, server_handle, _active, _repaid) = setup_seeded_lender_api().await?;
+#[sqlx::test]
+async fn lender_overview_returns_active_and_repaid_totals(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, _active, _repaid) = setup_seeded_lender_api(pool).await?;
     let http = reqwest::Client::new();
 
     let overview = get_json(
@@ -1794,14 +1735,15 @@ async fn lender_overview_returns_active_and_repaid_totals() -> anyhow::Result<()
     assert_eq!(unknown_wallet["active_loans"], 0);
     assert_eq!(unknown_wallet["to_be_claimed"], 0);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_offers_excludes_pending_without_matching_lender_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn lender_offers_excludes_pending_without_matching_lender_script(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let offers = get_json(
@@ -1819,14 +1761,13 @@ async fn lender_offers_excludes_pending_without_matching_lender_script() -> anyh
     );
     assert_eq!(offers["items"][0]["borrower_principal_utxo"]["vout"], 1);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_overview_is_not_filtered_by_offer_list_params() -> anyhow::Result<()> {
-    let (base_url, server_handle, _active, _repaid) = setup_seeded_lender_api().await?;
+#[sqlx::test]
+async fn lender_overview_is_not_filtered_by_offer_list_params(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, _active, _repaid) = setup_seeded_lender_api(pool).await?;
     let http = reqwest::Client::new();
 
     let overview = get_json(
@@ -1837,14 +1778,14 @@ async fn lender_overview_is_not_filtered_by_offer_list_params() -> anyhow::Resul
     assert_eq!(overview["active_loans"], 1);
     assert_eq!(overview["to_be_claimed"], 1);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_offers_returns_paginated_list_for_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, active_offer, repaid_offer) = setup_seeded_lender_api().await?;
+#[sqlx::test]
+async fn lender_offers_returns_paginated_list_for_script(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, active_offer, repaid_offer) =
+        setup_seeded_lender_api(pool).await?;
     let http = reqwest::Client::new();
 
     let offers = get_json(
@@ -1873,14 +1814,13 @@ async fn lender_offers_returns_paginated_list_for_script() -> anyhow::Result<()>
     assert_eq!(active_only["total"], 1);
     assert_eq!(active_only["items"][0]["id"], active_offer.to_string());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn borrower_offers_applies_exclude_participant_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, pending_offer, _active_offer) = setup_seeded_api().await?;
+#[sqlx::test]
+async fn borrower_offers_applies_exclude_participant_script(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, pending_offer, _active_offer) = setup_seeded_api(pool).await?;
     let http = reqwest::Client::new();
 
     let without_active_lender = get_json(
@@ -1904,14 +1844,14 @@ async fn borrower_offers_applies_exclude_participant_script() -> anyhow::Result<
         .await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_offers_applies_exclude_participant_script() -> anyhow::Result<()> {
-    let (base_url, server_handle, active_offer, repaid_offer) = setup_seeded_lender_api().await?;
+#[sqlx::test]
+async fn lender_offers_applies_exclude_participant_script(pool: PgPool) -> anyhow::Result<()> {
+    let (base_url, server_handle, active_offer, repaid_offer) =
+        setup_seeded_lender_api(pool).await?;
     let http = reqwest::Client::new();
 
     let other_borrower = get_json(
@@ -1937,7 +1877,7 @@ async fn lender_offers_applies_exclude_participant_script() -> anyhow::Result<()
         .await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
@@ -1964,11 +1904,10 @@ fn seed_protocol_fee_vault(
     }
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_desc()
--> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_desc(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let principal_asset = vec![0xaa_u8; 32];
 
@@ -2088,14 +2027,12 @@ async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_d
     assert_eq!(second_page_items.len(), 1);
     assert_eq!(second_page_items[0]["offer_id"], offer_small_id.to_string());
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_fee_vaults_caps_limit_at_maximum() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn protocol_fee_vaults_caps_limit_at_maximum(pool: PgPool) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -2108,14 +2045,14 @@ async fn protocol_fee_vaults_caps_limit_at_maximum() -> anyhow::Result<()> {
 
     assert_eq!(response["limit"], 100);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_fee_vaults_returns_empty_result_when_no_matches() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn protocol_fee_vaults_returns_empty_result_when_no_matches(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -2132,14 +2069,14 @@ async fn protocol_fee_vaults_returns_empty_result_when_no_matches() -> anyhow::R
     assert_eq!(response["total_amount"], "0");
     assert_eq!(response["items"].as_array().map_or(1, Vec::len), 0);
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn protocol_fee_vaults_rejects_missing_or_invalid_principal_asset() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn protocol_fee_vaults_rejects_missing_or_invalid_principal_asset(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
 
@@ -2157,6 +2094,6 @@ async fn protocol_fee_vaults_rejects_missing_or_invalid_principal_asset() -> any
     let body: Value = response_json(invalid_hex).await?;
     assert_eq!(body["error"]["code"], "bad_request");
 
-    server_handle.abort();
+    server_handle.stop().await;
     Ok(())
 }

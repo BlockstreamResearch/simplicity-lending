@@ -1,23 +1,24 @@
 use lending_contracts::programs::asset_auth_vault::AssetAuthVaultWitnessBranch;
 use lending_contracts::programs::program::SimplexProgram;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::{LockTime, Script, Sequence};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::offer_liquidation_success_flows::default_offer_liquidation_setup;
 use super::setup::{get_lender_vault_utxo, partial_repay_offer};
 
 #[simplex::test]
 fn lender_vault_withdraw_on_liquidation_fails_before_loan_expiration(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
+    let lender = context.random_wallet();
 
     let (mut lending_offer, offer_parameters) = default_offer_liquidation_setup(&context, &lender)?;
 
     partial_repay_offer(
         &context,
         &mut lending_offer,
-        context.get_default_signer(),
+        context.get_default_wallet(),
         3000,
     )?;
 
@@ -43,9 +44,9 @@ fn lender_vault_withdraw_on_liquidation_fails_before_loan_expiration(
         lender_nft_utxo.explicit_asset(),
     ));
 
-    let lender_vault_input = PartialInput::new(lender_vault_utxo)
-        .with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF)
-        .with_locktime(LockTime::from_height(loan_expiration_time - 1)?);
+    let lender_vault_input =
+        PartialInput::new(lender_vault_utxo).with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
+    ft.set_locktime(LockTime::from_height(loan_expiration_time - 1)?);
 
     lender_vault.add_program_input_from_partial_input(
         &mut ft,

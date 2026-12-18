@@ -1,5 +1,5 @@
 use simplex::simplicityhl::elements::{OutPoint, Transaction, TxOut, Txid};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
@@ -16,9 +16,9 @@ pub struct FactoryAuthsTracker {
 }
 
 impl FactoryAuthsTracker {
-    pub async fn load(db_pool: &PgPool) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_factory_auth_utxo_cache(db_pool).await?,
+            cache: load_factory_auth_utxo_cache(db).await?,
         })
     }
 
@@ -66,7 +66,7 @@ impl FactoryAuthsTracker {
         self.insert_factory_auth(
             sql_tx,
             &factory_auth,
-            "Factory auth UTXO indexed on factory creation",
+            "Factory auth Utxo indexed on factory creation",
         )
         .await
     }
@@ -123,7 +123,7 @@ impl FactoryAuthsTracker {
             tracing::info!(
                 %factory_id,
                 %txid,
-                "Factory removal detected, auth UTXO not recreated"
+                "Factory removal detected, auth Utxo not recreated"
             );
             return Ok(());
         }
@@ -135,7 +135,7 @@ impl FactoryAuthsTracker {
                 %factory_id,
                 %txid,
                 candidates = candidates.len(),
-                "Ambiguous factory asset outputs, auth UTXO not recreated"
+                "Ambiguous factory asset outputs, auth Utxo not recreated"
             );
             return Ok(());
         };

@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use simplex::simplicityhl::elements::{OutPoint, Txid};
@@ -14,7 +14,7 @@ use crate::{
 };
 
 #[tracing::instrument(name = "Loading all active factory UTXOs from DB", skip(db))]
-pub async fn load_factory_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<Uuid>> {
+pub async fn load_factory_utxos_cache(db: &mut PgConnection) -> anyhow::Result<WatchCache<Uuid>> {
     let factory_rows = sqlx::query_as!(
         FactoryUtxoModel,
         r#"
@@ -57,7 +57,7 @@ pub async fn load_factory_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<
 }
 
 #[tracing::instrument(
-    name = "Marking factory UTXO as spent in DB",
+    name = "Marking factory Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -83,7 +83,35 @@ pub async fn spend_factory_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark factory UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark factory Utxo as spent: {e:?}");
+        e
+    })?;
+
+    Ok(())
+}
+
+/// Saves the factory's state before its first in-place update in the block, so the block
+/// can be rolled back. Every in-place `UPDATE factories` must call it first.
+async fn snapshot_factory_state(
+    sql_tx: &mut DbTx<'_>,
+    factory_id: Uuid,
+    block_height: u64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO factory_state_snapshots (height, factory_id, current_status)
+        SELECT $1, id, current_status
+        FROM factories
+        WHERE id = $2
+        ON CONFLICT (height, factory_id) DO NOTHING
+        "#,
+        block_height as i64,
+        factory_id,
+    )
+    .execute(&mut **sql_tx)
+    .await
+    .map_err(|e| {
+        tracing::error!("Failed to snapshot factory state: {e:?}");
         e
     })?;
 
@@ -93,13 +121,16 @@ pub async fn spend_factory_utxo(
 #[tracing::instrument(
     name = "Updating factory status in DB",
     skip(sql_tx),
-    fields(factory_id = %factory_id, status = ?new_status)
+    fields(factory_id = %factory_id, status = ?new_status, block_height = %block_height)
 )]
 pub async fn update_factory_status(
     sql_tx: &mut DbTx<'_>,
     factory_id: Uuid,
     new_status: FactoryStatus,
+    block_height: u64,
 ) -> Result<(), sqlx::Error> {
+    snapshot_factory_state(sql_tx, factory_id, block_height).await?;
+
     sqlx::query!(
         r#"
         UPDATE factories SET current_status = $1 WHERE id = $2
@@ -118,7 +149,7 @@ pub async fn update_factory_status(
 }
 
 #[tracing::instrument(
-    name = "Inserting factory UTXO into DB",
+    name = "Inserting factory Utxo into DB",
     skip(sql_tx, factory_utxo),
     fields(factory_id = %factory_utxo.factory_id, txid = %hex::encode(&factory_utxo.txid), vout = %factory_utxo.vout)
 )]

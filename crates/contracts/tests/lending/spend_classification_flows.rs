@@ -1,8 +1,9 @@
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferSpend, OfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::programs::script_auth::ScriptAuth;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
 use simplex::simplicityhl::elements::{Script, Transaction, Txid};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use super::common::wallet::split_first_signer_utxo;
 use super::offer_liquidation_success_flows::default_offer_liquidation_setup;
@@ -13,7 +14,9 @@ use super::setup::{
 
 const JUNK_AMOUNT: u64 = 1000;
 
-fn pending_offer_setup(context: &simplex::TestContext) -> anyhow::Result<(Txid, LendingOffer)> {
+fn pending_offer_setup(
+    context: &simplex::elements::TestContext,
+) -> anyhow::Result<(Txid, LendingOffer)> {
     let provider = context.get_default_provider();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
@@ -35,11 +38,11 @@ fn pending_offer_setup(context: &simplex::TestContext) -> anyhow::Result<(Txid, 
     Ok((creation_txid, pending_offer))
 }
 
-fn fetch_tx(context: &simplex::TestContext, txid: &Txid) -> anyhow::Result<Transaction> {
+fn fetch_tx(context: &simplex::elements::TestContext, txid: &Txid) -> anyhow::Result<Transaction> {
     Ok(context.get_default_provider().fetch_transaction(txid)?)
 }
 
-fn junk_output(context: &simplex::TestContext, script_pubkey: Script) -> PartialOutput {
+fn junk_output(context: &simplex::elements::TestContext, script_pubkey: Script) -> PartialOutput {
     PartialOutput::new(
         script_pubkey,
         JUNK_AMOUNT,
@@ -48,8 +51,8 @@ fn junk_output(context: &simplex::TestContext, script_pubkey: Script) -> Partial
 }
 
 #[simplex::test]
-fn classifies_broadcast_acceptance(context: simplex::TestContext) -> anyhow::Result<()> {
-    let lender = context.random_signer();
+fn classifies_broadcast_acceptance(context: simplex::elements::TestContext) -> anyhow::Result<()> {
+    let lender = context.random_wallet();
 
     let (creation_txid, mut offer) = pending_offer_setup(&context)?;
     let pending_offer = LendingOffer::new_pending(*offer.get_parameters());
@@ -76,9 +79,9 @@ fn classifies_broadcast_acceptance(context: simplex::TestContext) -> anyhow::Res
 
 #[simplex::test]
 fn classifies_broadcast_cancellation_with_junk_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (creation_txid, pending_offer) = pending_offer_setup(&context)?;
     let params = *pending_offer.get_parameters();
@@ -121,11 +124,11 @@ fn classifies_broadcast_cancellation_with_junk_outputs(
 
 #[simplex::test]
 fn classifies_broadcast_partial_repayment_with_junk_outputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, params) = default_offer_liquidation_setup(&context, &lender)?;
     let debt_before = offer.get_current_debt();

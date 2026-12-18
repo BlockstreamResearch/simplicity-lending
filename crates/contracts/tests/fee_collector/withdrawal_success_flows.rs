@@ -1,4 +1,4 @@
-use simplex::transaction::FinalTransaction;
+use simplex::elements::FinalTransaction;
 
 use super::setup::{
     add_signer_output, check_collector_amount, check_collector_empty, deposit_amount,
@@ -6,8 +6,10 @@ use super::setup::{
 };
 
 #[simplex::test]
-fn withdraws_collected_funds_with_owner_key(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn withdraws_collected_funds_with_owner_key(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 7_000;
     let (fee_collector, asset_id) = setup_fee_collector(&context, initial_amount, vec![])?;
 
@@ -23,8 +25,8 @@ fn withdraws_collected_funds_with_owner_key(context: simplex::TestContext) -> an
 }
 
 #[simplex::test]
-fn withdraws_funds_after_deposit(context: simplex::TestContext) -> anyhow::Result<()> {
-    let signer = context.get_default_signer();
+fn withdraws_funds_after_deposit(context: simplex::elements::TestContext) -> anyhow::Result<()> {
+    let signer = context.get_default_wallet();
     let initial_amount = 3_000;
     let additional_amount = 5_000;
     let total_amount = initial_amount + additional_amount;

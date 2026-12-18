@@ -41,6 +41,14 @@ To identify transactions creating `PreLock` covenants, the engine applies a stri
 2. Uses the extracted `PreLockArguments` to derive the expected `PreLock` covenant address.
 3. Compares the derived address against the `script_pubkey` of the **0-th** output. If they match, the transaction is indexed as a valid new offer.
 
+#### Chain Reorganizations
+
+Liquid can replace its most recent block, never an older one. The indexer keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
+
+When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer and factory state saved before `N` changed it (`offer_state_snapshots`, `factory_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up. A factory keeps its id because it is derived from the creation txid.
+
+A replacement emits `block_reverted` and then `block_indexed` for the same height. Events already sent for the replaced block no longer hold. Blocks indexed before this mechanism existed, and a reorg deeper than one block, cannot be rolled back: the indexer then logs the error and exits with a non-zero code, so it never keeps serving state from blocks that left the chain.
+
 ### API Service
 
 The API is implemented as a REST service built with `Axum`, leveraging `PostgreSQL` and `SQLx` for asynchronous, type-safe persistence. It features integrated `tracing` to provide structured logging and comprehensive request monitoring out of the box.
@@ -152,11 +160,13 @@ cargo fmt --all
 
 ### Running Tests
 
-Ensure your local database is available and migrated, then run:
+Ensure the Postgres server from `DATABASE_URL` is running, then run:
 
 ```bash
 cargo test -p lending-indexer
 ```
+
+Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel and never touch the database `DATABASE_URL` names. The user needs the `CREATEDB` privilege.
 
 ### SQLx Offline Mode
 
@@ -203,6 +213,7 @@ Event types:
 | SSE `event:` | When emitted | Suggested client action |
 | :--- | :--- | :--- |
 | `block_indexed` | After each indexed block | Refetch lists using `not_expired`, overviews |
+| `block_reverted` | An indexed block was replaced on chain (reorg) and its changes were rolled back | Refetch everything; events already received for that block no longer hold |
 | `factory_created` | New issuance factory indexed | Refetch `GET /factories/{id}` or `/factories/by-script` |
 | `offer_created` | New offer indexed (`pending`) | Refetch `GET /borrowers/offers` when `borrower_script_pubkey` matches; or `GET /offers/{id}` |
 | `offer_status_updated` | Offer status transition | Refetch offer details and role-specific lists |
@@ -214,6 +225,9 @@ Examples:
 ```
 event: block_indexed
 data: {"type":"block_indexed","height":2500001}
+
+event: block_reverted
+data: {"type":"block_reverted","height":2500001,"hash":"aabb…"}
 
 event: factory_created
 data: {"type":"factory_created","id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
@@ -240,7 +254,7 @@ API and indexer may run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexe
 ### Identifiers
 
 - **Offer `id`**: internal auto-increment integer (`BIGINT`), serialized in JSON responses as a **decimal string** (e.g. `"1"`). Assigned by PostgreSQL on insert. Used in nested `offer_id` fields and `GET /offers/by-script` responses. Not present on-chain. The path parameter in `GET /offers/{id}` is a numeric ID (e.g. `/offers/42`).
-- **`issuance_factory_id`**: UUID of the issuance factory that created the offer.
+- **`issuance_factory_id`**: UUID of the issuance factory that created the offer. New factories get a UUID v5 derived from the factory creation txid, so the id stays the same when the factory is re-indexed.
 - **`created_at_txid`**: on-chain unique key (hex) of the offer creation transaction.
 
 Example short offer item:

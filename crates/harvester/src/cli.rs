@@ -8,7 +8,7 @@ use crate::error::HarvesterError;
 
 #[derive(Debug, Parser)]
 #[command(name = "lending-harvester")]
-#[command(version, about = "Collect protocol fees into the fee collector UTXO")]
+#[command(version, about = "Collect protocol fees into the fee collector Utxo")]
 pub struct Cli {
     #[command(subcommand)]
     command: Command,

@@ -31,7 +31,7 @@ The example file sets `API_PORT` to 8000, so the API is at `http://localhost:800
 
 ## Full stack
 
-The deployment stack adds the web app. The backend image installs Simplex at the pinned commit and runs `simplex build` before it compiles, so a fresh checkout can build this image on its own.
+The deployment stack adds the web app. The backend image installs Simplex at the pinned version and runs `simplex build` before it compiles, so a fresh checkout can build this image on its own.
 
 From `deployment/`:
 

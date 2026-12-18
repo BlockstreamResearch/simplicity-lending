@@ -1,17 +1,24 @@
 use ring::digest::{SHA256, digest};
-use simplex::program::Program;
-use simplex::provider::SimplicityNetwork;
-use simplex::simplicityhl::WitnessValues;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{
-    FinalTransaction, IssuanceDetails, PartialInput, PartialOutput, ProgramInput, ProgramSignature,
-    UTXO,
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, IssuanceDetails, IssuanceInput, PartialInput, PartialOutput,
+    Program, ProgramInput, Utxo,
 };
+use simplex::simplicityhl::WitnessValues;
+use simplex::transaction::ProgramSignature;
 
-use simplex::simplicityhl::elements::{AssetId, Script};
+use simplex::simplicityhl::elements::{AssetId, LockTime, Script};
 
 pub const PROGRAM_ID_LENGTH: usize = 4;
 pub type ProgramId = [u8; PROGRAM_ID_LENGTH];
+
+/// Raises the transaction's locktime to `locktime`, keeping a later one already set.
+pub fn require_locktime(ft: &mut FinalTransaction, locktime: LockTime) {
+    let current = ft.locktime();
+
+    if !current.is_same_unit(locktime) || current.to_consensus_u32() < locktime.to_consensus_u32() {
+        ft.set_locktime(locktime);
+    }
+}
 
 pub trait CreationMetadata: Sized {
     type Error;
@@ -45,7 +52,7 @@ pub trait SimplexProgram {
     fn add_program_input<'a>(
         &self,
         ft: &'a mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         witness: impl Into<WitnessValues>,
     ) -> &'a mut FinalTransaction {
         ft.add_program_input(
@@ -75,7 +82,7 @@ pub trait SimplexProgram {
     fn add_program_input_with_signature<'a>(
         &self,
         ft: &'a mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         witness: impl Into<WitnessValues>,
         program_signature: Option<ProgramSignature>,
     ) -> &'a mut FinalTransaction {
@@ -91,7 +98,7 @@ pub trait SimplexProgram {
     fn add_program_issuance_input_with_signature(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         issuance_input: IssuanceInput,
         witness: impl Into<WitnessValues>,
         program_signature: Option<ProgramSignature>,
@@ -143,7 +150,7 @@ pub trait SimplexProgram {
 
     fn get_program(&self) -> &Program;
 
-    fn get_network(&self) -> &SimplicityNetwork;
+    fn get_network(&self) -> &ElementsNetwork;
 }
 
 pub trait MetadataProgram: SimplexProgram {

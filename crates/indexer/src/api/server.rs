@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{future::IntoFuture, sync::Arc};
 
 use axum::Router;
 use sqlx::PgPool;
@@ -9,7 +9,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::api::assets;
 use crate::api::borrowers;
-use crate::api::events::{self, EventBus, spawn_indexer_events_listener};
+use crate::api::events::{self, EventBus, run_indexer_events_listener};
 use crate::api::factories;
 use crate::api::health;
 use crate::api::lenders;
@@ -20,7 +20,7 @@ use crate::api::vaults;
 
 pub async fn run_server(listener: TcpListener, db_pool: PgPool) {
     let events = EventBus::new();
-    spawn_indexer_events_listener(db_pool.clone(), events.clone());
+    let events_listener = run_indexer_events_listener(db_pool.clone(), events.clone());
 
     let state = Arc::new(AppState {
         db: db_pool,
@@ -61,5 +61,10 @@ pub async fn run_server(listener: TcpListener, db_pool: PgPool) {
         .layer(request_id::PropagateRequestIdLayer::x_request_id())
         .layer(request_id::SetRequestIdLayer::x_request_id(MakeRequestUuid));
 
-    axum::serve(listener, app).await.unwrap()
+    // The events listener runs as part of the server, so stopping the server also releases
+    // the connection the listener holds.
+    tokio::select! {
+        result = axum::serve(listener, app).into_future() => result.unwrap(),
+        () = events_listener => {}
+    }
 }

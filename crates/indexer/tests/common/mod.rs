@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
-use anyhow::Context;
+use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
+use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::{
     insert_factory, insert_offer, insert_offer_utxo, insert_participant_utxo,
     update_factory_status, update_offer_status,
@@ -15,17 +16,9 @@ use simplex::simplicityhl::elements::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Returns a ready-to-use pool with migrations applied and domain tables
-/// truncated. Panics (instead of silent-skip) when `DATABASE_URL` is not
-/// configured. Silent-skip would mask a completely empty test run in CI.
-pub async fn test_pool() -> anyhow::Result<PgPool> {
-    let _ = dotenvy::dotenv();
-
-    let database_url = std::env::var("DATABASE_URL")
-        .context("DATABASE_URL must be set in the environment or .env for integration tests")?;
-
-    let pool = PgPool::connect(&database_url).await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+/// Empties the indexer tables and restarts their identities, for a test that indexes a
+/// second chain from scratch. Every `#[sqlx::test]` already starts on its own empty DB.
+pub async fn reset_db(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         r#"
         TRUNCATE TABLE
@@ -35,14 +28,21 @@ pub async fn test_pool() -> anyhow::Result<PgPool> {
             offer_participants,
             offer_utxos,
             offers,
-            sync_state
+            factory_auths,
+            factory_utxos,
+            factories,
+            sync_state,
+            indexed_blocks,
+            offer_state_snapshots,
+            factory_state_snapshots,
+            offer_id_reservations
         RESTART IDENTITY CASCADE
         "#,
     )
-    .execute(&pool)
+    .execute(pool)
     .await?;
 
-    Ok(pool)
+    Ok(())
 }
 
 pub async fn seed_sync_state(pool: &PgPool, last_indexed_height: i64) -> anyhow::Result<()> {
@@ -128,7 +128,13 @@ pub async fn seed_factory_row(pool: &PgPool, factory: &FactoryModel) -> anyhow::
     let mut sql_tx = pool.begin().await?;
     insert_factory(&mut sql_tx, factory).await?;
     if !matches!(factory.current_status, FactoryStatus::Removed) {
-        update_factory_status(&mut sql_tx, factory.id, factory.current_status).await?;
+        update_factory_status(
+            &mut sql_tx,
+            factory.id,
+            factory.current_status,
+            factory.created_at_height as u64,
+        )
+        .await?;
     }
     sql_tx.commit().await?;
     Ok(())
@@ -167,6 +173,33 @@ pub async fn seed_offer_row(pool: &PgPool, offer: &mut OfferModel) -> anyhow::Re
     }
     sql_tx.commit().await?;
     Ok(id)
+}
+
+/// Seeds a pending offer with its unspent pending-offer UTXO at `outpoint_from_offer_id(txid_seed, 0)`.
+pub async fn seed_pending_offer(
+    pool: &PgPool,
+    factory_id: Uuid,
+    txid_seed: i64,
+    created_at_height: i64,
+) -> anyhow::Result<(i64, OutPoint)> {
+    let offer_id = seed_offer_row(
+        pool,
+        &mut offer_model(txid_seed, factory_id, created_at_height),
+    )
+    .await?;
+    let pending_outpoint = outpoint_from_offer_id(txid_seed, 0);
+    seed_offer_utxo_row(
+        pool,
+        &unspent_offer_utxo(
+            offer_id,
+            pending_outpoint,
+            UtxoType::PendingOffer,
+            created_at_height,
+        ),
+    )
+    .await?;
+
+    Ok((offer_id, pending_outpoint))
 }
 
 pub async fn seed_offer_utxo_row(pool: &PgPool, utxo: &OfferUtxoModel) -> anyhow::Result<()> {
@@ -274,7 +307,7 @@ pub fn outpoint_from_offer_id(offer_id: i64, vout: u32) -> OutPoint {
     let seed_bytes = offer_id.to_be_bytes();
     txid_bytes[..8].copy_from_slice(&seed_bytes);
     txid_bytes[8..16].copy_from_slice(&seed_bytes);
-    // Perturb first byte so UTXO txid differs from offer's created_at_txid.
+    // Perturb first byte so Utxo txid differs from offer's created_at_txid.
     txid_bytes[0] ^= 0x5a;
     OutPoint {
         txid: Txid::from_byte_array(txid_bytes),
@@ -311,6 +344,52 @@ pub fn tx_with_input(spent: OutPoint, outputs: Vec<TxOut>) -> Transaction {
     }
 }
 
+/// Lending parameters of every offer [`offer_model`] builds: its asset, amount and rate
+/// fields don't depend on the seed.
+fn seeded_offer_params() -> LendingOfferParameters {
+    vault_tracking::offer_lending_params(&offer_model(0, Uuid::nil(), 0))
+        .expect("seeded offer has valid lending parameters")
+}
+
+/// Accepts the pending offer seeded by [`seed_pending_offer`] at `pending_outpoint`: the
+/// active offer and the borrower's principal at the outputs the covenant pins.
+pub fn acceptance_tx(pending_outpoint: OutPoint) -> Transaction {
+    let params = seeded_offer_params();
+    let total_debt = params.offer_parameters.get_total_amount_to_repay();
+
+    tx_with_input(
+        pending_outpoint,
+        vec![
+            vault_tracking::explicit_output(
+                params.collateral_asset_id,
+                params.offer_parameters.collateral_amount,
+                LendingOffer::new_active(params, total_debt).get_script_pubkey(),
+            ),
+            vault_tracking::explicit_output(
+                params.principal_asset_id,
+                params.offer_parameters.principal_amount,
+                params.get_principal_output_asset_auth().get_script_pubkey(),
+            ),
+        ],
+    )
+}
+
+/// Cancels the pending offer seeded by [`seed_pending_offer`] at `pending_outpoint`: both
+/// NFT burns at the outputs the covenant pins.
+pub fn cancellation_tx(pending_outpoint: OutPoint) -> Transaction {
+    let params = seeded_offer_params();
+
+    tx_with_input(
+        pending_outpoint,
+        vec![
+            vault_tracking::op_return_asset(params.lender_nft_asset_id),
+            vault_tracking::op_return_asset(params.borrower_nft_asset_id),
+            normal_output(),
+            normal_output(),
+        ],
+    )
+}
+
 pub fn tx_with_inputs(spent: Vec<OutPoint>, outputs: Vec<TxOut>) -> Transaction {
     Transaction {
         version: 2,
@@ -336,6 +415,9 @@ pub fn padded_tx_with_inputs(known_inputs: Vec<OutPoint>, outputs: Vec<TxOut>) -
     tx_with_inputs(inputs, outputs)
 }
 
+pub mod api;
+pub mod chain;
+pub mod db_state;
 pub mod vault_tracking;
 
 pub fn explicit_asset_output(asset_byte: u8, script_pubkey: Script) -> TxOut {

@@ -130,6 +130,7 @@ export default function WithdrawAllModal({
       <div className='text-foreground flex flex-col gap-8'>
         <AmountHeroCard
           label='Withdraw'
+          tooltip='Everything left in your vault.'
           icon={principalAsset.icon}
           value={offerDetails ? formatAmount(vaultBalance, principalAsset.decimals) : '—'}
           unit={principalAsset.symbol}

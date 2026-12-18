@@ -1,9 +1,7 @@
-use simplex::{
-    program::Program,
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{LockTime, Script, Sequence},
-    transaction::{FinalTransaction, PartialInput, PartialOutput, UTXO},
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Program, Utxo,
 };
+use simplex::simplicityhl::elements::{LockTime, Script, Sequence};
 
 use crate::{
     artifacts::lending::LendingProgram,
@@ -11,7 +9,7 @@ use crate::{
         asset_auth_vault::AssetAuthVault,
         asset_auth_vault::AssetAuthVaultParameters,
         lending::{LendingOfferParameters, LendingOfferWitnessBranch},
-        program::{MetadataProgram, SimplexProgram},
+        program::{MetadataProgram, SimplexProgram, require_locktime},
         script_auth::{ScriptAuth, ScriptAuthWitnessParams},
     },
 };
@@ -173,8 +171,8 @@ impl LendingOffer {
     pub fn attach_acceptance(
         &mut self,
         ft: &mut FinalTransaction,
-        pending_offer_utxo: UTXO,
-        lender_nft_utxo: UTXO,
+        pending_offer_utxo: Utxo,
+        lender_nft_utxo: Utxo,
     ) {
         let pending_offer_input_index = ft.n_inputs() as u32;
 
@@ -202,8 +200,8 @@ impl LendingOffer {
     pub fn attach_cancellation(
         &self,
         ft: &mut FinalTransaction,
-        pending_offer_utxo: UTXO,
-        lender_nft_utxo: UTXO,
+        pending_offer_utxo: Utxo,
+        lender_nft_utxo: Utxo,
     ) {
         let pending_offer_input_index = ft.n_inputs() as u32;
 
@@ -231,9 +229,9 @@ impl LendingOffer {
     pub fn attach_full_repayment(
         &mut self,
         ft: &mut FinalTransaction,
-        active_offer_utxo: UTXO,
-        lender_vault_utxo: Option<UTXO>,
-        protocol_fee_vault_utxo: Option<UTXO>,
+        active_offer_utxo: Utxo,
+        lender_vault_utxo: Option<Utxo>,
+        protocol_fee_vault_utxo: Option<Utxo>,
     ) {
         self.attach_partial_repayment(
             ft,
@@ -247,9 +245,9 @@ impl LendingOffer {
     pub fn attach_partial_repayment(
         &mut self,
         ft: &mut FinalTransaction,
-        active_offer_utxo: UTXO,
-        lender_vault_utxo: Option<UTXO>,
-        protocol_fee_vault_utxo: Option<UTXO>,
+        active_offer_utxo: Utxo,
+        lender_vault_utxo: Option<Utxo>,
+        protocol_fee_vault_utxo: Option<Utxo>,
         amount_to_repay: u64,
     ) {
         assert!(
@@ -325,15 +323,15 @@ impl LendingOffer {
         );
     }
 
-    pub fn attach_liquidation(&self, ft: &mut FinalTransaction, active_offer_utxo: UTXO) {
+    pub fn attach_liquidation(&self, ft: &mut FinalTransaction, active_offer_utxo: Utxo) {
         let current_debt = self.get_current_debt();
 
         let locktime =
             LockTime::from_height(self.parameters.offer_parameters.loan_expiration_time).unwrap();
 
-        let active_offer_input = PartialInput::new(active_offer_utxo)
-            .with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF)
-            .with_locktime(locktime);
+        let active_offer_input =
+            PartialInput::new(active_offer_utxo).with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
+        require_locktime(ft, locktime);
 
         self.add_program_input_from_partial_input(
             ft,
@@ -351,7 +349,7 @@ impl LendingOffer {
     fn attach_lender_nft_unlocking(
         &self,
         ft: &mut FinalTransaction,
-        lender_nft_utxo: UTXO,
+        lender_nft_utxo: Utxo,
         pending_offer_input_index: u32,
     ) {
         let lender_nft_script_auth = ScriptAuth::from_simplex_program(self);
@@ -363,8 +361,8 @@ impl LendingOffer {
     fn attach_vaults(
         &self,
         ft: &mut FinalTransaction,
-        lender_vault_utxo: Option<UTXO>,
-        protocol_fee_vault_utxo: Option<UTXO>,
+        lender_vault_utxo: Option<Utxo>,
+        protocol_fee_vault_utxo: Option<Utxo>,
         borrower_nft_indexes: (u32, u32),
         borrower_debt_before: u64,
         amount_to_repay: u64,
@@ -408,14 +406,14 @@ impl LendingOffer {
         vault_parameters: AssetAuthVaultParameters,
         mut vault_before: AssetAuthVault,
         vault_exists: bool,
-        vault_utxo: Option<UTXO>,
+        vault_utxo: Option<Utxo>,
         borrower_nft_indexes: (u32, u32),
         amount_to_supply: u64,
     ) {
         if vault_exists {
             vault_before.attach_supplying(
                 ft,
-                vault_utxo.expect("Existing vault UTXO is required for this repayment"),
+                vault_utxo.expect("Existing vault Utxo is required for this repayment"),
                 borrower_nft_indexes.0,
                 borrower_nft_indexes.1,
                 amount_to_supply,
@@ -446,7 +444,7 @@ impl SimplexProgram for LendingOffer {
         self.program.as_ref()
     }
 
-    fn get_network(&self) -> &SimplicityNetwork {
+    fn get_network(&self) -> &ElementsNetwork {
         &self.parameters.network
     }
 }

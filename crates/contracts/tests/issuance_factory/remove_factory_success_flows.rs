@@ -1,13 +1,17 @@
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput};
+use simplex::elements::{FinalTransaction, PartialInput};
+
+use simplex::transaction::NativeSignature;
 
 use super::setup::setup_issuance_factory;
 
 #[simplex::test]
-fn removes_issuance_factory_correctly(context: simplex::TestContext) -> anyhow::Result<()> {
+fn removes_issuance_factory_correctly(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (factory_asset_id, issuance_factory, _) = setup_issuance_factory(&context, 2, 0)?;
 

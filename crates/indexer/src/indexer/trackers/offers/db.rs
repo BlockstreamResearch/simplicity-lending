@@ -1,9 +1,8 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{OutPoint, Txid},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{OutPoint, Txid};
 
 use crate::{
     api::utils::{format_hex, format_offer_id, format_satoshis},
@@ -15,7 +14,9 @@ use crate::{
 use lending_contracts::programs::lending::LendingOfferParameters;
 
 #[tracing::instrument(name = "Loading all active offer UTXOs from DB", skip(db))]
-pub async fn load_offer_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<OffersWatchEntry>> {
+pub async fn load_offer_utxos_cache(
+    db: &mut PgConnection,
+) -> anyhow::Result<WatchCache<OffersWatchEntry>> {
     let offer_rows = sqlx::query_as!(
         OfferUtxoModel,
         r#"
@@ -65,7 +66,7 @@ pub async fn load_offer_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<Of
 }
 
 #[tracing::instrument(
-    name = "Marking offer UTXO as spent in DB",
+    name = "Marking offer Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -91,7 +92,38 @@ pub async fn spend_offer_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark offer UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark offer Utxo as spent: {e:?}");
+        e
+    })?;
+
+    Ok(())
+}
+
+/// Saves the offer's state before its first in-place update in the block, so the block
+/// can be rolled back. Every in-place `UPDATE offers` must call it first.
+async fn snapshot_offer_state(
+    sql_tx: &mut DbTx<'_>,
+    offer_id: i64,
+    block_height: u64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO offer_state_snapshots (
+            height, offer_id, current_status, current_debt, collateral_remaining,
+            updated_at_height
+        )
+        SELECT $1, id, current_status, current_debt, collateral_remaining, updated_at_height
+        FROM offers
+        WHERE id = $2
+        ON CONFLICT (height, offer_id) DO NOTHING
+        "#,
+        block_height as i64,
+        offer_id,
+    )
+    .execute(&mut **sql_tx)
+    .await
+    .map_err(|e| {
+        tracing::error!("Failed to snapshot offer state: {e:?}");
         e
     })?;
 
@@ -109,6 +141,8 @@ pub async fn update_offer_status(
     new_status: OfferStatus,
     block_height: u64,
 ) -> Result<(), sqlx::Error> {
+    snapshot_offer_state(sql_tx, offer_id, block_height).await?;
+
     sqlx::query!(
         r#"
         UPDATE offers
@@ -188,7 +222,7 @@ pub async fn fetch_offer(sql_tx: &mut DbTx<'_>, offer_id: i64) -> Result<OfferMo
 pub async fn fetch_offer_parameters(
     sql_tx: &mut DbTx<'_>,
     offer_id: i64,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 ) -> anyhow::Result<LendingOfferParameters> {
     let model = fetch_offer(sql_tx, offer_id).await?;
 
@@ -212,6 +246,8 @@ pub async fn update_offer_debt_and_collateral(
     collateral_remaining: i64,
     block_height: u64,
 ) -> Result<(), sqlx::Error> {
+    snapshot_offer_state(sql_tx, offer_id, block_height).await?;
+
     sqlx::query!(
         r#"
         UPDATE offers
@@ -291,7 +327,7 @@ pub async fn insert_offer_repayment(
 }
 
 #[tracing::instrument(
-    name = "Inserting offer UTXO into DB",
+    name = "Inserting offer Utxo into DB",
     skip(sql_tx, offer_utxo),
     fields(offer_id = %offer_utxo.offer_id, txid = %hex::encode(&offer_utxo.txid), vout = %offer_utxo.vout)
 )]

@@ -3,13 +3,13 @@ use lending_contracts::programs::asset_auth_vault::{
 };
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Utxo, Wallet};
 use simplex::simplicityhl::elements::{LockTime, Script, Sequence};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use super::setup::{final_supply, setup_withdrawable_on_liquidation_vault};
 
-fn keeper_burn_output(keeper_auth_utxo: &UTXO) -> PartialOutput {
+fn keeper_burn_output(keeper_auth_utxo: &Utxo) -> PartialOutput {
     PartialOutput::new(
         Script::new_op_return(b"burn"),
         keeper_auth_utxo.explicit_amount(),
@@ -18,11 +18,11 @@ fn keeper_burn_output(keeper_auth_utxo: &UTXO) -> PartialOutput {
 }
 
 fn finalize_withdraw_on_liquidation(
-    keeper: &Signer,
+    keeper: &Wallet,
     asset_auth_vault: &AssetAuthVault,
     vault_parameters: &AssetAuthVaultParameters,
-    asset_auth_vault_utxo: UTXO,
-    keeper_auth_utxo: UTXO,
+    asset_auth_vault_utxo: Utxo,
+    keeper_auth_utxo: Utxo,
     keeper_output: PartialOutput,
 ) -> bool {
     let current_vault_balance = asset_auth_vault_utxo.explicit_amount();
@@ -48,10 +48,10 @@ fn finalize_withdraw_on_liquidation(
 
 #[simplex::test]
 fn withdraw_on_liquidation_fails_when_locktime_is_below_liquidation_height(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 
@@ -80,9 +80,9 @@ fn withdraw_on_liquidation_fails_when_locktime_is_below_liquidation_height(
     ft.add_output(keeper_burn_output(&keeper_auth_utxo));
 
     let early_locktime = LockTime::from_height(liquidation_height - 1)?;
-    let vault_input = PartialInput::new(asset_auth_vault_utxo)
-        .with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF)
-        .with_locktime(early_locktime);
+    let vault_input =
+        PartialInput::new(asset_auth_vault_utxo).with_sequence(Sequence::ENABLE_LOCKTIME_NO_RBF);
+    ft.set_locktime(early_locktime);
 
     asset_auth_vault.add_program_input_from_partial_input(
         &mut ft,
@@ -111,10 +111,10 @@ fn withdraw_on_liquidation_fails_when_locktime_is_below_liquidation_height(
 
 #[simplex::test]
 fn withdraw_on_liquidation_fails_when_keeper_asset_is_not_burned(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 
@@ -153,10 +153,10 @@ fn withdraw_on_liquidation_fails_when_keeper_asset_is_not_burned(
 
 #[simplex::test]
 fn withdraw_on_liquidation_fails_when_vault_keeper_is_not_burnable(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 
@@ -190,11 +190,11 @@ fn withdraw_on_liquidation_fails_when_vault_keeper_is_not_burnable(
 
 #[simplex::test]
 fn withdraw_on_liquidation_fails_when_auth_utxo_is_invalid(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
-    let keeper = context.random_signer();
+    let signer = context.get_default_wallet();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 
@@ -228,10 +228,10 @@ fn withdraw_on_liquidation_fails_when_auth_utxo_is_invalid(
 
 #[simplex::test]
 fn withdraw_on_liquidation_fails_when_vault_is_finalized(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let keeper = context.random_signer();
+    let keeper = context.random_wallet();
 
     let liquidation_height = provider.fetch_tip_height()? + 20;
 

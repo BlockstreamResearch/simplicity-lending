@@ -1,4 +1,5 @@
-use simplex::{provider::SimplicityNetwork, simplicityhl::elements::AssetId};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::AssetId;
 
 use crate::artifacts::asset_auth_vault::derived_asset_auth_vault::AssetAuthVaultArguments;
 
@@ -11,7 +12,7 @@ pub struct AssetAuthVaultParameters {
     pub liquidation_height: u32,
     pub with_keeper_asset_burn: bool,
     pub with_supplier_asset_burn: bool,
-    pub network: SimplicityNetwork,
+    pub network: ElementsNetwork,
 }
 
 impl AssetAuthVaultParameters {

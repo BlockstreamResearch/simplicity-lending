@@ -81,7 +81,7 @@ pub enum HarvesterError {
     CollectorOutputs { txid: String, count: usize },
 
     #[error(transparent)]
-    Signer(#[from] simplex::signer::SignerError),
+    Signer(#[from] simplex::wallet::WalletError),
 
     #[error(transparent)]
     Provider(#[from] simplex::provider::ProviderError),

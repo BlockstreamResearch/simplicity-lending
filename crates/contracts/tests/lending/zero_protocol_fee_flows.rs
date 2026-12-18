@@ -3,7 +3,7 @@ use lending_contracts::programs::lending::{
     LendingOffer, LendingOfferParameters, OfferParameters, OfferRepaymentPhase,
 };
 use lending_contracts::programs::program::SimplexProgram;
-use simplex::signer::Signer;
+use simplex::elements::Wallet;
 
 use super::common::wallet::split_first_signer_utxo;
 use super::setup::{
@@ -12,8 +12,8 @@ use super::setup::{
 };
 
 fn active_offer_setup(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
     protocol_fee_rate: u16,
 ) -> anyhow::Result<(LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
@@ -47,7 +47,7 @@ fn active_offer_setup(
 }
 
 fn vault_utxo_amounts(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     vault: &AssetAuthVault,
 ) -> anyhow::Result<Vec<u64>> {
     let provider = context.get_default_provider();
@@ -62,7 +62,7 @@ fn vault_utxo_amounts(
 /// With a zero supply goal the protocol fee vault can only ever be in its finalized state, so this
 /// is the only script a zero-fee offer could have locked funds under.
 fn protocol_fee_vault_utxo_count(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     params: &LendingOfferParameters,
 ) -> anyhow::Result<usize> {
     let vault_parameters = params.get_protocol_fee_vault_parameters();
@@ -73,10 +73,10 @@ fn protocol_fee_vault_utxo_count(
 
 #[simplex::test]
 fn zero_protocol_fee_offer_is_repaid_without_protocol_fee_vault(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = active_offer_setup(&context, &lender, 0)?;
     let terms = offer_parameters.offer_parameters;
@@ -131,10 +131,10 @@ fn zero_protocol_fee_offer_is_repaid_without_protocol_fee_vault(
 
 #[simplex::test]
 fn protocol_fee_vault_is_created_by_first_repayment_with_protocol_share(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let borrower = context.get_default_signer();
-    let lender = context.random_signer();
+    let borrower = context.get_default_wallet();
+    let lender = context.random_wallet();
 
     let (mut offer, offer_parameters) = active_offer_setup(&context, &lender, 1_000)?;
     let protocol_fee_vault_parameters = offer_parameters.get_protocol_fee_vault_parameters();

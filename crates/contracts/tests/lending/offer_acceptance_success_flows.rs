@@ -1,5 +1,5 @@
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput, Wallet};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 
@@ -10,8 +10,8 @@ use super::setup::{
 };
 
 fn default_offer_acceptance_setup(
-    context: &simplex::TestContext,
-    lender: &Signer,
+    context: &simplex::elements::TestContext,
+    lender: &Wallet,
 ) -> anyhow::Result<(FinalTransaction, LendingOffer, LendingOfferParameters)> {
     let provider = context.get_default_provider();
 
@@ -57,9 +57,9 @@ fn default_offer_acceptance_setup(
 
 #[simplex::test]
 fn accepts_pending_offer_with_one_explicit_principal_input(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
+    let lender = context.random_wallet();
 
     let (mut ft, _, active_offer_parameters) = default_offer_acceptance_setup(&context, &lender)?;
 
@@ -101,9 +101,9 @@ fn accepts_pending_offer_with_one_explicit_principal_input(
 
 #[simplex::test]
 fn accepts_pending_offer_with_one_confidential_principal_input(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
-    let lender = context.random_signer();
+    let lender = context.random_wallet();
 
     let (mut ft, _, active_offer_parameters) = default_offer_acceptance_setup(&context, &lender)?;
 

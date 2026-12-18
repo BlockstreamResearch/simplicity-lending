@@ -1,7 +1,5 @@
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, Script, Transaction, TxOut, Txid},
-};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{AssetId, Script, Transaction, TxOut, Txid};
 
 use crate::programs::asset_auth_vault::AssetAuthVault;
 use crate::programs::lending::metadata::LendingOfferCreationMetadata;
@@ -12,7 +10,7 @@ use crate::programs::program::{MetadataProgram, SimplexProgram};
 use crate::programs::script_auth::ScriptAuth;
 use crate::utils::{TxOutFilter, find_unique_vout, op_return_payload};
 
-/// Offer UTXO roles relative to a known [`LendingOffer`] instance.
+/// Offer Utxo roles relative to a known [`LendingOffer`] instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LendingOfferUtxoKind {
     PendingOffer,
@@ -99,7 +97,7 @@ impl LendingOffer {
     pub fn try_from_tx(
         tx: &Transaction,
         protocol_fee_keeper_asset_id: AssetId,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> Result<LendingOfferCreation, LendingOfferError> {
         let txid = tx.txid();
         let offer = Self::offer_from_creation_tx(tx, protocol_fee_keeper_asset_id, network, txid)?;
@@ -161,7 +159,7 @@ impl LendingOffer {
     fn offer_from_creation_tx(
         tx: &Transaction,
         protocol_fee_keeper_asset_id: AssetId,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
         txid: Txid,
     ) -> Result<Self, LendingOfferError> {
         let op_return_bytes = Self::has_creation_metadata(tx)
@@ -201,7 +199,7 @@ impl LendingOffer {
         tx: &Transaction,
         creation_metadata: &LendingOfferCreationMetadata,
         protocol_fee_keeper_asset_id: AssetId,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> Option<LendingOfferParameters> {
         let borrower_nft_tx_out = tx.output.get(Self::CREATION_BORROWER_NFT_OUTPUT_INDEX)?;
         let lender_nft_tx_out = tx.output.get(Self::CREATION_LENDER_NFT_OUTPUT_INDEX)?;
@@ -733,11 +731,9 @@ mod tests {
     use crate::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
     use crate::programs::program::{MetadataProgram, SimplexProgram};
     use crate::programs::script_auth::ScriptAuth;
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -794,7 +790,7 @@ mod tests {
                 principal_interest_rate: 1_000,
                 protocol_fee_rate: 1_000,
             },
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 
@@ -949,7 +945,7 @@ mod tests {
         let lender_before = lender_before_vault.get_already_supplied_amount();
         let protocol_before = protocol_before_vault.get_already_supplied_amount();
 
-        // Assume no withdraw: UTXO amount still equals already_supplied.
+        // Assume no withdraw: Utxo amount still equals already_supplied.
         let lender_after_supplied = lender_before + lender_delta;
         let protocol_after_supplied = protocol_before + protocol_fee;
         let lender_after =

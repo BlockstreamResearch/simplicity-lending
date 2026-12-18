@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use simplex::simplicityhl::elements::{OutPoint, Txid};
@@ -10,7 +10,9 @@ use crate::{
 };
 
 #[tracing::instrument(name = "Loading all active factory auth UTXOs from DB", skip(db))]
-pub async fn load_factory_auth_utxo_cache(db: &PgPool) -> anyhow::Result<WatchCache<Uuid>> {
+pub async fn load_factory_auth_utxo_cache(
+    db: &mut PgConnection,
+) -> anyhow::Result<WatchCache<Uuid>> {
     let factory_auths_rows = sqlx::query_as!(
         FactoryAuthModel,
         r#"
@@ -54,7 +56,7 @@ pub async fn load_factory_auth_utxo_cache(db: &PgPool) -> anyhow::Result<WatchCa
 }
 
 #[tracing::instrument(
-    name = "Inserting factory auth UTXO into DB",
+    name = "Inserting factory auth Utxo into DB",
     skip(sql_tx, factory_auth_utxo),
     fields(factory_id = %factory_auth_utxo.factory_id, txid = %hex::encode(&factory_auth_utxo.txid), vout = %factory_auth_utxo.vout)
 )]
@@ -80,7 +82,7 @@ pub async fn insert_factory_auth_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to insert factory auth UTXO: {e:?}");
+        tracing::error!("Failed to insert factory auth Utxo: {e:?}");
         e
     })?;
 
@@ -88,7 +90,7 @@ pub async fn insert_factory_auth_utxo(
 }
 
 #[tracing::instrument(
-    name = "Marking factory auth UTXO as spent in DB",
+    name = "Marking factory auth Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -114,7 +116,7 @@ pub async fn spend_factory_auth_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark factory auth UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark factory auth Utxo as spent: {e:?}");
         e
     })?;
 

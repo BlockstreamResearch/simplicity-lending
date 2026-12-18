@@ -1,10 +1,9 @@
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, OutPoint, Transaction, Txid},
-};
+use simplex::elements::ElementsNetwork;
+
+use simplex::simplicityhl::elements::{AssetId, OutPoint, Transaction, Txid};
 
 use lending_contracts::programs::issuance_factory::{
     IssuanceFactory, IssuanceFactoryParameters, IssuanceFactoryTxKind,
@@ -46,13 +45,13 @@ impl FactoryProgramTxEffect {
 
 pub struct FactoriesTracker {
     cache: WatchCache<Uuid>,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl FactoriesTracker {
-    pub async fn load(db_pool: &PgPool, network: SimplicityNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db: &mut PgConnection, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
-            cache: load_factory_utxos_cache(db_pool).await?,
+            cache: load_factory_utxos_cache(db).await?,
             network,
         })
     }
@@ -104,7 +103,7 @@ impl FactoriesTracker {
             txid,
             vout,
             block_height,
-            "Factory program UTXO indexed on factory creation",
+            "Factory program Utxo indexed on factory creation",
         )
         .await
     }
@@ -152,30 +151,31 @@ impl FactoriesTracker {
                     txid,
                     scan.program_vout,
                     block_height,
-                    "Factory program UTXO moved to new location",
+                    "Factory program Utxo moved to new location",
                 )
                 .await?;
 
                 Ok(FactoryProgramTxEffect::AssetsIssued(factory_id))
             }
             Some(IssuanceFactoryTxKind::FactoryRemoval) => {
-                update_factory_status(sql_tx, factory_id, FactoryStatus::Removed).await?;
+                update_factory_status(sql_tx, factory_id, FactoryStatus::Removed, block_height)
+                    .await?;
                 tracing::info!(
                     %factory_id,
                     %txid,
-                    "Factory removal detected, program UTXO not recreated"
+                    "Factory removal detected, program Utxo not recreated"
                 );
 
                 Ok(FactoryProgramTxEffect::Removed(factory_id))
             }
             Some(IssuanceFactoryTxKind::Creation) => {
                 anyhow::bail!(
-                    "unexpected factory creation layout while spending program UTXO for {factory_id}"
+                    "unexpected factory creation layout while spending program Utxo for {factory_id}"
                 );
             }
             None => {
                 anyhow::bail!(
-                    "spent factory program UTXO for {factory_id} in {txid} but tx was not classified as issuance or removal"
+                    "spent factory program Utxo for {factory_id} in {txid} but tx was not classified as issuance or removal"
                 );
             }
         }

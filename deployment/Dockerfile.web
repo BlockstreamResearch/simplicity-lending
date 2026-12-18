@@ -22,7 +22,7 @@ COPY web/package.json web/pnpm-lock.yaml web/.pnpmfile.cjs ./
 RUN pnpm install --frozen-lockfile
 
 COPY web ./
-COPY crates/contracts/contract_sources.json /app/crates/contracts/contract_sources.json
+COPY crates/contracts/src/artifacts/metadata.json /app/crates/contracts/src/artifacts/metadata.json
 
 ARG VITE_API_URL
 ARG VITE_ESPLORA_BASE_URL

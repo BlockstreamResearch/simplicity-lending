@@ -8,19 +8,19 @@ use crate::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
 
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
 
-pub fn spawn_indexer_events_listener(db: PgPool, events: EventBus) {
-    tokio::spawn(async move {
-        loop {
-            if let Err(error) = listen_loop(&db, &events).await {
-                tracing::error!(
-                    ?error,
-                    "Indexer events LISTEN loop failed; reconnecting in {:?}",
-                    RECONNECT_DELAY
-                );
-                tokio::time::sleep(RECONNECT_DELAY).await;
-            }
+/// Forwards indexer events from Postgres to `events`, reconnecting after failures. Never
+/// returns; dropping the future releases its connection.
+pub async fn run_indexer_events_listener(db: PgPool, events: EventBus) {
+    loop {
+        if let Err(error) = listen_loop(&db, &events).await {
+            tracing::error!(
+                ?error,
+                "Indexer events LISTEN loop failed; reconnecting in {:?}",
+                RECONNECT_DELAY
+            );
+            tokio::time::sleep(RECONNECT_DELAY).await;
         }
-    });
+    }
 }
 
 async fn listen_loop(db: &PgPool, events: &EventBus) -> Result<(), sqlx::Error> {

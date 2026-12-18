@@ -5,7 +5,7 @@ use crate::programs::lending::{
     LendingOfferLiquidationScan, LendingOfferRepaymentScan,
 };
 
-/// What a transaction spending a lending offer UTXO did to the offer.
+/// What a transaction spending a lending offer Utxo did to the offer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LendingOfferSpend {
     Acceptance(LendingOfferAcceptanceScan),
@@ -16,7 +16,7 @@ pub enum LendingOfferSpend {
 }
 
 impl LendingOffer {
-    /// Classify a transaction that spends this offer's UTXO at `input_index`.
+    /// Classify a transaction that spends this offer's Utxo at `input_index`.
     ///
     /// Only inputs and outputs whose position the covenant pins are inspected, so whatever a
     /// spender adds at other positions can't change the result. Every covenant-valid spend is
@@ -101,11 +101,9 @@ mod tests {
     };
     use crate::programs::program::SimplexProgram;
     use crate::programs::script_auth::ScriptAuth;
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -153,7 +151,7 @@ mod tests {
                 principal_interest_rate: 1_000,
                 protocol_fee_rate: 1_000,
             },
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 

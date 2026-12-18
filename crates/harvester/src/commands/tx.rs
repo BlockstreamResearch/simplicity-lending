@@ -7,10 +7,11 @@ use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVau
 use lending_contracts::programs::fee_collector::FeeCollector;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::api::ProtocolFeeVaultDto;
-use simplex::provider::SimplicityNetwork;
-use simplex::signer::Signer;
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo, Wallet,
+};
 use simplex::simplicityhl::elements::{Address, AssetId, Script, Sequence, Transaction};
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use crate::AppContext;
 use crate::batch::{self, BuildStep, FeeBatch};
@@ -35,7 +36,7 @@ pub(super) fn prepare_harvest(
         .map(|state| collector_utxo(path, &signer, &collector, state))
         .transpose()?;
     let mut transaction = new_transaction();
-    let mut keepers: HashMap<AssetId, Vec<UTXO>> = HashMap::new();
+    let mut keepers: HashMap<AssetId, Vec<Utxo>> = HashMap::new();
     let mut attached_keepers: HashMap<AssetId, (u32, u32)> = HashMap::new();
     let network = ctx.settings.esplora.simplicity_network();
     let principal_asset = parse_asset_id("principal_asset", &ctx.settings.principal_asset)?;
@@ -66,7 +67,7 @@ pub(super) fn prepare_harvest(
                 tracing::warn!(
                     offer_id = %vault.offer_id,
                     asset = %vault.protocol_fee_keeper_asset,
-                    "skipping vault: no keeper UTXO"
+                    "skipping vault: no keeper Utxo"
                 );
                 return Ok(BuildStep::Skip);
             }
@@ -93,7 +94,7 @@ pub(super) fn prepare_harvest(
                 tracing::warn!(
                     offer_id = %vault.offer_id,
                     %outpoint,
-                    "skipping vault: protocol-fee UTXO was not found"
+                    "skipping vault: protocol-fee Utxo was not found"
                 );
                 return Ok(BuildStep::Skip);
             };
@@ -131,7 +132,7 @@ pub(super) fn prepare_harvest(
                 } => (input_index, output_index),
                 KeeperChoice::Attach => {
                     let keeper_utxo = match next_keeper(&signer, &mut keepers, keeper_asset) {
-                        Ok(utxo) => utxo.expect("explicit keeper UTXO is cached"),
+                        Ok(utxo) => utxo.expect("explicit keeper Utxo is cached"),
                         Err(err) => return vault_fault(&vault.offer_id, err),
                     };
                     let keeper_amount = keeper_utxo.explicit_amount();
@@ -203,7 +204,7 @@ fn vault_fault<T>(
 fn finalized_vault(
     vault: &ProtocolFeeVaultDto,
     principal_asset: AssetId,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 ) -> Result<AssetAuthVault, HarvesterError> {
     Ok(AssetAuthVault::new_finalized(AssetAuthVaultParameters {
         vault_asset_id: principal_asset,
@@ -226,8 +227,8 @@ fn finalized_vault(
 }
 
 fn keeper_available(
-    signer: &Signer,
-    keepers: &mut HashMap<AssetId, Vec<UTXO>>,
+    signer: &Wallet,
+    keepers: &mut HashMap<AssetId, Vec<Utxo>>,
     asset: AssetId,
 ) -> Result<bool, HarvesterError> {
     cache_explicit_keepers(signer, keepers, asset)?;
@@ -235,17 +236,17 @@ fn keeper_available(
 }
 
 fn next_keeper(
-    signer: &Signer,
-    keepers: &mut HashMap<AssetId, Vec<UTXO>>,
+    signer: &Wallet,
+    keepers: &mut HashMap<AssetId, Vec<Utxo>>,
     asset: AssetId,
-) -> Result<Option<UTXO>, HarvesterError> {
+) -> Result<Option<Utxo>, HarvesterError> {
     cache_explicit_keepers(signer, keepers, asset)?;
     Ok(keepers.get_mut(&asset).and_then(Vec::pop))
 }
 
 fn cache_explicit_keepers(
-    signer: &Signer,
-    keepers: &mut HashMap<AssetId, Vec<UTXO>>,
+    signer: &Wallet,
+    keepers: &mut HashMap<AssetId, Vec<Utxo>>,
     asset: AssetId,
 ) -> Result<(), HarvesterError> {
     if let Entry::Vacant(entry) = keepers.entry(asset) {
@@ -254,7 +255,7 @@ fn cache_explicit_keepers(
     Ok(())
 }
 
-fn explicit_keeper_utxos(mut utxos: Vec<UTXO>) -> Vec<UTXO> {
+fn explicit_keeper_utxos(mut utxos: Vec<Utxo>) -> Vec<Utxo> {
     utxos.retain(|utxo| utxo.txout.asset.is_explicit() && utxo.txout.value.is_explicit());
     utxos
 }
@@ -284,9 +285,9 @@ enum KeeperChoice {
 }
 
 pub(super) fn finalize_withdrawal(
-    signer: &Signer,
+    signer: &Wallet,
     collector: &FeeCollector,
-    collector_utxo: UTXO,
+    collector_utxo: Utxo,
     destination: Script,
 ) -> Result<(Transaction, u64), HarvesterError> {
     let pool_amount = collector_utxo.explicit_amount();
@@ -329,12 +330,12 @@ pub(super) fn destination_script(
 mod tests {
     use std::str::FromStr;
 
+    use simplex::elements::Utxo;
     use simplex::simplicityhl::elements::confidential::{
         self, AssetBlindingFactor, ValueBlindingFactor,
     };
     use simplex::simplicityhl::elements::secp256k1_zkp::Secp256k1;
     use simplex::simplicityhl::elements::{AssetId, OutPoint, TxOut, TxOutSecrets, Txid};
-    use simplex::transaction::UTXO;
 
     use crate::batch::BuildStep;
     use crate::error::HarvesterError;
@@ -467,8 +468,8 @@ mod tests {
         }
     }
 
-    fn explicit_keeper(asset: AssetId, amount: u64, vout: u32) -> UTXO {
-        UTXO {
+    fn explicit_keeper(asset: AssetId, amount: u64, vout: u32) -> Utxo {
+        Utxo {
             outpoint: outpoint(&"aa".repeat(32), vout),
             txout: TxOut::new_fee(amount, asset),
             secrets: None,
@@ -481,7 +482,7 @@ mod tests {
         vout: u32,
         explicit_asset: bool,
         explicit_value: bool,
-    ) -> UTXO {
+    ) -> Utxo {
         let secp = Secp256k1::new();
         let asset_blinding = AssetBlindingFactor::from_slice(&[1; 32]).expect("asset blinding");
         let value_blinding = ValueBlindingFactor::from_slice(&[2; 32]).expect("value blinding");
@@ -494,7 +495,7 @@ mod tests {
             asset_blinding,
         );
 
-        UTXO {
+        Utxo {
             outpoint: outpoint(&"bb".repeat(32), vout),
             txout: TxOut {
                 asset: if explicit_asset {

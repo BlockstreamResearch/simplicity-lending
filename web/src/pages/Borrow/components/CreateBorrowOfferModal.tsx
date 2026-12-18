@@ -279,7 +279,7 @@ export default function CreateBorrowOfferModal({
   const { denomination } = useAssetDenomination()
   const collateralUnit = getPolicyAssetUnit(denomination, collateralAsset)
   const collateralUsd = useAssetPriceUsd(collateralAsset.id)
-  const { utxos, isLoading: isLoadingUtxos } = usePolicyAssetUtxos(isOpen)
+  const { utxos, isLoading: isLoadingUtxos, error: utxosError } = usePolicyAssetUtxos(isOpen)
   const { factoryState, refetchFactory } = useBorrowerAccount()
   const { createOffer } = useCreateOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
@@ -352,6 +352,7 @@ export default function CreateBorrowOfferModal({
       }
       const collateralUtxos = selectByLargestFirst(utxos, collateralBase + feeBudgetSats)
       if (!collateralUtxos) {
+        if (utxosError) throw utxosError
         throw new Error(
           `Insufficient confirmed ${NETWORK_CONFIG.collateralAsset.symbol} balance for the collateral and a fee reserve of ${formatFeeReserve(feeBudgetSats)}.`,
         )
@@ -376,6 +377,7 @@ export default function CreateBorrowOfferModal({
   }, [
     factoryState,
     utxos,
+    utxosError,
     collateralBase,
     feeBudgetSats,
     runStandardTransactionFlow,
