@@ -2,24 +2,22 @@ use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::programs::script_auth::{
     ScriptAuth, ScriptAuthParameters, ScriptAuthWitnessParams,
 };
-use simplex::transaction::PartialOutput;
-use simplex::{
-    transaction::{FinalTransaction, NativeSignature, PartialInput},
-    utils::hash_script,
-};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
+use simplex::utils::hash_script;
 
 use super::common::wallet::split_first_signer_utxo;
 
 fn setup_script_auth(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
 ) -> anyhow::Result<(ScriptAuth, ScriptAuthParameters)> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![1000, 5000, 10000]);
 
     let signer_script_pubkey = signer.get_address().script_pubkey();
-    let signer_script_hash = hash_script(&signer_script_pubkey);
+    let signer_script_hash = hash_script(signer_script_pubkey.as_bytes());
 
     let script_auth_parameters = ScriptAuthParameters {
         script_hash: signer_script_hash,
@@ -44,9 +42,9 @@ fn setup_script_auth(
 }
 
 #[simplex::test]
-fn unlocks_with_one_explicit_output(context: simplex::TestContext) -> anyhow::Result<()> {
+fn unlocks_with_one_explicit_output(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (script_auth, _) = setup_script_auth(&context)?;
 
@@ -83,9 +81,11 @@ fn unlocks_with_one_explicit_output(context: simplex::TestContext) -> anyhow::Re
 }
 
 #[simplex::test]
-fn unlocks_with_multiple_explicit_outputs(context: simplex::TestContext) -> anyhow::Result<()> {
+fn unlocks_with_multiple_explicit_outputs(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (script_auth, _) = setup_script_auth(&context)?;
 
@@ -133,9 +133,9 @@ fn unlocks_with_multiple_explicit_outputs(context: simplex::TestContext) -> anyh
 }
 
 #[simplex::test]
-fn unlocks_with_confidential_output(context: simplex::TestContext) -> anyhow::Result<()> {
+fn unlocks_with_confidential_output(context: simplex::elements::TestContext) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (script_auth, _) = setup_script_auth(&context)?;
 

@@ -68,7 +68,7 @@ pub enum HarvesterError {
     },
 
     #[error(
-        "saved collector outpoint {outpoint} is spent and the collector script has no unspent UTXO"
+        "saved collector outpoint {outpoint} is spent and the collector script has no unspent Utxo"
     )]
     MissingCollectorUtxo { outpoint: String },
 
@@ -76,7 +76,7 @@ pub enum HarvesterError {
     CollectorOutputs { txid: String, count: usize },
 
     #[error(transparent)]
-    Signer(#[from] simplex::signer::SignerError),
+    Signer(#[from] simplex::wallet::WalletError),
 
     #[error(transparent)]
     Provider(#[from] simplex::provider::ProviderError),

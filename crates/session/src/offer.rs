@@ -6,10 +6,12 @@ use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters}
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::programs::script_auth::ScriptAuth;
 use lending_contracts::utils::get_random_seed;
-use simplex::provider::{ProviderTrait, SimplicityNetwork};
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, IssuanceInput, PartialInput, PartialOutput,
+};
+use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::{AssetId, Script, Txid};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 use crate::error::SessionError;
 use crate::indexer::{
@@ -59,7 +61,7 @@ fn parse_rate(field: &'static str, value: u32) -> Result<u16, SessionError> {
 
 fn lending_offer_parameters_from_indexer(
     info: &OfferListItemFull,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 ) -> Result<LendingOfferParameters, SessionError> {
     Ok(LendingOfferParameters {
         collateral_asset_id: parse_asset_id("collateral_asset", &info.base.collateral_asset)?,
@@ -128,7 +130,7 @@ impl Session {
     }
 
     /// Active offer at the indexer's `current_debt`. The value doesn't have to be trusted: the
-    /// offer script commits to the debt, so a wrong one won't match any on-chain UTXO.
+    /// offer script commits to the debt, so a wrong one won't match any on-chain Utxo.
     fn verified_active_offer_at_current_debt(
         &self,
         info: &OfferListItemFull,

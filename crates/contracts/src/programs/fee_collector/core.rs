@@ -1,9 +1,6 @@
-use simplex::{
-    program::Program,
-    provider::SimplicityNetwork,
-    simplicityhl::elements::AssetId,
-    transaction::{FinalTransaction, ProgramSignature, UTXO},
-};
+use simplex::elements::{ElementsNetwork, FinalTransaction, Program, Utxo};
+use simplex::simplicityhl::elements::AssetId;
+use simplex::transaction::ProgramSignature;
 
 use crate::artifacts::fee_collector::FeeCollectorProgram;
 use crate::programs::fee_collector::{FeeCollectorParameters, FeeCollectorWitnessBranch};
@@ -33,7 +30,7 @@ impl FeeCollector {
     pub fn attach_deposit(
         &self,
         ft: &mut FinalTransaction,
-        program_utxo: UTXO,
+        program_utxo: Utxo,
         additional_amount: u64,
     ) {
         let output_index = ft.n_outputs() as u32;
@@ -52,7 +49,7 @@ impl FeeCollector {
         self.add_program_output(ft, asset_id, new_amount);
     }
 
-    pub fn attach_withdrawal(&self, ft: &mut FinalTransaction, program_utxo: UTXO) {
+    pub fn attach_withdrawal(&self, ft: &mut FinalTransaction, program_utxo: Utxo) {
         self.add_program_input_with_signature(
             ft,
             program_utxo,
@@ -71,7 +68,7 @@ impl SimplexProgram for FeeCollector {
         self.program.as_ref()
     }
 
-    fn get_network(&self) -> &SimplicityNetwork {
+    fn get_network(&self) -> &ElementsNetwork {
         &self.parameters.network
     }
 }

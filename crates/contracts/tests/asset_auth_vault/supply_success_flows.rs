@@ -1,7 +1,9 @@
 use lending_contracts::programs::asset_auth_vault::{AssetAuthVault, AssetAuthVaultParameters};
 use lending_contracts::programs::program::SimplexProgram;
 
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::elements::{FinalTransaction, PartialInput, PartialOutput};
+
+use simplex::transaction::NativeSignature;
 
 use super::setup::{
     check_vault_amount, issue_auth_assets, make_confidential, prepare_vault_asset,
@@ -9,7 +11,7 @@ use super::setup::{
 };
 
 fn default_vault_supplying_setup(
-    context: &simplex::TestContext,
+    context: &simplex::elements::TestContext,
     vault_asset_amounts: Vec<u64>,
 ) -> anyhow::Result<(AssetAuthVault, AssetAuthVaultParameters)> {
     let (supplier_asset_id, keeper_asset_id) = issue_auth_assets(context, 1, 1)?;
@@ -35,9 +37,11 @@ fn default_vault_supplying_setup(
 }
 
 #[simplex::test]
-fn supplies_to_vault_with_explicit_input(context: simplex::TestContext) -> anyhow::Result<()> {
+fn supplies_to_vault_with_explicit_input(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_vault_supplying_setup(&context, vec![5000])?;
@@ -80,10 +84,10 @@ fn supplies_to_vault_with_explicit_input(context: simplex::TestContext) -> anyho
 
 #[simplex::test]
 fn supplies_to_vault_with_several_explicit_inputs(
-    context: simplex::TestContext,
+    context: simplex::elements::TestContext,
 ) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_vault_supplying_setup(&context, vec![5000, 10000])?;
@@ -141,9 +145,11 @@ fn supplies_to_vault_with_several_explicit_inputs(
 }
 
 #[simplex::test]
-fn supplies_to_vault_with_confidential_input(context: simplex::TestContext) -> anyhow::Result<()> {
+fn supplies_to_vault_with_confidential_input(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
     let provider = context.get_default_provider();
-    let signer = context.get_default_signer();
+    let signer = context.get_default_wallet();
 
     let (mut asset_auth_vault, vault_parameters) =
         default_vault_supplying_setup(&context, vec![5000])?;

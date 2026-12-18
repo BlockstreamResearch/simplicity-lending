@@ -4,10 +4,10 @@ use crate::programs::asset_auth::AssetAuth;
 use crate::programs::program::SimplexProgram;
 use crate::utils::{TxOutFilter, find_unique_vout, has_matching_vout};
 
-/// UTXO role relative to a known [`AssetAuth`] instance.
+/// Utxo role relative to a known [`AssetAuth`] instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetAuthUtxoKind {
-    /// Covenant program UTXO (`script_pubkey == auth.get_script_pubkey()`).
+    /// Covenant program Utxo (`script_pubkey == auth.get_script_pubkey()`).
     Program,
 }
 
@@ -172,11 +172,9 @@ mod tests {
     use super::{AssetAuthTxKind, AssetAuthUtxoKind};
     use crate::programs::asset_auth::{AssetAuth, AssetAuthParameters};
     use crate::programs::program::SimplexProgram;
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -224,7 +222,7 @@ mod tests {
             asset_id: asset(2),
             asset_amount: 1,
             with_asset_burn,
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         }
     }
 

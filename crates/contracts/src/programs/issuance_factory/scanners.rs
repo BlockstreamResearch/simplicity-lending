@@ -1,4 +1,4 @@
-use simplex::provider::SimplicityNetwork;
+use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::confidential::Value;
 use simplex::simplicityhl::elements::{AssetId, Script, Transaction, TxIn, TxOut, Txid};
 
@@ -9,12 +9,12 @@ use crate::programs::program::{MetadataProgram, SimplexProgram};
 
 use crate::utils::op_return_payload;
 
-/// UTXO roles that an issuance factory can classify for its factory asset.
+/// Utxo roles that an issuance factory can classify for its factory asset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssuanceFactoryUtxoKind {
-    /// Covenant program UTXO (`script_pubkey == factory.get_script_pubkey()`).
+    /// Covenant program Utxo (`script_pubkey == factory.get_script_pubkey()`).
     Program,
-    /// Auth / keeper UTXO of the same factory asset (any other non-OP_RETURN script).
+    /// Auth / keeper Utxo of the same factory asset (any other non-OP_RETURN script).
     Auth,
 }
 
@@ -59,7 +59,7 @@ impl IssuanceFactory {
     /// and auth outputs are the only units of it that exist.
     pub fn try_from_tx(
         tx: &Transaction,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
     ) -> Result<IssuanceFactoryCreation, IssuanceFactoryError> {
         let txid = tx.txid();
         let factory = Self::factory_from_creation_metadata(tx, network, txid)?;
@@ -237,7 +237,7 @@ impl IssuanceFactory {
 
     fn factory_from_creation_metadata(
         tx: &Transaction,
-        network: SimplicityNetwork,
+        network: ElementsNetwork,
         txid: Txid,
     ) -> Result<Self, IssuanceFactoryError> {
         let op_return_bytes = Self::has_creation_metadata(tx)
@@ -310,12 +310,10 @@ mod tests {
     use super::{IssuanceFactoryTxKind, IssuanceFactoryUtxoKind, is_factory_asset_utxo};
     use crate::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
     use crate::programs::program::{MetadataProgram, SimplexProgram};
-    use simplex::simplicityhl::elements::{AssetBlindingNonce, AssetEntropy};
-    use simplex::{
-        provider::SimplicityNetwork,
-        simplicityhl::elements::{
-            AssetId, AssetIssuance, LockTime, Script, Transaction, TxIn, TxOut, confidential,
-        },
+    use simplex::elements::ElementsNetwork;
+    use simplex::simplicityhl::elements::{
+        AssetBlindingNonce, AssetEntropy, AssetId, AssetIssuance, LockTime, Script, Transaction,
+        TxIn, TxOut, confidential,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -362,7 +360,7 @@ mod tests {
         IssuanceFactory::new(IssuanceFactoryParameters {
             issuing_utxos_count: 2,
             reissuance_flags: 0,
-            network: SimplicityNetwork::default_regtest(),
+            network: ElementsNetwork::default_regtest(),
         })
     }
 
@@ -506,7 +504,7 @@ mod tests {
     #[test]
     fn try_from_tx_requires_factory_asset_issuance_of_total_amount() {
         let factory = test_factory();
-        let network = SimplicityNetwork::default_regtest();
+        let network = ElementsNetwork::default_regtest();
 
         let (valid, factory_asset) = creation_tx(&factory, IssuanceFactory::ASSET_TOTAL_AMOUNT);
         let created = IssuanceFactory::try_from_tx(&valid, network).expect("valid creation");

@@ -6,9 +6,9 @@ use lending_contracts::programs::lending::LendingOffer;
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::TrackerRegistry;
 use lending_indexer::models::{OfferModel, OfferStatus, OfferVaultModel, UtxoType, VaultType};
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential},
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{
+    AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -136,7 +136,7 @@ pub async fn load_registry(pool: &PgPool) -> anyhow::Result<TrackerRegistry> {
         pool,
         protocol_fee_keeper_asset_id,
         BTreeSet::from(ALLOWED_PROTOCOL_FEE_RATES),
-        SimplicityNetwork::LiquidTestnet,
+        ElementsNetwork::LiquidTestnet,
         None,
     )
     .await
@@ -248,7 +248,7 @@ pub async fn count_unspent_utxos_of_type(
 pub fn offer_lending_params(
     offer: &OfferModel,
 ) -> anyhow::Result<lending_contracts::programs::lending::LendingOfferParameters> {
-    offer.to_lending_offer_parameters(SimplicityNetwork::LiquidTestnet)
+    offer.to_lending_offer_parameters(ElementsNetwork::LiquidTestnet)
 }
 
 pub fn build_full_repayment_tx(

@@ -176,7 +176,7 @@ async fn create_offer_fails_with_insufficient_collateral() -> anyhow::Result<()>
     let (context, pool) = setup_it_context_pool().await?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let donor = build_session(&context, &indexer_url);
-    let borrower = build_session_with_signer(&context, context.random_signer(), &indexer_url);
+    let borrower = build_session_with_signer(&context, context.random_wallet(), &indexer_url);
 
     fund_policy_output(&donor, borrower.signer(), 1_000_000)?;
     let _factory = create_active_factory(&borrower, &pool).await?;
@@ -205,11 +205,11 @@ async fn create_offer_fails_with_insufficient_collateral() -> anyhow::Result<()>
             .iter()
             .map(|utxo| utxo.amount().unwrap())
             .max()
-            .expect("at least one policy UTXO must exist while draining");
+            .expect("at least one policy Utxo must exist while draining");
         let drain_amount = largest_utxo_amount.saturating_sub(500);
         assert!(
             drain_amount > 0,
-            "policy UTXO too small to drain collateral balance"
+            "policy Utxo too small to drain collateral balance"
         );
         fund_policy_output(&borrower, donor.signer(), drain_amount)?;
 

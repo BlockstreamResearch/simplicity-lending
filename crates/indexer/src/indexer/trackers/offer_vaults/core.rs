@@ -1,7 +1,5 @@
-use simplex::{
-    provider::SimplicityNetwork,
-    simplicityhl::elements::{OutPoint, Transaction},
-};
+use simplex::elements::ElementsNetwork;
+use simplex::simplicityhl::elements::{OutPoint, Transaction};
 use sqlx::PgPool;
 use std::collections::HashMap;
 
@@ -22,7 +20,7 @@ use lending_contracts::programs::{
     lending::{LendingOffer, LendingOfferParameters, LendingOfferRepaymentScan},
 };
 
-/// Pre-spend vault UTXO amounts: `(lender_amount, protocol_fee_amount)`.
+/// Pre-spend vault Utxo amounts: `(lender_amount, protocol_fee_amount)`.
 pub type VaultAmountsBefore = (u64, Option<u64>);
 
 /// Pre-spend vault amounts keyed by offer_id for active offers in a transaction.
@@ -32,7 +30,7 @@ pub type VaultSnapshotsByOffer = HashMap<i64, Option<VaultAmountsBefore>>;
 pub struct VaultWatchEntry {
     pub offer_id: i64,
     pub vault_type: VaultType,
-    /// Physical amount of this UTXO (may differ from `already_supplied` after a WithdrawPart).
+    /// Physical amount of this Utxo (may differ from `already_supplied` after a WithdrawPart).
     pub amount: u64,
     /// `already_supplied` storage slot value of the covenant — needed to reconstruct
     /// `AssetAuthVault::new_active` for classification.
@@ -42,11 +40,11 @@ pub struct VaultWatchEntry {
 
 pub struct VaultsTracker {
     cache: WatchCache<VaultWatchEntry>,
-    network: SimplicityNetwork,
+    network: ElementsNetwork,
 }
 
 impl VaultsTracker {
-    pub async fn load(db_pool: &PgPool, network: SimplicityNetwork) -> anyhow::Result<Self> {
+    pub async fn load(db_pool: &PgPool, network: ElementsNetwork) -> anyhow::Result<Self> {
         Ok(Self {
             cache: load_offer_vaults_cache(db_pool).await?,
             network,
@@ -224,7 +222,7 @@ impl VaultsTracker {
         tracing::debug!(
             offer_id = %entry.offer_id,
             vault_type = ?entry.vault_type,
-            "Vault UTXO supplied by a repayment; new output will be indexed by OffersTracker"
+            "Vault Utxo supplied by a repayment; new output will be indexed by OffersTracker"
         );
 
         Ok(())
@@ -343,7 +341,7 @@ impl VaultsTracker {
                 tracing::debug!(
                     offer_id = %entry.offer_id,
                     vault_type = ?entry.vault_type,
-                    "Vault UTXO spent in repayment context; new output will be indexed by OffersTracker"
+                    "Vault Utxo spent in repayment context; new output will be indexed by OffersTracker"
                 );
             }
         }
@@ -384,7 +382,7 @@ impl VaultsTracker {
             amount = %entry.amount,
             already_supplied = %entry.already_supplied,
             is_finalized = %entry.is_finalized,
-            "Vault UTXO indexed"
+            "Vault Utxo indexed"
         );
 
         Ok(())

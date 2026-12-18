@@ -16,11 +16,11 @@ cargo --version
 git clone https://github.com/BlockstreamResearch/smplx.git
 cd smplx
 
-git checkout v0.2.0
+git checkout v0.4.0
 
 cargo install --path crates/cli
 
-simplex --version # Simplex 0.2.0
+simplex --version # Simplex 0.4.0
 ```
 
 ## Checkout the `main` branch

@@ -57,7 +57,7 @@ pub async fn load_factory_utxos_cache(db: &PgPool) -> anyhow::Result<WatchCache<
 }
 
 #[tracing::instrument(
-    name = "Marking factory UTXO as spent in DB",
+    name = "Marking factory Utxo as spent in DB",
     skip(sql_tx, outpoint, block_height, txid),
     fields(
         spent_txid = %txid,
@@ -83,7 +83,7 @@ pub async fn spend_factory_utxo(
     .execute(&mut **sql_tx)
     .await
     .map_err(|e| {
-        tracing::error!("Failed to mark factory UTXO as spent: {e:?}");
+        tracing::error!("Failed to mark factory Utxo as spent: {e:?}");
         e
     })?;
 
@@ -118,7 +118,7 @@ pub async fn update_factory_status(
 }
 
 #[tracing::instrument(
-    name = "Inserting factory UTXO into DB",
+    name = "Inserting factory Utxo into DB",
     skip(sql_tx, factory_utxo),
     fields(factory_id = %factory_utxo.factory_id, txid = %hex::encode(&factory_utxo.txid), vout = %factory_utxo.vout)
 )]

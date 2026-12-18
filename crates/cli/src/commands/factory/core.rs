@@ -1,9 +1,9 @@
 use clap::Subcommand;
 
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo};
 use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::{OutPoint, Txid};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 
 use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::utils::get_random_seed;
@@ -21,7 +21,7 @@ pub enum FactoryCommand {
         #[arg(long = "issuing-utxos-count")]
         issuing_utxos_count: u8,
 
-        /// Reissuance flags bitmask: each bit enables reissuance for the corresponding UTXO slot
+        /// Reissuance flags bitmask: each bit enables reissuance for the corresponding Utxo slot
         #[arg(long = "reissuance-flags", default_value_t = 0)]
         reissuance_flags: u64,
     },
@@ -32,7 +32,7 @@ pub enum FactoryCommand {
         /// Txid of the factory creation transaction
         #[arg(long = "creation-txid")]
         creation_txid: Txid,
-        /// Program UTXO outpoint in txid:vout format
+        /// Program Utxo outpoint in txid:vout format
         #[arg(long = "program-utxo")]
         program_utxo: OutPoint,
     },
@@ -126,7 +126,7 @@ impl Factory {
         if program_txout.asset.explicit() != Some(factory_asset_id) {
             return Err(FactoryCommandError::FactoryProgramUtxoNotFound);
         }
-        let program_utxo = UTXO {
+        let program_utxo = Utxo {
             outpoint: program_outpoint,
             txout: program_txout,
             secrets: None,

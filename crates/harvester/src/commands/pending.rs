@@ -2,7 +2,8 @@ use std::path::Path;
 
 use lending_contracts::programs::program::SimplexProgram;
 use serde::Deserialize;
-use simplex::provider::{EsploraProvider, ProviderError, ProviderTrait};
+use simplex::elements::EsploraProvider;
+use simplex::provider::{ProviderError, ProviderTrait};
 use simplex::simplicityhl::elements::{OutPoint, Transaction, Txid};
 
 use crate::AppContext;

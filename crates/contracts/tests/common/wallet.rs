@@ -1,13 +1,14 @@
 #![allow(dead_code)]
-use simplex::provider::SimplicityNetwork;
-use simplex::signer::Signer;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::elements::{
+    ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Utxo, Wallet,
+};
+use simplex::transaction::NativeSignature;
 
 pub fn get_split_utxo_ft(
-    utxo: UTXO,
+    utxo: Utxo,
     amounts: Vec<u64>,
-    signer: &Signer,
-    network: SimplicityNetwork,
+    signer: &Wallet,
+    network: ElementsNetwork,
 ) -> FinalTransaction {
     let utxo_asset_id = utxo.asset().expect("Unknown asset");
     let utxo_amount = utxo.amount().expect("Unknown amount");
@@ -44,13 +45,13 @@ pub fn get_split_utxo_ft(
     ft
 }
 
-pub fn split_first_signer_utxo(context: &simplex::TestContext, amounts: Vec<u64>) {
-    let signer = context.get_default_signer();
+pub fn split_first_signer_utxo(context: &simplex::elements::TestContext, amounts: Vec<u64>) {
+    let signer = context.get_default_wallet();
 
     let signer_utxos = signer.get_utxos().unwrap();
     let signer_utxo = signer_utxos
         .first()
-        .expect("Signer does not have any utxos");
+        .expect("Wallet does not have any utxos");
 
     let ft = get_split_utxo_ft(signer_utxo.clone(), amounts, signer, *context.get_network());
     signer.broadcast(&ft).unwrap().wait().unwrap();

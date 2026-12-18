@@ -3,10 +3,9 @@
 use anyhow::Context;
 use lending_contracts::utils::get_random_seed;
 use lending_session::Session;
-use simplex::signer::Signer;
+use simplex::elements::{FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Wallet};
 use simplex::simplicityhl::elements::AssetId;
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput};
+use simplex::transaction::NativeSignature;
 
 pub fn issue_asset(session: &Session, asset_amount: u64) -> anyhow::Result<AssetId> {
     let signer = session.signer();
@@ -15,7 +14,7 @@ pub fn issue_asset(session: &Session, asset_amount: u64) -> anyhow::Result<Asset
         .get_utxos_asset(policy_asset)?
         .into_iter()
         .max_by_key(|utxo| utxo.amount().unwrap())
-        .context("expected a policy UTXO to fund asset issuance")?;
+        .context("expected a policy Utxo to fund asset issuance")?;
 
     let mut tx = FinalTransaction::new();
     let issuance = tx.add_issuance_input(
@@ -34,7 +33,7 @@ pub fn issue_asset(session: &Session, asset_amount: u64) -> anyhow::Result<Asset
         .amount()
         .unwrap()
         .checked_sub(500)
-        .context("policy UTXO too small to cover issuance fee")?;
+        .context("policy Utxo too small to cover issuance fee")?;
     tx.add_output(PartialOutput::new(script, policy_change, policy_asset));
 
     signer.broadcast(&tx)?.wait()?;
@@ -44,7 +43,7 @@ pub fn issue_asset(session: &Session, asset_amount: u64) -> anyhow::Result<Asset
 
 pub fn fund_asset_outputs(
     from: &Session,
-    to: &Signer,
+    to: &Wallet,
     asset_id: AssetId,
     amounts: &[u64],
 ) -> anyhow::Result<()> {
@@ -66,14 +65,14 @@ pub fn fund_asset_outputs(
         .get_utxos_asset(policy_asset)?
         .into_iter()
         .max_by_key(|utxo| utxo.amount().unwrap())
-        .context("expected a policy UTXO for the funding fee")?;
+        .context("expected a policy Utxo for the funding fee")?;
 
     let asset_utxo_amount = asset_utxo.amount().unwrap();
     let policy_utxo_amount = policy_utxo.amount().unwrap();
     let policy_to_send = policy_utxo_amount / 2;
     anyhow::ensure!(
         policy_to_send > 0,
-        "policy UTXO too small to fund recipient fees"
+        "policy Utxo too small to fund recipient fees"
     );
 
     let to_script = to.get_address().script_pubkey();
@@ -101,7 +100,7 @@ pub fn fund_asset_outputs(
     Ok(())
 }
 
-pub fn fund_policy_output(from: &Session, to: &Signer, amount: u64) -> anyhow::Result<()> {
+pub fn fund_policy_output(from: &Session, to: &Wallet, amount: u64) -> anyhow::Result<()> {
     let policy_asset = from.network().policy_asset();
     let from_signer = from.signer();
     const FEE_RESERVE: u64 = 500;
