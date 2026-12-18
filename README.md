@@ -18,8 +18,7 @@ Repayments can also be partial: they unlock a proportional part of the collatera
 
 ## Repository structure
 
-- **crates/** — Rust workspace with three components:
-  - **CLI** — command-line tools for the lending protocol (building and signing transactions).
+- **crates/** — Rust workspace, including:
   - **Contracts** — Simplicity contracts and covenant logic for the lending protocol.
   - **Indexer** — backend service that indexes offers and exposes an API for the web app.
 - **web/** — demo frontend (React/TypeScript) for borrowers and lenders.
@@ -60,4 +59,4 @@ To run the **demo frontend** (web app for borrowers and lenders), you need the *
    ```
    Open the URL shown (e.g. http://localhost:5173). Set `VITE_API_URL` in `web/.env` if the API is not at `http://localhost:8000`.
 
-**CLI** and **Contracts** are used for building/signing lending transactions and covenant logic; see the respective crates under `crates/` for development and usage.
+**Contracts** are used for building lending transactions and covenant logic; see [crates/contracts/README.md](crates/contracts/README.md) for development and usage.
