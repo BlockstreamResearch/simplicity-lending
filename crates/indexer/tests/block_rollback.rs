@@ -576,7 +576,7 @@ async fn rollback_refuses_a_block_that_is_not_the_last(pool: PgPool) -> anyhow::
 
 #[sqlx::test]
 async fn rollback_refuses_without_history(pool: PgPool) -> anyhow::Result<()> {
-    let mut processor = block_processor(&pool).await?;
+    let processor = block_processor(&pool).await?;
 
     let result = processor.rollback_block(BLOCK).await;
 
@@ -593,7 +593,7 @@ async fn rollback_refuses_without_history(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn rollback_refuses_a_block_without_undo_data(pool: PgPool) -> anyhow::Result<()> {
-    let mut processor = block_processor(&pool).await?;
+    let processor = block_processor(&pool).await?;
     sqlx::query(
         "INSERT INTO indexed_blocks (height, hash, revertible) VALUES ($1, 'a', true), ($2, 'b', false)",
     )

@@ -51,11 +51,6 @@ impl VaultsTracker {
         })
     }
 
-    /// The same tracker with its cache loaded from the DB again.
-    pub async fn reloaded(&self, db: &mut PgConnection) -> anyhow::Result<Self> {
-        Self::load(db, self.network).await
-    }
-
     pub fn begin_block(&mut self) {
         self.cache.begin_block();
     }

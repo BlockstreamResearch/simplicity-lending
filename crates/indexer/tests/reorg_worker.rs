@@ -36,8 +36,8 @@ struct Seeded {
     second_partial: Transaction,
 }
 
-/// Seeds a pending offer and an active offer with deterministic ids, so two runs over a
-/// truncated DB produce the same rows.
+/// Seeds a pending offer and an active offer with deterministic ids, so two runs over an
+/// empty DB produce the same rows.
 async fn seed(pool: &PgPool) -> anyhow::Result<Seeded> {
     seed_factory_row(
         pool,

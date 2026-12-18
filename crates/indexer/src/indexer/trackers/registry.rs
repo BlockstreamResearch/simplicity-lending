@@ -24,6 +24,7 @@ pub struct TrackerRegistry {
     participants: OfferParticipantsTracker,
     creations: OfferCreationsTracker,
     registrations: RegistrationQueue,
+    network: ElementsNetwork,
 }
 
 impl TrackerRegistry {
@@ -50,17 +51,18 @@ impl TrackerRegistry {
                 network,
             ),
             registrations: RegistrationQueue::new(asset_registration),
+            network,
         })
     }
 
     /// Reloads the tracker caches from the DB as `db` sees it, which a block rollback leaves
     /// stale. Call between blocks; on error the current caches are kept.
     pub async fn reload_caches(&mut self, db: &mut PgConnection) -> anyhow::Result<()> {
-        let factories = self.factories.reloaded(db).await?;
-        let factory_auths = self.factory_auths.reloaded(db).await?;
-        let vaults = self.vaults.reloaded(db).await?;
-        let offers = self.offers.reloaded(db).await?;
-        let participants = self.participants.reloaded(db).await?;
+        let factories = FactoriesTracker::load(db, self.network).await?;
+        let factory_auths = FactoryAuthsTracker::load(db).await?;
+        let vaults = VaultsTracker::load(db, self.network).await?;
+        let offers = OffersTracker::load(db, self.network).await?;
+        let participants = OfferParticipantsTracker::load(db).await?;
 
         self.factories = factories;
         self.factory_auths = factory_auths;

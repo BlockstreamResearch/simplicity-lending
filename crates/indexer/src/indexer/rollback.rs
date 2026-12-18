@@ -32,7 +32,7 @@ impl RollbackError {
 
 /// Reverts everything the last indexed block `height` wrote and makes its parent the last
 /// indexed block. Returns the parent's hash. Tracker caches are not touched and must be
-/// reloaded after the commit.
+/// reloaded before anything is indexed on top of the parent.
 #[tracing::instrument(name = "Rolling back block", skip(sql_tx), fields(%height))]
 pub async fn rollback_block(sql_tx: &mut DbTx<'_>, height: u64) -> Result<String, RollbackError> {
     let (block, parent) = last_block_and_parent(sql_tx, height).await?;
@@ -112,7 +112,8 @@ async fn last_block_and_parent(
     Ok((block, parent))
 }
 
-/// Deletes children before parents, so nothing relies on `ON DELETE CASCADE`.
+/// Deletes children before parents. Only the state snapshots of rows created in the block go
+/// with them through `ON DELETE CASCADE`; the block history drops them anyway.
 async fn delete_rows_created_at(sql_tx: &mut DbTx<'_>, height: i64) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "DELETE FROM offer_vault_withdrawals WHERE height = $1",

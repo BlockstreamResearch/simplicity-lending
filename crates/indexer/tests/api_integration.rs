@@ -2,18 +2,16 @@ mod common;
 
 use std::time::Duration;
 
-use lending_indexer::api::server::run_server;
 use lending_indexer::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
 use lending_indexer::models::{OfferStatus, ParticipantType, UtxoType};
 use reqwest::StatusCode;
 use serde_json::Value;
 use simplex::simplicityhl::elements::OutPoint;
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
-use tokio::net::TcpListener;
 use tokio::time::timeout;
 use uuid::Uuid;
 
+use crate::common::api::{ApiServer, start_api};
 use crate::common::{
     factory_model, offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
     seed_offer_row, seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state,
@@ -39,44 +37,6 @@ fn find_list_item(items: &Value, offer_id: i64) -> Option<&Value> {
         .as_array()?
         .iter()
         .find(|item| offer_id_from_json(item) == Some(offer_id))
-}
-
-/// A running API server with its own pool. The `#[sqlx::test]` pools of all running tests
-/// share 20 connections; a server holding one for its `LISTEN` loop, plus its requests, made
-/// concurrent tests time out waiting for a connection.
-struct ApiServer {
-    handle: tokio::task::JoinHandle<()>,
-    pool: PgPool,
-}
-
-impl ApiServer {
-    /// Stops the server and closes its connections, which `#[sqlx::test]` needs to drop the
-    /// test database.
-    async fn stop(self) {
-        self.handle.abort();
-        let _ = self.handle.await;
-        self.pool.close().await;
-    }
-}
-
-/// Starts the API on the database of the test `pool`.
-async fn start_api(pool: PgPool) -> anyhow::Result<(String, ApiServer)> {
-    let server_pool = PgPoolOptions::new()
-        .max_connections(5)
-        .connect_with((*pool.connect_options()).clone())
-        .await?;
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let addr = listener.local_addr()?;
-    let handle = tokio::spawn(run_server(listener, server_pool.clone()));
-    // Socket is already listening after `bind`; kernel buffers early
-    // connection attempts, so no startup sleep is required.
-    Ok((
-        format!("http://{addr}"),
-        ApiServer {
-            handle,
-            pool: server_pool,
-        },
-    ))
 }
 
 async fn response_json(response: reqwest::Response) -> anyhow::Result<Value> {

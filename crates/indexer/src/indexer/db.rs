@@ -3,7 +3,8 @@ use sqlx::PgPool;
 use crate::{db::DbTx, models::IndexedBlockModel};
 
 /// How many of the last indexed blocks a reorg can replace: Liquid only ever replaces its tip.
-/// The history keeps just enough to roll that many blocks back.
+/// The history keeps just enough to roll that many blocks back. The worker replaces one block
+/// on the same parent, so raising this alone does not handle deeper reorgs.
 pub const MAX_REORG_DEPTH: u64 = 1;
 
 #[tracing::instrument(

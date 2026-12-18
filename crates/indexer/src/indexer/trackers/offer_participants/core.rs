@@ -35,11 +35,6 @@ impl OfferParticipantsTracker {
         })
     }
 
-    /// The same tracker with its cache loaded from the DB again.
-    pub async fn reloaded(&self, db: &mut PgConnection) -> anyhow::Result<Self> {
-        Self::load(db).await
-    }
-
     pub async fn process_tx_spends(
         &mut self,
         sql_tx: &mut DbTx<'_>,

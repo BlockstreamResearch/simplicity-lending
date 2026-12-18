@@ -25,10 +25,11 @@ impl BlockProcessor {
         &self.tracker_registry
     }
 
-    /// Rolls back the last indexed block `height` in one SQL transaction and returns its
-    /// parent's hash. The tracker caches are stale afterwards until [`Self::reload_caches`]
-    /// succeeds.
-    pub async fn rollback_block(&mut self, height: u64) -> Result<String, RollbackError> {
+    /// Rolls back the last indexed block `height` alone, in one SQL transaction, and returns
+    /// its parent's hash. The tracker caches are stale afterwards until
+    /// [`Self::reload_caches`] succeeds. The worker replaces blocks with
+    /// [`Self::replace_block`] instead; this is the rollback on its own, for tests.
+    pub async fn rollback_block(&self, height: u64) -> Result<String, RollbackError> {
         let mut sql_tx = self.db_pool.begin().await?;
         let parent_hash = rollback_block(&mut sql_tx, height).await?;
         sql_tx.commit().await?;
