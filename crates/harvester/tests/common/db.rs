@@ -21,7 +21,11 @@ pub async fn setup_test_pool() -> anyhow::Result<PgPool> {
             factory_auths,
             factory_utxos,
             factories,
-            sync_state
+            sync_state,
+            indexed_blocks,
+            offer_id_reservations,
+            offer_state_snapshots,
+            factory_state_snapshots
         RESTART IDENTITY CASCADE
         "#,
     )

@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use lending_indexer::api::server::run_server;
 use lending_indexer::client::IndexerClient;
-use simplex::signer::Signer;
+use simplex::elements::{TestContext, Wallet};
 use simplex::simplicityhl::elements::AssetId;
 use sqlx::PgPool;
 use tempfile::TempDir;
@@ -13,20 +13,20 @@ use tokio::task::JoinHandle;
 
 use super::{
     HARVEST_LBTC_AMOUNT, PRINCIPAL_ASSET_AMOUNT, WITHDRAW_LBTC_AMOUNT, esplora_url, init_tracing,
-    issue_asset, send_lbtc, setup_test_pool,
+    issue_asset, send_lbtc, setup_test_pool, tip_height,
 };
 
 pub struct TestEnv {
-    pub context: simplex::TestContext,
+    pub context: TestContext,
     pub pool: PgPool,
     pub indexer: IndexerClient,
     pub indexer_url: String,
     pub esplora_url: String,
     pub harvest_mnemonic: String,
     pub withdraw_mnemonic: String,
-    pub harvest: Signer,
-    pub withdraw: Signer,
-    pub destination: Signer,
+    pub harvest: Wallet,
+    pub withdraw: Wallet,
+    pub destination: Wallet,
     pub principal_asset: AssetId,
     pub keeper_asset: AssetId,
     pub state_path: PathBuf,
@@ -44,8 +44,8 @@ impl TestEnv {
         let temp_dir = tempfile::tempdir()?;
         let config_path = temp_dir.path().join("simplex.toml");
         simplex::TestConfig::default().to_file(&config_path)?;
-        let context = simplex::TestContext::new(config_path)
-            .and_then(simplex::TestContext::regular)
+        let context = TestContext::new(config_path)
+            .and_then(|context| context.regular())
             .map_err(|error| {
                 anyhow::anyhow!("failed to initialize simplex test context: {error}")
             })?;
@@ -53,11 +53,10 @@ impl TestEnv {
 
         let harvest_mnemonic = simplex::utils::random_mnemonic();
         let withdraw_mnemonic = simplex::utils::random_mnemonic();
-        let destination_mnemonic = simplex::utils::random_mnemonic();
-        let harvest = context.create_signer(&harvest_mnemonic);
-        let withdraw = context.create_signer(&withdraw_mnemonic);
-        let destination = context.create_signer(&destination_mnemonic);
-        let funder = context.get_default_signer();
+        let harvest = context.create_wallet(&harvest_mnemonic);
+        let withdraw = context.create_wallet(&withdraw_mnemonic);
+        let destination = context.random_wallet();
+        let funder = context.get_default_wallet();
 
         let principal_asset = issue_asset(funder, funder, PRINCIPAL_ASSET_AMOUNT)?;
         let keeper_asset = issue_asset(funder, &harvest, 1)?;
@@ -73,7 +72,7 @@ impl TestEnv {
         let indexer = IndexerClient::new(&indexer_url)?;
 
         let state_path = temp_dir.path().join("state.json");
-        let indexed_height = u64::from(context.get_default_provider().fetch_tip_height()?);
+        let indexed_height = tip_height(&context)?;
 
         Ok(Self {
             context,
@@ -96,8 +95,8 @@ impl TestEnv {
         })
     }
 
-    pub fn funder(&self) -> &Signer {
-        self.context.get_default_signer()
+    pub fn funder(&self) -> &Wallet {
+        self.context.get_default_wallet()
     }
 }
 

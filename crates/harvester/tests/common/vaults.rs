@@ -173,7 +173,7 @@ fn offer_params(
     keeper: AssetId,
     protocol_fee: u64,
     tip: u32,
-    network: simplex::provider::SimplicityNetwork,
+    network: simplex::elements::ElementsNetwork,
 ) -> anyhow::Result<LendingOfferParameters> {
     let principal_amount = protocol_fee
         .checked_mul(100)

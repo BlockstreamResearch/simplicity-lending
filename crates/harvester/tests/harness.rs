@@ -23,7 +23,7 @@ async fn environment_is_funded_and_isolated() -> anyhow::Result<()> {
     assert_eq!(balance(&env.withdraw, policy_asset)?, WITHDRAW_LBTC_AMOUNT);
     assert_eq!(balance(&env.harvest, env.keeper_asset)?, 1);
     assert_eq!(
-        balance(env.context.get_default_signer(), env.principal_asset)?,
+        balance(env.context.get_default_wallet(), env.principal_asset)?,
         PRINCIPAL_ASSET_AMOUNT
     );
     assert!(env.withdraw.get_utxos_asset(env.keeper_asset)?.is_empty());

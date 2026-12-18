@@ -10,7 +10,7 @@ use lending_harvester::config::{
 use lending_harvester::state::State;
 use lending_indexer::client::IndexerClient;
 use simplex::simplicityhl::elements::{OutPoint, Script, Txid};
-use simplex::transaction::UTXO;
+use simplex::elements::Utxo;
 
 use super::{TestEnv, mine, scripthash_utxos, wait_in_mempool};
 
@@ -67,7 +67,7 @@ impl TestEnv {
         .get_script_pubkey()
     }
 
-    pub fn collector_utxos(&self) -> anyhow::Result<Vec<UTXO>> {
+    pub fn collector_utxos(&self) -> anyhow::Result<Vec<Utxo>> {
         scripthash_utxos(&self.context, &self.collector_script())
     }
 

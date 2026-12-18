@@ -2,21 +2,35 @@ use std::time::Duration;
 
 use anyhow::Context;
 use lending_contracts::utils::get_random_seed;
-use simplex::provider::{ProviderTrait, SimplexProvider};
-use simplex::signer::Signer;
+use simplex::elements::{
+    Elements, FinalTransaction, IssuanceInput, PartialInput, PartialOutput, SimplexProvider,
+    TestContext, Utxo, Wallet,
+};
+use simplex::provider::ProviderTrait;
 use simplex::simplicityhl::elements::{AssetId, Script, Transaction, Txid};
-use simplex::transaction::partial_input::IssuanceInput;
-use simplex::transaction::{FinalTransaction, NativeSignature, PartialInput, PartialOutput, UTXO};
+use simplex::transaction::NativeSignature;
 use tokio::time::Instant;
 
-pub fn esplora_url(context: &simplex::TestContext) -> String {
+/// The Esplora URL of the context's internal regtest.
+pub fn esplora_url(context: &TestContext) -> String {
+    assert!(
+        context.get_config().esplora.is_none(),
+        "the harvester tests run on the internal regtest"
+    );
     let provider = context.get_default_provider();
-    let simplex = unsafe { &*(provider as *const dyn ProviderTrait as *const SimplexProvider) };
+    // SAFETY: with no `esplora` in its config, the context runs the internal regtest, whose
+    // provider is a `SimplexProvider`. The context exposes no other way to read the URL.
+    let simplex =
+        unsafe { &*(provider as *const dyn ProviderTrait<Elements> as *const SimplexProvider) };
     simplex.esplora.esplora_url.clone()
 }
 
-pub fn mine(context: &simplex::TestContext, blocks: u64) -> anyhow::Result<()> {
-    let height = u64::from(context.get_default_provider().fetch_tip_height()?);
+pub fn tip_height(context: &TestContext) -> anyhow::Result<u64> {
+    Ok(context.get_default_provider().fetch_tip_height()?.into())
+}
+
+pub fn mine(context: &TestContext, blocks: u64) -> anyhow::Result<()> {
+    let height = tip_height(context)?;
     context
         .get_network_utils()
         .mine_until_height(height + blocks)?;
@@ -24,12 +38,9 @@ pub fn mine(context: &simplex::TestContext, blocks: u64) -> anyhow::Result<()> {
 }
 
 pub fn mempool_txids(esplora_url: &str) -> anyhow::Result<Vec<Txid>> {
-    Ok(minreq::get(format!(
-        "{}/mempool/txids",
-        esplora_url.trim_end_matches('/')
-    ))
-    .send()?
-    .json()?)
+    Ok(minreq::get(format!("{esplora_url}/mempool/txids"))
+        .send()?
+        .json()?)
 }
 
 pub async fn wait_in_mempool(esplora_url: &str, txid: Txid) -> anyhow::Result<()> {
@@ -46,21 +57,18 @@ pub async fn wait_in_mempool(esplora_url: &str, txid: Txid) -> anyhow::Result<()
     }
 }
 
-pub fn fetch_tx(context: &simplex::TestContext, txid: &Txid) -> anyhow::Result<Transaction> {
+pub fn fetch_tx(context: &TestContext, txid: &Txid) -> anyhow::Result<Transaction> {
     Ok(context.get_default_provider().fetch_transaction(txid)?)
 }
 
-pub fn scripthash_utxos(
-    context: &simplex::TestContext,
-    script: &Script,
-) -> anyhow::Result<Vec<UTXO>> {
+pub fn scripthash_utxos(context: &TestContext, script: &Script) -> anyhow::Result<Vec<Utxo>> {
     Ok(context
         .get_default_provider()
         .fetch_scripthash_utxos(script)?)
 }
 
 pub fn fund_scripts(
-    from: &Signer,
+    from: &Wallet,
     asset: AssetId,
     outputs: &[(Script, u64)],
 ) -> anyhow::Result<Txid> {
@@ -91,13 +99,12 @@ pub fn fund_scripts(
     }
 
     let receipt = from.broadcast(&transaction)?;
-    let txid = receipt.txid();
     receipt.wait()?;
-    Ok(txid)
+    Ok(receipt.txid())
 }
 
-pub fn balance(signer: &Signer, asset: AssetId) -> anyhow::Result<u64> {
-    signer
+pub fn balance(wallet: &Wallet, asset: AssetId) -> anyhow::Result<u64> {
+    wallet
         .get_utxos_asset(asset)?
         .into_iter()
         .try_fold(0_u64, |total, utxo| {
@@ -107,14 +114,13 @@ pub fn balance(signer: &Signer, asset: AssetId) -> anyhow::Result<u64> {
         })
 }
 
-pub fn send_lbtc(from: &Signer, to: &Signer, amount: u64) -> anyhow::Result<Txid> {
+pub fn send_lbtc(from: &Wallet, to: &Wallet, amount: u64) -> anyhow::Result<Txid> {
     let receipt = from.send(to.get_address().script_pubkey(), amount)?;
-    let txid = receipt.txid();
     receipt.wait()?;
-    Ok(txid)
+    Ok(receipt.txid())
 }
 
-pub fn issue_asset(issuer: &Signer, recipient: &Signer, amount: u64) -> anyhow::Result<AssetId> {
+pub fn issue_asset(issuer: &Wallet, recipient: &Wallet, amount: u64) -> anyhow::Result<AssetId> {
     const FEE_RESERVE: u64 = 500;
 
     let policy_asset = issuer.get_provider()?.get_network().policy_asset();

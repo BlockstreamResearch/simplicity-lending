@@ -1,25 +1,20 @@
+use std::collections::BTreeSet;
+
 use lending_indexer::api::ProtocolFeeVaultsResponse;
 use lending_indexer::client::ProtocolFeeVaultsParams;
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use lending_indexer::indexer::{BlockProcessor, ChainBlock, TrackerRegistry};
 
-use lending_indexer::indexer::{BlockProcessor, TrackerRegistry};
-use simplex::provider::EsploraProvider;
-
-use super::{PROTOCOL_FEE_RATE, TestEnv};
+use super::{PROTOCOL_FEE_RATE, TestEnv, tip_height};
 
 impl TestEnv {
+    /// Indexes every block from the last indexed one up to the tip.
     pub async fn sync_indexer(&self) -> anyhow::Result<()> {
-        let tip = u64::from(self.context.get_default_provider().fetch_tip_height()?);
+        let tip = tip_height(&self.context)?;
         let mut height = self.indexed_height.get();
         if height >= tip {
             return Ok(());
         }
 
-        let provider = Arc::new(EsploraProvider::new(
-            self.esplora_url.clone(),
-            *self.context.get_network(),
-        ));
         let registry = TrackerRegistry::load(
             &self.pool,
             self.keeper_asset,
@@ -28,11 +23,16 @@ impl TestEnv {
             None,
         )
         .await?;
-        let mut processor = BlockProcessor::new(self.pool.clone(), provider, registry);
+        let mut processor = BlockProcessor::new(self.pool.clone(), registry);
+        let provider = self.context.get_default_provider();
 
         while height < tip {
             height += 1;
-            processor.process_block(height).await?;
+            let hash = provider.fetch_block_hash_at_height(u32::try_from(height)?)?;
+            let txs = provider.fetch_block(&hash)?.txdata;
+            processor
+                .process_block(ChainBlock { height, hash, txs })
+                .await?;
             self.indexed_height.set(height);
         }
         Ok(())
