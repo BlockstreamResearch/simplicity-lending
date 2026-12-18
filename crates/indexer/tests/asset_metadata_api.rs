@@ -4,20 +4,16 @@ mod common;
 
 use lending_indexer::api::server::run_server;
 use reqwest::StatusCode;
-use serial_test::serial;
+use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
 use crate::common::{
-    factory_model, offer_model, seed_factory_row, seed_offer_row, test_pool,
-    unique_32_bytes_from_uuid,
+    factory_model, offer_model, seed_factory_row, seed_offer_row, unique_32_bytes_from_uuid,
 };
 
-#[tokio::test]
-#[serial]
-async fn serves_domain_proof_only_for_indexed_protocol_assets() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn serves_domain_proof_only_for_indexed_protocol_assets(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = Uuid::new_v4();
     let mut factory = factory_model(factory_id, 100, unique_32_bytes_from_uuid(factory_id));
     factory.factory_asset_id = vec![0xab; 32];

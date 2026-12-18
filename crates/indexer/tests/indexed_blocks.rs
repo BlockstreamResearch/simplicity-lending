@@ -1,13 +1,11 @@
 mod common;
 
 use common::db_state::block_hash;
-use common::test_pool;
 use lending_indexer::indexer::{
     MAX_REORG_DEPTH, drop_starting_block, get_last_indexed_block, record_indexed_block,
     record_starting_block, upsert_sync_state,
 };
 use lending_indexer::models::IndexedBlockModel;
-use serial_test::serial;
 use sqlx::PgPool;
 
 async fn record(pool: &PgPool, height: u64) -> anyhow::Result<()> {
@@ -26,21 +24,15 @@ async fn recorded_heights(pool: &PgPool) -> anyhow::Result<Vec<i64>> {
     )
 }
 
-#[tokio::test]
-#[serial]
-async fn last_indexed_block_is_none_without_history() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn last_indexed_block_is_none_without_history(pool: PgPool) -> anyhow::Result<()> {
     assert_eq!(get_last_indexed_block(&pool).await?, None);
 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn recorded_block_is_the_last_revertible_block() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn recorded_block_is_the_last_revertible_block(pool: PgPool) -> anyhow::Result<()> {
     record(&pool, 100).await?;
     record(&pool, 101).await?;
 
@@ -56,10 +48,10 @@ async fn recorded_block_is_the_last_revertible_block() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn history_keeps_the_revertible_blocks_and_the_parent_of_the_oldest() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn history_keeps_the_revertible_blocks_and_the_parent_of_the_oldest(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let last = 100 + MAX_REORG_DEPTH + 3;
 
     for height in 100..=last {
@@ -74,10 +66,10 @@ async fn history_keeps_the_revertible_blocks_and_the_parent_of_the_oldest() -> a
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn starting_block_is_dropped_only_before_the_first_indexed_block() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn starting_block_is_dropped_only_before_the_first_indexed_block(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     record_starting_block(&pool, 100, &block_hash(100)).await?;
 
     assert!(drop_starting_block(&pool, 100).await?);
@@ -95,10 +87,8 @@ async fn starting_block_is_dropped_only_before_the_first_indexed_block() -> anyh
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn recording_an_indexed_height_again_fails() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn recording_an_indexed_height_again_fails(pool: PgPool) -> anyhow::Result<()> {
     record(&pool, 100).await?;
 
     let mut sql_tx = pool.begin().await?;

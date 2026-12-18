@@ -62,6 +62,5 @@ features = [
 
 [dev-dependencies]
 anyhow = "1"
-serial_test = "3"
 serde_urlencoded = "0.7"
 wiremock = "0.6"

@@ -160,11 +160,13 @@ cargo fmt --all
 
 ### Running Tests
 
-Ensure your local database is available and migrated, then run:
+Ensure the Postgres server from `DATABASE_URL` is running, then run:
 
 ```bash
 cargo test -p lending-indexer
 ```
+
+Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel and never touch the database `DATABASE_URL` names. The user needs the `CREATEDB` privilege.
 
 ### SQLx Offline Mode
 

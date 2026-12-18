@@ -1,6 +1,5 @@
 #![allow(dead_code)]
 
-use anyhow::Context;
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::{
@@ -17,17 +16,9 @@ use simplex::simplicityhl::elements::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Returns a ready-to-use pool with migrations applied and domain tables
-/// truncated. Panics (instead of silent-skip) when `DATABASE_URL` is not
-/// configured. Silent-skip would mask a completely empty test run in CI.
-pub async fn test_pool() -> anyhow::Result<PgPool> {
-    let _ = dotenvy::dotenv();
-
-    let database_url = std::env::var("DATABASE_URL")
-        .context("DATABASE_URL must be set in the environment or .env for integration tests")?;
-
-    let pool = PgPool::connect(&database_url).await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+/// Empties the indexer tables and restarts their identities, for a test that indexes a
+/// second chain from scratch. Every `#[sqlx::test]` already starts on its own empty DB.
+pub async fn reset_db(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         r#"
         TRUNCATE TABLE
@@ -48,10 +39,10 @@ pub async fn test_pool() -> anyhow::Result<PgPool> {
         RESTART IDENTITY CASCADE
         "#,
     )
-    .execute(&pool)
+    .execute(pool)
     .await?;
 
-    Ok(pool)
+    Ok(())
 }
 
 pub async fn seed_sync_state(pool: &PgPool, last_indexed_height: i64) -> anyhow::Result<()> {

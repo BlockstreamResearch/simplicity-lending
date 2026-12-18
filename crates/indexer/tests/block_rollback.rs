@@ -16,7 +16,7 @@ use common::vault_tracking::{
 use common::{
     acceptance_tx, cancellation_tx, explicit_asset_output, factory_model, non_op_return_script,
     offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_participant_utxo_row,
-    seed_pending_offer, test_pool, tx_with_input, unique_32_bytes_from_uuid, unspent_offer_utxo,
+    seed_pending_offer, tx_with_input, unique_32_bytes_from_uuid, unspent_offer_utxo,
     unspent_participant,
 };
 use lending_indexer::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
@@ -29,7 +29,6 @@ use lending_indexer::models::{
     FactoryAuthModel, FactoryStatus, FactoryUtxoModel, OfferModel, ParticipantType, UtxoType,
     VaultType,
 };
-use serial_test::serial;
 use simplex::simplicityhl::elements::{OutPoint, Txid};
 use sqlx::{PgPool, postgres::PgListener};
 use uuid::Uuid;
@@ -91,10 +90,8 @@ async fn seed_factory_with_utxos(pool: &PgPool, txid_byte: u8) -> anyhow::Result
     Ok(factory_id)
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_acceptance_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offer_acceptance_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, pending_outpoint) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
@@ -109,10 +106,8 @@ async fn offer_acceptance_rolls_back() -> anyhow::Result<()> {
     .await
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_cancellation_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offer_cancellation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, pending_outpoint) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
@@ -127,10 +122,8 @@ async fn offer_cancellation_rolls_back() -> anyhow::Result<()> {
     .await
 }
 
-#[tokio::test]
-#[serial]
-async fn participant_nft_move_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn participant_nft_move_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, _) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
     let borrower_outpoint = outpoint_with_txid_byte(0x31, 0);
@@ -157,10 +150,8 @@ async fn participant_nft_move_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[transfer]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn first_partial_repayment_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn first_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -173,10 +164,8 @@ async fn first_partial_repayment_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[repayment]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn second_partial_repayment_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn second_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -211,10 +200,8 @@ async fn second_partial_repayment_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[second]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn full_repayment_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn full_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -226,10 +213,8 @@ async fn full_repayment_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[repayment]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn liquidation_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn liquidation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -260,10 +245,8 @@ async fn liquidation_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[liquidation]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn vault_withdraw_part_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn vault_withdraw_part_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -309,10 +292,8 @@ fn lender_claim_tx(
     )
 }
 
-#[tokio::test]
-#[serial]
-async fn lender_claim_rolls_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lender_claim_rolls_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -325,10 +306,8 @@ async fn lender_claim_rolls_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[claim]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn repayment_and_claim_in_one_block_roll_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn repayment_and_claim_in_one_block_roll_back(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -342,10 +321,8 @@ async fn repayment_and_claim_in_one_block_roll_back() -> anyhow::Result<()> {
     assert_block_rolls_back(&pool, &mut processor, BLOCK, &[repayment, claim]).await
 }
 
-#[tokio::test]
-#[serial]
-async fn factory_utxo_moves_and_removal_roll_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn factory_utxo_moves_and_removal_roll_back(pool: PgPool) -> anyhow::Result<()> {
     let moved_factory = seed_factory_with_utxos(&pool, 0x41).await?;
     let removed_factory = seed_factory_with_utxos(&pool, 0x42).await?;
     let mut processor = block_processor(&pool).await?;
@@ -398,10 +375,8 @@ async fn factory_utxo_moves_and_removal_roll_back() -> anyhow::Result<()> {
     assert_rollback_restores(&pool, &mut processor, BLOCK, &before).await
 }
 
-#[tokio::test]
-#[serial]
-async fn entities_created_in_the_block_are_removed() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn entities_created_in_the_block_are_removed(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     let before = dump_indexer_state(&pool).await?;
@@ -468,10 +443,8 @@ async fn entities_created_in_the_block_are_removed() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn rollback_makes_the_parent_the_last_block_and_notifies() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn rollback_makes_the_parent_the_last_block_and_notifies(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     index_block(&mut processor, BLOCK, &[]).await?;
@@ -501,10 +474,8 @@ async fn rollback_makes_the_parent_the_last_block_and_notifies() -> anyhow::Resu
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn replacement_is_rolled_back_and_indexed_in_one_commit() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn replacement_is_rolled_back_and_indexed_in_one_commit(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     index_block(&mut processor, BLOCK, &[]).await?;
@@ -551,10 +522,8 @@ async fn replacement_is_rolled_back_and_indexed_in_one_commit() -> anyhow::Resul
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn replacement_on_another_parent_changes_nothing() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn replacement_on_another_parent_changes_nothing(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     index_block(&mut processor, BLOCK, &[]).await?;
@@ -584,10 +553,8 @@ async fn replacement_on_another_parent_changes_nothing() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn rollback_refuses_a_block_that_is_not_the_last() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn rollback_refuses_a_block_that_is_not_the_last(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     index_block(&mut processor, BLOCK, &[]).await?;
@@ -607,10 +574,8 @@ async fn rollback_refuses_a_block_that_is_not_the_last() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn rollback_refuses_without_history() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn rollback_refuses_without_history(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
 
     let result = processor.rollback_block(BLOCK).await;
@@ -626,10 +591,8 @@ async fn rollback_refuses_without_history() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn rollback_refuses_a_block_without_undo_data() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn rollback_refuses_a_block_without_undo_data(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     sqlx::query(
         "INSERT INTO indexed_blocks (height, hash, revertible) VALUES ($1, 'a', true), ($2, 'b', false)",
@@ -651,10 +614,8 @@ async fn rollback_refuses_a_block_without_undo_data() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn rollback_refuses_a_block_without_parent() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn rollback_refuses_a_block_without_parent(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, BLOCK, &[]).await?;
     let before = dump_indexer_state(&pool).await?;
@@ -708,11 +669,8 @@ const HEIGHT_COLUMNS: &[(&str, &str)] = &[
     ("factory_state_snapshots", "height"),
 ];
 
-#[tokio::test]
-#[serial]
-async fn every_table_is_compared_by_the_rollback_tests() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn every_table_is_compared_by_the_rollback_tests(pool: PgPool) -> anyhow::Result<()> {
     let mut tables: Vec<String> = sqlx::query_scalar(
         r#"
         SELECT table_name::TEXT FROM information_schema.tables
@@ -738,11 +696,8 @@ async fn every_table_is_compared_by_the_rollback_tests() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn every_height_column_is_reverted_by_the_rollback() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
-
+#[sqlx::test]
+async fn every_height_column_is_reverted_by_the_rollback(pool: PgPool) -> anyhow::Result<()> {
     let mut columns: Vec<(String, String)> = sqlx::query_as(
         r#"
         SELECT c.table_name::TEXT, c.column_name::TEXT

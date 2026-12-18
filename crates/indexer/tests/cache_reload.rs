@@ -6,21 +6,19 @@ use common::vault_tracking::{
     apply_repayment_to_offer, build_first_partial_repayment_tx, build_second_partial_repayment_tx,
     fetch_offer_status, seed_minimal_factory, seed_trackable_active_offer,
 };
-use common::{
-    acceptance_tx, cancellation_tx, normal_output, seed_pending_offer, test_pool, tx_with_input,
-};
+use common::{acceptance_tx, cancellation_tx, normal_output, seed_pending_offer, tx_with_input};
 use lending_indexer::models::OfferStatus;
-use serial_test::serial;
 use simplex::simplicityhl::elements::OutPoint;
+use sqlx::PgPool;
 
 const PARENT: u64 = TRACKABLE_REPAYMENT_HEIGHT;
 const BLOCK: u64 = PARENT + 1;
 const SEED_HEIGHT: i64 = 100;
 
-#[tokio::test]
-#[serial]
-async fn utxo_unspent_by_rollback_is_tracked_again_after_reload() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn utxo_unspent_by_rollback_is_tracked_again_after_reload(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, pending_outpoint) =
         seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -50,10 +48,10 @@ async fn utxo_unspent_by_rollback_is_tracked_again_after_reload() -> anyhow::Res
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn utxo_created_in_rolled_back_block_is_dropped_after_reload() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn utxo_created_in_rolled_back_block_is_dropped_after_reload(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
@@ -88,10 +86,10 @@ async fn utxo_created_in_rolled_back_block_is_dropped_after_reload() -> anyhow::
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn reindexing_after_rollback_and_reload_reproduces_the_block() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn reindexing_after_rollback_and_reload_reproduces_the_block(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, mut offer) =
         seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;

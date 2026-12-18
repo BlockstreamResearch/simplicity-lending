@@ -9,7 +9,7 @@ use common::vault_tracking::{
 };
 use common::{
     acceptance_tx, cancellation_tx, explicit_asset_output, factory_model, non_op_return_script,
-    normal_output, outpoint_with_txid_byte, seed_factory_row, seed_pending_offer, test_pool,
+    normal_output, outpoint_with_txid_byte, reset_db, seed_factory_row, seed_pending_offer,
     tx_with_input,
 };
 use lending_indexer::configuration::IndexerSettings;
@@ -17,7 +17,6 @@ use lending_indexer::indexer::{
     ChainSource, MAX_REORG_DEPTH, RollbackError, StepOutcome, Worker, get_last_indexed_block,
 };
 use lending_indexer::models::{OfferStatus, UtxoType};
-use serial_test::serial;
 use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Transaction};
 use sqlx::PgPool;
@@ -125,10 +124,8 @@ async fn active_offer_utxo_txid(pool: &PgPool, offer_id: i64) -> anyhow::Result<
     .await?)
 }
 
-#[tokio::test]
-#[serial]
-async fn block_replaced_at_the_tip_height_is_replaced() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn block_replaced_at_the_tip_height_is_replaced(pool: PgPool) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -162,10 +159,8 @@ async fn block_replaced_at_the_tip_height_is_replaced() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn replaced_starting_block_is_recorded_again() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn replaced_starting_block_is_recorded_again(pool: PgPool) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     // The starting block is the chain tip, so it can be replaced.
     let chain = FakeChain::new(BASE - 1);
@@ -194,11 +189,10 @@ async fn replaced_starting_block_is_recorded_again() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn new_block_on_another_parent_replaces_and_dropped_tx_is_indexed_later() -> anyhow::Result<()>
-{
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn new_block_on_another_parent_replaces_and_dropped_tx_is_indexed_later(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -232,10 +226,8 @@ async fn new_block_on_another_parent_replaces_and_dropped_tx_is_indexed_later() 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn competing_tx_in_the_replacement_block_wins() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn competing_tx_in_the_replacement_block_wins(pool: PgPool) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -282,10 +274,8 @@ fn is_deep_reorg(error: &anyhow::Error) -> bool {
     )
 }
 
-#[tokio::test]
-#[serial]
-async fn reorg_deeper_than_the_history_stops_indexing() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn reorg_deeper_than_the_history_stops_indexing(pool: PgPool) -> anyhow::Result<()> {
     let chain = FakeChain::new(BASE);
     let mut worker = reorg_deeper_than_the_history(&pool, &chain).await?;
     let indexed = dump_indexer_state(&pool).await?;
@@ -303,10 +293,8 @@ async fn reorg_deeper_than_the_history_stops_indexing() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn run_stops_when_a_block_cannot_be_rolled_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn run_stops_when_a_block_cannot_be_rolled_back(pool: PgPool) -> anyhow::Result<()> {
     let chain = FakeChain::new(BASE);
     let mut worker = reorg_deeper_than_the_history(&pool, &chain).await?;
 
@@ -319,10 +307,8 @@ async fn run_stops_when_a_block_cannot_be_rolled_back() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn lagging_tip_changes_nothing() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn lagging_tip_changes_nothing(pool: PgPool) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -338,10 +324,10 @@ async fn lagging_tip_changes_nothing() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn hash_served_for_another_height_is_neither_indexed_nor_rolled_back() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn hash_served_for_another_height_is_neither_indexed_nor_rolled_back(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -375,10 +361,10 @@ async fn hash_served_for_another_height_is_neither_indexed_nor_rolled_back() -> 
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn restarted_worker_detects_a_reorg_that_happened_while_it_was_down() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn restarted_worker_detects_a_reorg_that_happened_while_it_was_down(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![acceptance_tx(seeded.pending_outpoint)]);
@@ -401,11 +387,10 @@ async fn restarted_worker_detects_a_reorg_that_happened_while_it_was_down() -> a
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn failed_replacement_keeps_the_replaced_block_and_reloads_the_caches() -> anyhow::Result<()>
-{
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn failed_replacement_keeps_the_replaced_block_and_reloads_the_caches(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     let first_partial = seeded.first_partial.clone();
@@ -438,7 +423,7 @@ async fn failed_replacement_keeps_the_replaced_block_and_reloads_the_caches() ->
     let after_failure = dump_chain_state(&pool).await?;
     drop(worker);
 
-    let pool = test_pool().await?;
+    reset_db(&pool).await?;
     seed(&pool).await?;
     let fresh_chain = FakeChain::new(BASE);
     fresh_chain.push(vec![first_partial]);
@@ -451,10 +436,10 @@ async fn failed_replacement_keeps_the_replaced_block_and_reloads_the_caches() ->
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn state_after_a_reorg_equals_indexing_the_new_chain_from_scratch() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn state_after_a_reorg_equals_indexing_the_new_chain_from_scratch(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let seeded = seed(&pool).await?;
     let chain = FakeChain::new(BASE);
     chain.push(vec![noise(0)]);
@@ -475,7 +460,7 @@ async fn state_after_a_reorg_equals_indexing_the_new_chain_from_scratch() -> any
     let after_reorg = dump_chain_state(&pool).await?;
     drop(worker);
 
-    let pool = test_pool().await?;
+    reset_db(&pool).await?;
     seed(&pool).await?;
     let fresh_chain = FakeChain::new(BASE);
     fresh_chain.push(vec![noise(0)]);

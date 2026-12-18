@@ -1,13 +1,12 @@
 mod common;
 
+use common::seed_pending_offer;
 use common::vault_tracking::seed_minimal_factory;
-use common::{seed_pending_offer, test_pool};
 use lending_indexer::indexer::{
     MAX_REORG_DEPTH, record_indexed_block, update_factory_status, update_offer_debt_and_collateral,
     update_offer_status,
 };
 use lending_indexer::models::{FactoryStatus, OfferStatus};
-use serial_test::serial;
 use sqlx::PgPool;
 
 /// `(height, current_status, current_debt, collateral_remaining, updated_at_height)`
@@ -45,10 +44,8 @@ async fn activate_offer(pool: &PgPool, offer_id: i64, height: u64) -> anyhow::Re
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_snapshot_keeps_the_state_before_the_block() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offer_snapshot_keeps_the_state_before_the_block(pool: PgPool) -> anyhow::Result<()> {
     let offer_id = seed_offer(&pool).await?;
 
     let mut sql_tx = pool.begin().await?;
@@ -65,10 +62,10 @@ async fn offer_snapshot_keeps_the_state_before_the_block() -> anyhow::Result<()>
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn offer_updates_in_different_blocks_get_separate_snapshots() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn offer_updates_in_different_blocks_get_separate_snapshots(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let offer_id = seed_offer(&pool).await?;
 
     activate_offer(&pool, offer_id, 200).await?;
@@ -88,10 +85,8 @@ async fn offer_updates_in_different_blocks_get_separate_snapshots() -> anyhow::R
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn factory_snapshot_keeps_the_status_before_removal() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn factory_snapshot_keeps_the_status_before_removal(pool: PgPool) -> anyhow::Result<()> {
     let factory_id = seed_minimal_factory(&pool).await?;
 
     let mut sql_tx = pool.begin().await?;
@@ -110,10 +105,8 @@ async fn factory_snapshot_keeps_the_status_before_removal() -> anyhow::Result<()
     Ok(())
 }
 
-#[tokio::test]
-#[serial]
-async fn snapshots_are_pruned_with_the_block_history() -> anyhow::Result<()> {
-    let pool = test_pool().await?;
+#[sqlx::test]
+async fn snapshots_are_pruned_with_the_block_history(pool: PgPool) -> anyhow::Result<()> {
     let offer_id = seed_offer(&pool).await?;
 
     activate_offer(&pool, offer_id, 200).await?;
