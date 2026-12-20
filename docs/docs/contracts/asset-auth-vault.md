@@ -22,11 +22,11 @@ These values are fixed when the output is created. Changing any of them produces
 | --- | --- | --- |
 | `VAULT_ASSET_ID` | `u256` | Asset the vault holds. |
 | `KEEPER_AUTH_ASSET_ID` | `u256` | Asset that authorizes a withdrawal. |
-| `WITH_KEEPER_ASSET_BURN` | `bool` | A full withdrawal burns the keeper asset. When clear, the vault cannot be withdrawn on liquidation. |
+| `WITH_KEEPER_ASSET_BURN` | `bool` | A full withdrawal burns the keeper asset. |
 | `SUPPLIER_AUTH_ASSET_ID` | `u256` | Asset that authorizes adding funds. |
 | `WITH_SUPPLIER_ASSET_BURN` | `bool` | The last supply burns the supplier asset. |
-| `SUPPLY_GOAL` | `u64` | Total amount the vault receives before it is finalized. For the lender's vault it is the whole debt minus the protocol fee, and for the protocol fee vault it is that fee. |
-| `LIQUIDATION_HEIGHT` | `u32` | Block height from which an active vault can be withdrawn on liquidation. The lender's vault uses the loan's deadline. |
+| `SUPPLY_GOAL` | `u64` | Total amount the vault receives before it is finalized. |
+| `LIQUIDATION_HEIGHT` | `u32` | Block height from which an active vault can be withdrawn on liquidation. |
 
 ## Spending paths
 

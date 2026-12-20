@@ -23,7 +23,7 @@ cp .env.example .env
 ./scripts/init_db.sh
 ```
 
-The script starts Postgres, creates the `lending-indexer` database, and runs the migrations. `SKIP_DOCKER=true ./scripts/init_db.sh` migrates a Postgres that is already listening on port 5432. It connects as the user `app` with the password `secret`, which has to exist there and be allowed to create databases.
+The script starts Postgres, creates the `lending-indexer` database, and runs the migrations. If the `postgres` container already exists, start it with `docker start postgres` instead. `SKIP_DOCKER=true ./scripts/init_db.sh` migrates a Postgres that is already listening on port 5432. It connects as the user `app` with the password `secret`, which has to exist there and be allowed to create databases.
 
 `DATABASE_URL` in `.env` is required. The API, the indexer, sqlx, and the tests all read it, and the value in the example matches the database the script starts. For a Postgres of your own, change it to `postgres://app:secret@localhost:5432/lending-indexer`.
 

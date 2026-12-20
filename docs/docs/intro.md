@@ -27,7 +27,7 @@ An indexer watches the chain and lists open offers for the app. It only reads: i
 
 ## Liquidation follows the term, not the price
 
-The contract has no price feed. A fall in the collateral's price during the term does not liquidate the loan. The deadline does. The app's loan-to-value check, and how the deadline is measured, are in [Offer parameters](./protocol/offer-parameters.md). What becomes possible once that deadline is reached is in [Actions](./protocol/actions.md).
+The contract has no price feed. A fall in the collateral's price during the term does not allow liquidation. The deadline does. The app's loan-to-value check, and how the deadline is measured, are in [Offer parameters](./protocol/offer-parameters.md). What becomes possible once that deadline is reached is in [Actions](./protocol/actions.md).
 
 ## Documentation map
 

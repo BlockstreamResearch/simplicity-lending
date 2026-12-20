@@ -22,7 +22,7 @@ From `crates/contracts`:
 ```bash
 simplex install
 simplex build
-simplex test
+simplex test --test-threads 4
 ```
 
 `simplex install` downloads the SimplicityHL library the contracts import. `simplex build` writes `src/artifacts/` from the `.simf` sources. `simplex test` runs the contract tests, and `simplex test --no-simplex` runs the plain Rust tests. CI runs both.

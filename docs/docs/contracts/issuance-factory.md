@@ -16,7 +16,7 @@ These values are fixed when the output is created. Changing either of them produ
 
 | Parameter | Type | What it fixes |
 | --- | --- | --- |
-| `ISSUING_UTXOS_COUNT` | `u8` | How many assets the spending transaction issues. |
+| `ISSUING_UTXOS_COUNT` | `u8` | How many issuances the factory checks. |
 | `REISSUANCE_FLAGS` | `u64` | One bit per issued asset. A set bit requires a non-zero reissuance token. A clear bit requires a reissuance amount of zero. |
 
 ## Spending paths

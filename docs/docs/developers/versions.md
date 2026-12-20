@@ -13,7 +13,7 @@ These are the versions the repository is built and tested with. [Build](./build.
 | sqlx-cli | 0.8.0, with the `rustls` and `postgres` features and the default features turned off. |
 | Node.js | 20.19.0 or newer, for the web app and this site. |
 | pnpm | 10, for the web app. pnpm 11 and newer stop its `pnpm install` with `ERR_PNPM_IGNORED_BUILDS`. This site pins 12.8.1. |
-| wasm-pack | Any recent version, to build LWK for the web app. The build also needs `rustup` and a `clang` that targets WebAssembly. On macOS that is `brew install llvm`. |
+| wasm-pack | Any recent version, to build LWK for the web app. The build also needs `rustup` and a `clang` that targets WebAssembly. On macOS that is `brew install llvm`, on Debian and Ubuntu `apt install clang llvm`. |
 | PostgreSQL | 16 in both compose files and in CI. The indexer runs on 14 or newer. |
 | nginx | 1.27, in the root compose file and in the web image. |
 
