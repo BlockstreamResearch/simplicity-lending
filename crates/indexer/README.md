@@ -404,4 +404,4 @@ Overview sums use remaining state (`collateral_remaining`, `current_debt`) acros
 
 | Method | Endpoint | Description | Params / Body |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/vaults/protocol-fee` | Paginated unspent, finalized `protocol_fee` vaults for the asset, sorted by `amount` descending | `principal_asset` (query param, hex) |
+| `GET` | `/vaults/protocol-fee` | Unspent, finalized `protocol_fee` vaults for the asset in vault id order, paginated by cursor: pass the response `next_cursor` as `after` until it is `null` | `principal_asset` (query param, hex); `limit` (default 50, max 100); `after` (optional) |
