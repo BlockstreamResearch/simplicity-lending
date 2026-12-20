@@ -1999,7 +1999,13 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     assert_eq!(first_page_items[0]["offer_id"], offer_small_id.to_string());
     let cursor = first_page["next_cursor"].as_i64().expect("next cursor");
 
-    // A larger vault indexed between two page requests must not shift the next page.
+    // Vaults added or spent between two page requests must not shift the next page.
+    sqlx::query(
+        "UPDATE offer_vaults SET spent_txid = txid, spent_at_height = 501 WHERE offer_id = $1",
+    )
+    .bind(offer_small_id)
+    .execute(&pool)
+    .await?;
     let mut offer_new = vault_tracking::trackable_offer_model(7, factory_id, 160);
     offer_new.principal_asset_id = principal_asset.clone();
     let offer_new_id = seed_offer_row(&pool, &mut offer_new).await?;
@@ -2011,8 +2017,8 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
 
     let second_page = get_json(&http, format!("{url}&after={cursor}")).await?;
 
-    assert_eq!(second_page["total_count"], 3);
-    assert_eq!(second_page["total_amount"], "3200");
+    assert_eq!(second_page["total_count"], 2);
+    assert_eq!(second_page["total_amount"], "2900");
     let second_page_items = second_page["items"].as_array().expect("items array");
     assert_eq!(second_page_items.len(), 2);
     assert_eq!(second_page_items[0]["offer_id"], offer_big_id.to_string());
