@@ -1,49 +1,35 @@
-# Lending Harvester
+# lending-harvester
 
-Collects protocol fees from finalized offer vaults (via the indexer) into a single fee collector UTXO, and withdraws the accumulated fees to a given address.
+The harvester queries the [indexer API](../indexer/README.md) for finalized protocol fee vaults and combines their fees into one collector UTXO. The collector's configured public key determines who can withdraw the fees.
 
 ## Setup
 
-Create and fill in `.env` (see `.env.example`):
+[Build the contracts](../contracts/README.md#build) and start the indexer and API. From `crates/harvester/`, copy [the example](.env.example) and set the variables for the commands you use.
 
-```
-HARVESTER_HARVEST__MNEMONIC=             (wallet holding the protocol-fee keeper asset and paying harvest tx fees)
-HARVESTER_WITHDRAW__MNEMONIC=            (wallet signing withdrawals; its key must match the withdraw pubkey)
-HARVESTER_COLLECTOR__WITHDRAW_PUBKEY=    (x-only pubkey (hex) allowed to withdraw)
-HARVESTER_WITHDRAW__DESTINATION_ADDRESS= (Liquid address receiving fees)
+```bash
+cp .env.example .env
 ```
 
-Edit `configuration/base.yaml` if needed. A harvest pass does nothing until at least `harvest.min_vaults_per_tx` (default 5) vaults can be collected.
+- Both operations use `HARVESTER_COLLECTOR__WITHDRAW_PUBKEY`, the hex-encoded x-only withdrawal public key.
+- For harvesting, set `HARVESTER_HARVEST__MNEMONIC` for the wallet holding the protocol fee keeper asset.
+- For withdrawals, set `HARVESTER_WITHDRAW__MNEMONIC` for the matching key and `HARVESTER_WITHDRAW__DESTINATION_ADDRESS` for the recipient. The `--to` option overrides the address.
+
+Each wallet pays its own transaction fees. Keep the same `state.json` across runs and withdrawals. It tracks the collector output and pending transactions. Set `HARVESTER_STATE_PATH` to store it elsewhere.
 
 ## Run
 
-Run the indexer first.
-
-Scheduled harvest loop:
+[The default configuration](configuration/base.yaml) uses Liquid testnet and the API at `http://127.0.0.1:8000`. Each pass collects from 5 to 25 eligible vaults in one transaction and skips the batch if fewer than 5 qualify.
 
 ```bash
-cargo run --release -- run
+cargo run --release -- run       # Harvest immediately and repeat every 24 hours
+cargo run --release -- harvest   # Run one pass
+cargo run --release -- withdraw  # Withdraw the collector balance
 ```
-
-Single harvest pass:
-
-```bash
-cargo run --release -- harvest
-```
-
-Withdraw from the fee collector (destination from `.env`, or override with `--to`):
-
-```bash
-cargo run --release -- withdraw
-cargo run --release -- withdraw --to <ADDRESS>
-```
-
-Harvester state is kept in `state.json` (`HARVESTER_STATE_PATH`).
 
 ## Tests
 
-Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. Each test runs on its own regtest and creates its own database with the indexer migrations (`#[sqlx::test]`), so the role needs the `CREATEDB` privilege; the database in `DATABASE_URL` is left untouched. Then run:
+Only the integration tests need PostgreSQL. Set `DATABASE_URL` to use a role with `CREATEDB` and put `elementsd` and `electrs` on `PATH`. Each test starts its own regtest network and database.
 
 ```bash
-cargo test -p lending-harvester
+cargo test -p lending-harvester -- --test-threads 4
 ```
