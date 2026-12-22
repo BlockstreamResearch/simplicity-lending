@@ -50,11 +50,11 @@ pub struct LendingOffer {
 
 impl LendingOffer {
     /// Output indexes in a canonical offer creation tx:
-    /// borrower NFT @2, lender NFT @3, metadata @4, pending offer @5.
-    pub const CREATION_BORROWER_NFT_OUTPUT_INDEX: usize = 2;
-    pub const CREATION_LENDER_NFT_OUTPUT_INDEX: usize = 3;
-    pub const CREATION_METADATA_OUTPUT_INDEX: usize = 4;
-    pub const CREATION_PENDING_OFFER_OUTPUT_INDEX: usize = 5;
+    /// borrower NFT @0, lender NFT @1, metadata @2, pending offer @3.
+    pub const CREATION_BORROWER_NFT_OUTPUT_INDEX: usize = 0;
+    pub const CREATION_LENDER_NFT_OUTPUT_INDEX: usize = 1;
+    pub const CREATION_METADATA_OUTPUT_INDEX: usize = 2;
+    pub const CREATION_PENDING_OFFER_OUTPUT_INDEX: usize = 3;
 
     /// Acceptance and cancellation spend the pending offer from input 0.
     pub const PENDING_OFFER_SPEND_INPUT_INDEX: u32 = 0;

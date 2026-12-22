@@ -225,8 +225,8 @@ impl LendingOffer {
             protocol_fee_rate: creation_metadata.protocol_fee_rate,
         };
 
-        // Such an offer can never be accepted, so it is not a lending offer worth tracking.
-        if !offer_parameters.has_valid_protocol_fee_rate() {
+        // Such an offer can never complete, so it is not a lending offer worth tracking.
+        if !offer_parameters.is_viable() {
             return None;
         }
 
@@ -735,8 +735,9 @@ fn explicit_output_amount(tx: &Transaction, vout: u32) -> Option<u64> {
 mod tests {
     use super::{LendingOfferCreation, LendingOfferTxKind, LendingOfferUtxoKind};
     use crate::programs::asset_auth_vault::AssetAuthVault;
+    use crate::programs::lending::metadata::LendingOfferCreationMetadata;
     use crate::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
-    use crate::programs::program::{MetadataProgram, SimplexProgram};
+    use crate::programs::program::{CreationMetadata, MetadataProgram, SimplexProgram};
     use crate::programs::script_auth::ScriptAuth;
     use simplex::elements::ElementsNetwork;
     use simplex::simplicityhl::elements::{
@@ -1127,15 +1128,13 @@ mod tests {
         }
     }
 
-    /// Canonical creation outputs: factory auth NFT @0, factory program @1, borrower NFT @2,
-    /// ScriptAuth-locked lender NFT @3, metadata @4, pending offer @5.
+    /// Canonical creation outputs: borrower NFT @0, ScriptAuth-locked lender NFT @1, metadata @2,
+    /// pending offer @3.
     fn creation_outputs(params: &LendingOfferParameters) -> Vec<TxOut> {
         let pending = LendingOffer::new_pending(*params);
         let lender_nft_auth = ScriptAuth::from_simplex_program(&pending);
 
         vec![
-            explicit_output(asset(9), 1, script(&[0x51])),
-            explicit_output(asset(10), 1, script(&[0x52])),
             explicit_output(params.borrower_nft_asset_id, 1, script(&[0x53])),
             explicit_output(
                 params.lender_nft_asset_id,
@@ -1181,16 +1180,16 @@ mod tests {
         let creation = try_parse_creation(&params, creation_outputs(&params)).expect("creation");
 
         assert_eq!(*creation.offer.get_parameters(), params);
-        assert_eq!(creation.pending_offer_vout, 5);
-        assert_eq!(creation.borrower_nft_vout, 2);
-        assert_eq!(creation.lender_nft_vout, 3);
+        assert_eq!(creation.pending_offer_vout, 3);
+        assert_eq!(creation.borrower_nft_vout, 0);
+        assert_eq!(creation.lender_nft_vout, 1);
     }
 
     #[test]
     fn try_from_tx_rejects_twin_pending_offer_outputs() {
         let params = creation_params();
         let mut outputs = creation_outputs(&params);
-        outputs.push(outputs[5].clone());
+        outputs.push(outputs[3].clone());
 
         assert!(try_parse_creation(&params, outputs).is_none());
     }
@@ -1200,7 +1199,7 @@ mod tests {
         let params = creation_params();
         let pending = LendingOffer::new_pending(params);
         let mut outputs = creation_outputs(&params);
-        outputs[5] = explicit_output(
+        outputs[3] = explicit_output(
             params.collateral_asset_id,
             params.offer_parameters.collateral_amount,
             script(&[0x54]),
@@ -1226,6 +1225,69 @@ mod tests {
         ));
 
         assert!(try_parse_creation(&params, outputs).is_none());
+    }
+
+    #[test]
+    fn try_from_tx_rejects_creation_outputs_after_other_outputs() {
+        let params = creation_params();
+        let mut outputs = creation_outputs(&params);
+        outputs.splice(
+            0..0,
+            [
+                explicit_output(asset(9), 1, script(&[0x51])),
+                explicit_output(asset(9), 1, script(&[0x52])),
+            ],
+        );
+
+        assert!(try_parse_creation(&params, outputs).is_none());
+    }
+
+    /// The rest of the transaction matches the terms, so only the terms can be refused.
+    #[test]
+    fn try_from_tx_rejects_terms_that_can_never_complete() {
+        let params = creation_params();
+        let terms = params.offer_parameters;
+
+        for offer_parameters in [
+            OfferParameters {
+                principal_amount: 0,
+                ..terms
+            },
+            OfferParameters {
+                loan_expiration_time: u32::MAX,
+                ..terms
+            },
+        ] {
+            let params = LendingOfferParameters {
+                offer_parameters,
+                ..params
+            };
+
+            assert!(
+                try_parse_creation(&params, creation_outputs(&params)).is_none(),
+                "{offer_parameters:?}"
+            );
+        }
+    }
+
+    /// No offer can be built on such terms, so only the metadata holds them.
+    #[test]
+    fn try_from_tx_rejects_overflowing_debt_without_panicking() {
+        let params = creation_params();
+        let metadata_index = LendingOffer::CREATION_METADATA_OUTPUT_INDEX;
+
+        for principal_interest_rate in [1, u16::MAX] {
+            let metadata = LendingOfferCreationMetadata {
+                principal_amount: u64::MAX,
+                principal_interest_rate,
+                ..LendingOffer::new_pending(params).build_metadata()
+            };
+
+            let mut outputs = creation_outputs(&params);
+            outputs[metadata_index].script_pubkey = Script::new_op_return(&metadata.encode());
+
+            assert!(try_parse_creation(&params, outputs).is_none());
+        }
     }
 
     fn hidden_amount() -> confidential::Value {
