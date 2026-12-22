@@ -8,7 +8,6 @@ To use the `lending-contracts` crate, the [`simplex`](https://github.com/Blockst
 
 ```bash
 curl -L https://smplx.simplicity-lang.org | bash
-export PATH="${XDG_CONFIG_HOME:-$HOME}/.simplex/bin:$PATH"
 simplexup --install 0.4.0
 ```
 

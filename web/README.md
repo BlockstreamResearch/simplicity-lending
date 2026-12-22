@@ -1,27 +1,26 @@
 # Simplicity Lending Web
 
-V2 frontend for the Simplicity Lending protocol.
+V2 frontend scaffold for the Simplicity Lending protocol.
 
 ## Prerequisites
 
 - Node.js 20.19+
-- pnpm 10.x
+- pnpm 10+
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` for Liquid mainnet. For the default local indexer, copy `.env.liquidtestnet` instead and remove `VITE_GA_MEASUREMENT_ID` from the copy.
+Copy `.env.example` to `.env` and adjust as needed.
 
 - `VITE_API_URL` - Base URL for the indexer API.
 - `VITE_ESPLORA_BASE_URL` - Base URL for Esplora.
 - `VITE_NETWORK` - Network name (`liquid`, `liquidtestnet`, `regtest`).
-- `VITE_WATERFALLS_URL` and `VITE_WATERFALLS_RECIPIENT` - Waterfalls server URL and recipient for the selected network.
 
 ## Stack
 
 - Vite + React + TypeScript
-- Tailwind CSS v4
+- Tailwind CSS v4 (token-ready theme scaffold)
 - HeroUI (`@heroui/react`)
-- React Router v7
+- React Router v7 (protected route stub)
 - React Query v5
 - Zod v3
 - ESLint + Prettier
@@ -70,13 +69,13 @@ pnpm add-icon <icon-name> "<svg>...</svg>"
 Example:
 
 ```bash
-pnpm add-icon sample-circle '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="black"/></svg>'
+pnpm add-icon coins "<svg viewBox='0 0 24 24'>...</svg>"
 ```
 
 Notes:
 
 - If SVG content is omitted, the script reads SVG from your clipboard.
-- The generated component is normalized to use `currentColor` and saved as `<Name>Icon.tsx` (e.g. `SampleCircleIcon.tsx`).
+- The generated component is normalized to use `currentColor` and saved as `<name>-icon.tsx`.
 
 ## Lint
 

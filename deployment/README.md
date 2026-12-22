@@ -23,9 +23,6 @@ rebuilding or rendering config files.
 
 ## Quick Start
 
-> [!WARNING]
-> `Dockerfile.web` copies all of `deployment/configs` into the web image. Before building with real credentials, exclude `deployment/configs/compose.env` in the root `.dockerignore`.
-
 From `deployment/`:
 
 ```bash

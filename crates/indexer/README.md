@@ -19,7 +19,7 @@ The indexer consists of two core components: the Indexing Engine (background wor
 #### Background Worker Responsibilities
 
 The background worker continuously monitors the Liquid Network to ensure the database remains synchronized with the blockchain state. Its primary duties include:
-1. Identifying transactions that initialize new lending offers through issuance factories.
+1. Identifying transactions that initialize new lending offers.
 2. Tracking UTXOs belonging to pending and active offers to trigger status updates (e.g., transitions from `Active` to `Repaid` or `Liquidated`).
 3. Monitoring the movement of `Borrower` and `Lender` NFTs to maintain up-to-date information on current offer participants.
 
@@ -44,7 +44,7 @@ To identify new offers, the engine applies the following checks:
 
 #### Chain Reorganizations
 
-The indexer can roll back only the last indexed block. It keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
+Liquid can replace its most recent block, never an older one. The indexer keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
 
 When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer and factory state saved before `N` changed it (`offer_state_snapshots`, `factory_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up. A factory keeps its id because it is derived from the creation txid.
 
@@ -116,7 +116,7 @@ Run the following from the **indexer crate root** (`crates/indexer`). Make sure 
 chmod +x scripts/init_db.sh
 ./scripts/init_db.sh
 ```
-If you already have a database running, the script connects using `APP_USER`, `APP_USER_PWD`, `APP_DB_NAME` and `POSTGRES_PORT`. To skip Docker, the role (default `app`) must already exist and have `CREATEDB`.
+If you already have a database running and want to skip Docker, use:
 ```bash
 SKIP_DOCKER=true ./scripts/init_db.sh
 ```
@@ -168,13 +168,13 @@ Ensure the Postgres server from `DATABASE_URL` is running, then run:
 cargo test -p lending-indexer
 ```
 
-Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel. SQLx tracks test databases in the `_sqlx_test` schema of the database named by `DATABASE_URL`. The user needs the `CREATEDB` privilege.
+Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel and never touch the database `DATABASE_URL` names. The user needs the `CREATEDB` privilege.
 
 ### SQLx Offline Mode
 
 To build the project or run checks without a live database (e.g., in CI/CD), use the `.sqlx` metadata.
 
-Prepare metadata from the repository root with `DATABASE_URL` exported for a migrated database:
+Prepare metadata:
 ```bash
 cargo sqlx prepare --workspace -- --all-targets
 ```

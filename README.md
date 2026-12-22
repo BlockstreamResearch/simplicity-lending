@@ -47,7 +47,7 @@ From repo root:
 
 To run the **demo frontend** (web app for borrowers and lenders), you need the **Indexer** API running. The web app talks to it to list and manage offers.
 
-The standalone API lacks CORS headers and the price endpoint. For the web app, [proxy a deployed backend](docs/docs/developers/local-setup.md#web-app) or use the [Docker setup](#through-docker) on port 8000 instead of starting the API in step 1.
+For the web app, use the [Docker setup](#through-docker) or a [deployed backend](docs/docs/developers/local-setup.md#web-app) instead of the standalone API.
 
 **Quick start (from repo root):**
 
