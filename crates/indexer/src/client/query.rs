@@ -1,5 +1,3 @@
-use uuid::Uuid;
-
 use crate::models::{OfferStatus, ParticipantType};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +43,6 @@ pub struct OfferListParams {
     pub status: Vec<OfferStatus>,
     pub collateral_asset: Option<String>,
     pub principal_asset: Option<String>,
-    pub factory_id: Option<Uuid>,
     pub exclude_participant_script: Option<String>,
     pub exclude_participant_role: Option<ParticipantType>,
     pub not_expired: bool,
@@ -72,11 +69,6 @@ impl OfferListParams {
 
     pub fn with_principal_asset(mut self, principal_asset: impl Into<String>) -> Self {
         self.principal_asset = Some(principal_asset.into());
-        self
-    }
-
-    pub fn with_factory_id(mut self, factory_id: Uuid) -> Self {
-        self.factory_id = Some(factory_id);
         self
     }
 
@@ -130,10 +122,6 @@ impl OfferListParams {
 
         if let Some(principal_asset) = &self.principal_asset {
             pairs.push(("principal_asset", principal_asset.clone()));
-        }
-
-        if let Some(factory_id) = self.factory_id {
-            pairs.push(("factory_id", factory_id.to_string()));
         }
 
         if let Some(script) = &self.exclude_participant_script {

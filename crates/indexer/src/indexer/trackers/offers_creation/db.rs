@@ -15,10 +15,10 @@ pub async fn insert_offer(
     let row = sqlx::query!(
         r#"
         WITH reservation AS (
-            DELETE FROM offer_id_reservations WHERE created_at_txid = $16 RETURNING offer_id
+            DELETE FROM offer_id_reservations WHERE created_at_txid = $15 RETURNING offer_id
         )
         INSERT INTO offers (
-            id, issuance_factory_id, collateral_asset_id, principal_asset_id,
+            id, collateral_asset_id, principal_asset_id,
             borrower_nft_asset_id, lender_nft_asset_id, protocol_fee_keeper_asset_id,
             collateral_amount, principal_amount, current_debt, collateral_remaining,
             interest_rate, protocol_fee_rate, loan_expiration_time, updated_at_height,
@@ -28,12 +28,11 @@ pub async fn insert_offer(
                 (SELECT offer_id FROM reservation),
                 nextval(pg_get_serial_sequence('offers', 'id'))
             ),
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
         )
         ON CONFLICT (created_at_txid) DO NOTHING
         RETURNING id
         "#,
-        offer.issuance_factory_id,
         offer.collateral_asset_id,
         offer.principal_asset_id,
         offer.borrower_nft_asset_id,

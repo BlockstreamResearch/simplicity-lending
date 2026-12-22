@@ -68,7 +68,6 @@ pub async fn fetch_overview(db: &PgPool) -> Result<OffersOverview, sqlx::Error> 
         status = ?query.status,
         collateral_asset = ?query.collateral_asset,
         principal_asset = ?query.principal_asset,
-        factory_id = ?query.factory_id,
         sort_by = ?query.sort_by,
         sort_dir = ?query.sort_dir,
     )
@@ -89,7 +88,6 @@ async fn fetch_offer_model_by_id(
         r#"
         SELECT
             id,
-            issuance_factory_id,
             current_status AS "current_status: OfferStatus",
             collateral_asset_id,
             principal_asset_id,

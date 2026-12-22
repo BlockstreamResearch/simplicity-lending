@@ -128,7 +128,7 @@ async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoi
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
 
-    let factory = create_active_factory(&session, &pool).await?;
+    create_active_factory(&session, &pool).await?;
 
     let mut offer_creation = create_and_broadcast_offer(
         &session,
@@ -140,7 +140,7 @@ async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoi
     )
     .await?;
     offer_creation.pending_offer_vout += 1_000;
-    let offer_id = seed_pending_offer(&pool, factory.id, &offer_creation).await?;
+    let offer_id = seed_pending_offer(&pool, &offer_creation).await?;
 
     let result = session.cancel_offer(&offer_id.to_string()).await;
 

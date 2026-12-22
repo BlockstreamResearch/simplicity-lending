@@ -36,29 +36,18 @@ pub const TRACKABLE_PROTOCOL_FEE_RATE: u16 = 1_000;
 pub const ALLOWED_PROTOCOL_FEE_RATES: [u16; 2] = [0, TRACKABLE_PROTOCOL_FEE_RATE];
 
 /// Offer parameters large enough to produce non-zero protocol fees and meaningful vault splits.
-pub fn trackable_offer_model(
-    txid_seed: i64,
-    issuance_factory_id: Uuid,
-    created_at_height: i64,
-) -> OfferModel {
-    trackable_offer_model_with_fee_rate(
-        txid_seed,
-        issuance_factory_id,
-        created_at_height,
-        TRACKABLE_PROTOCOL_FEE_RATE,
-    )
+pub fn trackable_offer_model(txid_seed: i64, created_at_height: i64) -> OfferModel {
+    trackable_offer_model_with_fee_rate(txid_seed, created_at_height, TRACKABLE_PROTOCOL_FEE_RATE)
 }
 
 pub fn trackable_offer_model_with_fee_rate(
     txid_seed: i64,
-    issuance_factory_id: Uuid,
     created_at_height: i64,
     protocol_fee_rate: u16,
 ) -> OfferModel {
     let total_debt = 11_000_i64;
     OfferModel {
         id: 0,
-        issuance_factory_id,
         collateral_asset_id: vec![1; 32],
         principal_asset_id: vec![2; 32],
         borrower_nft_asset_id: vec![7; 32],
@@ -87,13 +76,11 @@ pub async fn seed_minimal_factory(pool: &PgPool) -> anyhow::Result<Uuid> {
 
 pub async fn seed_trackable_active_offer(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     created_at_height: i64,
 ) -> anyhow::Result<(i64, OutPoint, OfferModel)> {
     seed_trackable_active_offer_with_fee_rate(
         pool,
-        factory_id,
         txid_seed,
         created_at_height,
         TRACKABLE_PROTOCOL_FEE_RATE,
@@ -103,17 +90,12 @@ pub async fn seed_trackable_active_offer(
 
 pub async fn seed_trackable_active_offer_with_fee_rate(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     created_at_height: i64,
     protocol_fee_rate: u16,
 ) -> anyhow::Result<(i64, OutPoint, OfferModel)> {
-    let mut offer = trackable_offer_model_with_fee_rate(
-        txid_seed,
-        factory_id,
-        created_at_height,
-        protocol_fee_rate,
-    );
+    let mut offer =
+        trackable_offer_model_with_fee_rate(txid_seed, created_at_height, protocol_fee_rate);
     let offer_id = seed_offer_row(pool, &mut offer).await?;
     let active_outpoint = outpoint_from_offer_id(txid_seed, 0);
     seed_offer_utxo_row(
@@ -711,12 +693,8 @@ pub async fn seed_offer_vault_row(pool: &PgPool, vault: &OfferVaultModel) -> any
     Ok(())
 }
 
-pub fn repaid_offer_model(
-    txid_seed: i64,
-    issuance_factory_id: Uuid,
-    created_at_height: i64,
-) -> OfferModel {
-    let mut offer = trackable_offer_model(txid_seed, issuance_factory_id, created_at_height);
+pub fn repaid_offer_model(txid_seed: i64, created_at_height: i64) -> OfferModel {
+    let mut offer = trackable_offer_model(txid_seed, created_at_height);
     offer.current_status = OfferStatus::Repaid;
     offer.current_debt = 0;
     offer.collateral_remaining = 0;
@@ -753,7 +731,7 @@ mod tests {
 
     #[test]
     fn trackable_offer_total_debt_matches_contract_math() {
-        let offer = trackable_offer_model(1, Uuid::new_v4(), 100);
+        let offer = trackable_offer_model(1, 100);
         let params = offer_lending_params(&offer).expect("params");
         assert_eq!(
             params.offer_parameters.get_total_amount_to_repay(),

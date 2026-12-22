@@ -92,8 +92,7 @@ async fn seed_factory_with_utxos(pool: &PgPool, txid_byte: u8) -> anyhow::Result
 
 #[sqlx::test]
 async fn offer_acceptance_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, pending_outpoint) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, pending_outpoint) = seed_pending_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
 
@@ -108,8 +107,7 @@ async fn offer_acceptance_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn offer_cancellation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, pending_outpoint) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, pending_outpoint) = seed_pending_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
 
@@ -124,8 +122,7 @@ async fn offer_cancellation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn participant_nft_move_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, _) = seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (offer_id, _) = seed_pending_offer(&pool, 1, SEED_HEIGHT).await?;
     let borrower_outpoint = outpoint_with_txid_byte(0x31, 0);
     seed_participant_utxo_row(
         &pool,
@@ -152,9 +149,7 @@ async fn participant_nft_move_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn first_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
 
@@ -166,9 +161,8 @@ async fn first_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> 
 
 #[sqlx::test]
 async fn second_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+        seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let (first, debt_after_first) =
@@ -202,9 +196,7 @@ async fn second_partial_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()>
 
 #[sqlx::test]
 async fn full_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
 
@@ -215,9 +207,8 @@ async fn full_repayment_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn liquidation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+        seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let (repayment, _) =
@@ -247,9 +238,8 @@ async fn liquidation_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn vault_withdraw_part_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+        seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let (repayment, _) =
@@ -294,9 +284,7 @@ fn lender_claim_tx(
 
 #[sqlx::test]
 async fn lender_claim_rolls_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let repayment = build_full_repayment_tx(active_outpoint, &offer)?;
@@ -308,9 +296,7 @@ async fn lender_claim_rolls_back(pool: PgPool) -> anyhow::Result<()> {
 
 #[sqlx::test]
 async fn repayment_and_claim_in_one_block_roll_back(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
 
@@ -383,7 +369,7 @@ async fn entities_created_in_the_block_are_removed(pool: PgPool) -> anyhow::Resu
 
     let creation_txid = Txid::from_byte_array([0x51; 32]);
     let factory_id = Uuid::new_v4();
-    let mut offer = offer_model(1, factory_id, BLOCK as i64);
+    let mut offer = offer_model(1, BLOCK as i64);
     let mut sql_tx = pool.begin().await?;
 
     insert_factory(

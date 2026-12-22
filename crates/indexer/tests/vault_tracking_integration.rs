@@ -10,7 +10,7 @@ use common::vault_tracking::{
     count_offer_vault_withdrawals, count_unspent_utxos_of_type, count_vault_rows_of_type,
     explicit_output, fetch_active_vault_rows, fetch_offer_balances, fetch_offer_status,
     fetch_offer_vault_withdrawals, load_registry, offer_lending_params,
-    process_tx_through_registry, seed_minimal_factory, seed_trackable_active_offer,
+    process_tx_through_registry, seed_trackable_active_offer,
     seed_trackable_active_offer_with_fee_rate, vault_of_type,
 };
 use lending_contracts::programs::program::SimplexProgram;
@@ -20,9 +20,7 @@ use sqlx::PgPool;
 
 #[sqlx::test]
 async fn first_full_repayment_creates_finalized_vaults(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, 100).await?;
 
     let tx = build_full_repayment_tx(active_outpoint, &offer)?;
     let mut registry = load_registry(&pool).await?;
@@ -69,9 +67,7 @@ async fn first_full_repayment_creates_finalized_vaults(pool: PgPool) -> anyhow::
 
 #[sqlx::test]
 async fn second_partial_repayment_supplies_vaults(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 2, 100).await?;
+    let (offer_id, active_outpoint, mut offer) = seed_trackable_active_offer(&pool, 2, 100).await?;
 
     let (first_tx, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -165,9 +161,7 @@ async fn second_partial_repayment_supplies_vaults(pool: PgPool) -> anyhow::Resul
 
 #[sqlx::test]
 async fn lender_vault_withdraw_all_sets_claimed(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 3, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 3, 100).await?;
 
     let repay_tx = build_full_repayment_tx(active_outpoint, &offer)?;
     let repay_txid = repay_tx.txid();
@@ -225,9 +219,7 @@ async fn lender_vault_withdraw_all_sets_claimed(pool: PgPool) -> anyhow::Result<
 async fn lender_vault_withdrawal_on_liquidation_indexes_full_withdrawal(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 20, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 20, 100).await?;
 
     let (repay_tx, _) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -288,9 +280,7 @@ async fn lender_vault_withdrawal_on_liquidation_indexes_full_withdrawal(
 async fn lender_vault_withdrawal_on_liquidation_without_offer_spend_keeps_offer_active(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 20, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 20, 100).await?;
 
     let (repay_tx, _) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -357,9 +347,7 @@ async fn second_partial_repayment_with_junk_at_old_vault_script(
     pool: PgPool,
     junk_vault_type: VaultType,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 2, 100).await?;
+    let (offer_id, active_outpoint, mut offer) = seed_trackable_active_offer(&pool, 2, 100).await?;
 
     let (first_tx, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -443,9 +431,7 @@ async fn second_partial_repayment_ignores_output_at_old_protocol_vault_script(
 
 #[sqlx::test]
 async fn first_partial_repayment_creates_unfinalized_vaults(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 4, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 4, 100).await?;
 
     let (tx, debt_after) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -480,9 +466,7 @@ async fn first_partial_repayment_creates_unfinalized_vaults(pool: PgPool) -> any
 
 #[sqlx::test]
 async fn partial_that_completes_fee_finalizes_protocol_vault(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 5, 100).await?;
+    let (offer_id, active_outpoint, mut offer) = seed_trackable_active_offer(&pool, 5, 100).await?;
 
     let (first_tx, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -553,9 +537,7 @@ async fn partial_that_completes_fee_finalizes_protocol_vault(pool: PgPool) -> an
 
 #[sqlx::test]
 async fn principal_phase_partial_does_not_spend_protocol_vault(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 6, 100).await?;
+    let (offer_id, active_outpoint, mut offer) = seed_trackable_active_offer(&pool, 6, 100).await?;
 
     let (first_tx, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -641,9 +623,7 @@ async fn principal_phase_partial_does_not_spend_protocol_vault(pool: PgPool) -> 
 
 #[sqlx::test]
 async fn full_repayment_after_partials_finalizes_lender_vault(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 7, 100).await?;
+    let (offer_id, active_outpoint, mut offer) = seed_trackable_active_offer(&pool, 7, 100).await?;
 
     let (first_tx, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -731,9 +711,7 @@ async fn full_repayment_after_partials_finalizes_lender_vault(pool: PgPool) -> a
 async fn first_partial_that_covers_full_fee_finalizes_protocol_vault(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 8, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 8, 100).await?;
 
     let params = offer_lending_params(&offer)?;
     let total_fee = params.offer_parameters.get_total_fee();
@@ -760,9 +738,7 @@ async fn first_partial_that_covers_full_fee_finalizes_protocol_vault(
 
 #[sqlx::test]
 async fn lender_vault_withdraw_part_indexes_withdrawal_history(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 9, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 9, 100).await?;
 
     let (tx, _debt_after) =
         build_first_partial_repayment_tx(active_outpoint, &offer, FIRST_PARTIAL_AMOUNT)?;
@@ -828,9 +804,7 @@ async fn lender_vault_withdraw_part_indexes_withdrawal_history(pool: PgPool) -> 
 
 #[sqlx::test]
 async fn protocol_vault_withdraw_all_does_not_claim_offer(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 10, 100).await?;
+    let (offer_id, active_outpoint, offer) = seed_trackable_active_offer(&pool, 10, 100).await?;
 
     let repay_tx = build_full_repayment_tx(active_outpoint, &offer)?;
     let repay_txid = repay_tx.txid();
@@ -884,11 +858,9 @@ async fn protocol_vault_withdraw_all_does_not_claim_offer(pool: PgPool) -> anyho
 
 #[sqlx::test]
 async fn batch_withdraw_of_protocol_vaults_indexes_each_vault(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-
     let mut seeded = Vec::new();
     for txid_seed in [11, 12] {
-        seeded.push(seed_trackable_active_offer(&pool, factory_id, txid_seed, 100).await?);
+        seeded.push(seed_trackable_active_offer(&pool, txid_seed, 100).await?);
     }
 
     let mut registry = load_registry(&pool).await?;
@@ -947,9 +919,8 @@ async fn batch_withdraw_of_protocol_vaults_indexes_each_vault(pool: PgPool) -> a
 
 #[sqlx::test]
 async fn zero_protocol_fee_offer_tracks_only_lender_vault(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer_with_fee_rate(&pool, factory_id, 30, 100, 0).await?;
+        seed_trackable_active_offer_with_fee_rate(&pool, 30, 100, 0).await?;
     let mut registry = load_registry(&pool).await?;
 
     let (first_tx, debt_after_first) =
@@ -1046,9 +1017,8 @@ async fn zero_protocol_fee_offer_tracks_only_lender_vault(pool: PgPool) -> anyho
 async fn zero_protocol_fee_full_repayment_creates_only_lender_vault(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
-        seed_trackable_active_offer_with_fee_rate(&pool, factory_id, 31, 100, 0).await?;
+        seed_trackable_active_offer_with_fee_rate(&pool, 31, 100, 0).await?;
 
     let tx = build_full_repayment_tx(active_outpoint, &offer)?;
     let mut registry = load_registry(&pool).await?;
@@ -1078,9 +1048,8 @@ async fn protocol_fee_vault_is_created_by_first_repayment_with_protocol_share(
 ) -> anyhow::Result<()> {
     const INSTALLMENT: u64 = 5;
 
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 32, 100).await?;
+        seed_trackable_active_offer(&pool, 32, 100).await?;
     let mut registry = load_registry(&pool).await?;
 
     // floor(5 * 10%) = 0: nothing for the protocol, so only the lender vault is created.

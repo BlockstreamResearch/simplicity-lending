@@ -38,4 +38,3 @@ anyhow = "1"
 smplx-std = { workspace = true, features = ["test"] }
 sqlx = { version = "0.8.3", features = ["postgres", "runtime-tokio-rustls", "migrate", "macros"] }
 tempfile = "3"
-uuid = { version = "1", features = ["v4"] }

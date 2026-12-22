@@ -2,7 +2,6 @@ use std::str::FromStr;
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 use simplex::elements::ElementsNetwork;
@@ -77,7 +76,6 @@ impl OfferStatus {
 #[derive(Debug, sqlx::FromRow)]
 pub struct OfferModel {
     pub id: i64,
-    pub issuance_factory_id: Uuid,
     pub collateral_asset_id: Vec<u8>,
     pub principal_asset_id: Vec<u8>,
     pub borrower_nft_asset_id: Vec<u8>,
@@ -97,12 +95,7 @@ pub struct OfferModel {
 }
 
 impl OfferModel {
-    pub fn new(
-        offer_parameters: &LendingOfferParameters,
-        factory_id: Uuid,
-        block_height: u64,
-        txid: Txid,
-    ) -> Self {
+    pub fn new(offer_parameters: &LendingOfferParameters, block_height: u64, txid: Txid) -> Self {
         let collateral_amount = offer_parameters.offer_parameters.collateral_amount as i64;
         let current_debt = offer_parameters
             .offer_parameters
@@ -110,7 +103,6 @@ impl OfferModel {
 
         Self {
             id: 0,
-            issuance_factory_id: factory_id,
             collateral_asset_id: offer_parameters
                 .collateral_asset_id
                 .to_byte_array()
@@ -210,7 +202,6 @@ impl OfferModel {
 #[derive(Debug, sqlx::FromRow)]
 pub struct OfferModelShort {
     pub id: i64,
-    pub issuance_factory_id: Uuid,
     pub collateral_asset_id: Vec<u8>,
     pub principal_asset_id: Vec<u8>,
     pub collateral_amount: i64,
@@ -232,7 +223,6 @@ mod tests {
     use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
     use simplex::elements::ElementsNetwork;
     use simplex::simplicityhl::elements::{AssetId, Txid};
-    use uuid::Uuid;
 
     fn make_offer_params() -> LendingOfferParameters {
         LendingOfferParameters {
@@ -256,12 +246,10 @@ mod tests {
     fn offer_model_new_maps_all_fields_from_offer_parameters() {
         let params = make_offer_params();
         let block_height = 777_u64;
-        let factory_id = Uuid::new_v4();
         let txid = Txid::from_byte_array([10_u8; 32]);
 
-        let model = OfferModel::new(&params, factory_id, block_height, txid);
+        let model = OfferModel::new(&params, block_height, txid);
 
-        assert_eq!(model.issuance_factory_id, factory_id);
         assert_eq!(
             model.collateral_asset_id,
             params.collateral_asset_id.to_byte_array().to_vec()
@@ -300,7 +288,7 @@ mod tests {
 
         let params = make_offer_params();
         let debt = params.offer_parameters.get_total_amount_to_repay();
-        let mut model = OfferModel::new(&params, Uuid::nil(), 0, Txid::from_byte_array([0u8; 32]));
+        let mut model = OfferModel::new(&params, 0, Txid::from_byte_array([0u8; 32]));
         model.current_debt = debt as i64;
 
         let from_model = model

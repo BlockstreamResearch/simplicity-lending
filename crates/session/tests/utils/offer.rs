@@ -18,7 +18,6 @@ use lending_indexer::models::{
 use lending_session::{AcceptOfferTx, CreateOfferParams, OfferParameters, Session};
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use super::factory::{
     IndexedFactoryState, create_active_factory, sync_factory_after_offer_creation,
@@ -66,9 +65,9 @@ pub async fn setup_pending_offer(
     pool: &PgPool,
     params: CreateOfferParams,
 ) -> anyhow::Result<(i64, OfferCreation)> {
-    let factory = create_active_factory(session, pool).await?;
+    create_active_factory(session, pool).await?;
     let offer_creation = create_and_broadcast_offer(session, params).await?;
-    let offer_id = seed_pending_offer(pool, factory.id, &offer_creation).await?;
+    let offer_id = seed_pending_offer(pool, &offer_creation).await?;
 
     Ok((offer_id, offer_creation))
 }
@@ -87,7 +86,7 @@ pub async fn setup_pending_offer_with_existing_factory(
     .await?;
     sync_factory_after_offer_creation(borrower, pool, factory, offer_creation.creation_txid)
         .await?;
-    let offer_id = seed_pending_offer(pool, factory.id, &offer_creation).await?;
+    let offer_id = seed_pending_offer(pool, &offer_creation).await?;
     Ok((offer_id, offer_creation))
 }
 
@@ -144,18 +143,9 @@ pub async fn create_and_broadcast_offer(
     })
 }
 
-pub async fn seed_pending_offer(
-    pool: &PgPool,
-    factory_id: Uuid,
-    offer: &OfferCreation,
-) -> anyhow::Result<i64> {
+pub async fn seed_pending_offer(pool: &PgPool, offer: &OfferCreation) -> anyhow::Result<i64> {
     let block_height = 100_u64;
-    let offer_model = OfferModel::new(
-        &offer.parameters,
-        factory_id,
-        block_height,
-        offer.creation_txid,
-    );
+    let offer_model = OfferModel::new(&offer.parameters, block_height, offer.creation_txid);
     let creation_txid = offer.creation_txid.as_byte_array().to_vec();
 
     let mut sql_tx = pool.begin().await?;

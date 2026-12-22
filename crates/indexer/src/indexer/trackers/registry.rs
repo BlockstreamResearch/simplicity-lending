@@ -110,8 +110,7 @@ impl TrackerRegistry {
         tx: &Transaction,
         block_height: u64,
     ) -> anyhow::Result<()> {
-        let factory_effect = self
-            .factories
+        self.factories
             .process_tx_spends(sql_tx, tx, block_height)
             .await?;
         self.factory_auths
@@ -144,13 +143,12 @@ impl TrackerRegistry {
             )
             .await?;
 
-        if !offer_spent && let Some(factory_id) = factory_effect.issuance_factory_id() {
+        if !offer_spent {
             self.creations
                 .process_creation_tx(
                     sql_tx,
                     tx,
                     block_height,
-                    factory_id,
                     &mut self.offers,
                     &mut self.participants,
                     &mut self.registrations,

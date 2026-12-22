@@ -1,13 +1,10 @@
 use anyhow::Context;
 use lending_contracts::programs::asset_auth_vault::AssetAuthVault;
-use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
-use lending_indexer::indexer::{
-    insert_factory, insert_offer, insert_offer_vault, update_offer_status,
-};
-use lending_indexer::models::{FactoryModel, OfferModel, OfferStatus, OfferVaultModel, VaultType};
+use lending_indexer::indexer::{insert_offer, insert_offer_vault, update_offer_status};
+use lending_indexer::models::{OfferModel, OfferStatus, OfferVaultModel, VaultType};
 use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Script, Txid};
 
@@ -106,16 +103,6 @@ impl TestEnv {
         let height = self.context.get_default_provider().fetch_tip_height()?;
 
         let mut sql_tx = self.pool.begin().await?;
-        let factory_id = match self.factory_id.get() {
-            Some(&id) => id,
-            None => {
-                let factory = dummy_factory(network);
-                insert_factory(&mut sql_tx, &factory)
-                    .await?
-                    .context("factory insert returned no id")?;
-                factory.id
-            }
-        };
 
         let mut seeded = Vec::with_capacity(prepared.len());
         for vault in prepared {
@@ -139,8 +126,7 @@ impl TestEnv {
                 }
             };
 
-            let mut offer =
-                OfferModel::new(&vault.params, factory_id, u64::from(height), random_txid());
+            let mut offer = OfferModel::new(&vault.params, u64::from(height), random_txid());
             offer.current_debt = 0;
             let offer_id = insert_offer(&mut sql_tx, &offer)
                 .await?
@@ -181,7 +167,6 @@ impl TestEnv {
         }
         sql_tx.commit().await?;
 
-        let _ = self.factory_id.set(factory_id);
         self.indexed_height.set(u64::from(height));
 
         Ok(seeded)
@@ -219,19 +204,6 @@ fn offer_params(
         params.offer_parameters.get_total_protocol_fee()
     );
     Ok(params)
-}
-
-fn dummy_factory(network: ElementsNetwork) -> FactoryModel {
-    FactoryModel::new(
-        &IssuanceFactory::new(IssuanceFactoryParameters {
-            issuing_utxos_count: 2,
-            reissuance_flags: 0,
-            network,
-        }),
-        random_asset(),
-        1,
-        random_txid(),
-    )
 }
 
 fn random_asset() -> AssetId {

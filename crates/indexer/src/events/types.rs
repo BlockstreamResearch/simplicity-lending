@@ -23,7 +23,6 @@ pub enum IndexerEvent {
     },
     OfferCreated {
         id: String,
-        issuance_factory_id: Uuid,
         height: u64,
         created_at_txid: String,
         borrower_script_pubkey: String,
@@ -112,10 +111,8 @@ mod tests {
 
     #[test]
     fn offer_created_serializes_with_type_tag() {
-        let factory_id = Uuid::new_v4();
         let event = IndexerEvent::OfferCreated {
             id: "42".to_string(),
-            issuance_factory_id: factory_id,
             height: 200,
             created_at_txid: "aabb".to_string(),
             borrower_script_pubkey: "52ac".to_string(),
@@ -191,7 +188,6 @@ mod tests {
             },
             IndexerEvent::OfferCreated {
                 id: "1".to_string(),
-                issuance_factory_id: Uuid::new_v4(),
                 height: 2,
                 created_at_txid: "cc".to_string(),
                 borrower_script_pubkey: "52".to_string(),

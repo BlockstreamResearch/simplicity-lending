@@ -16,8 +16,7 @@ const CREATED_AT_HEIGHT: i64 = 100;
 
 /// Seeds a pending offer: debt 506, collateral 1000, updated at [`CREATED_AT_HEIGHT`].
 async fn seed_offer(pool: &PgPool) -> anyhow::Result<i64> {
-    let factory_id = seed_minimal_factory(pool).await?;
-    let (offer_id, _) = seed_pending_offer(pool, factory_id, 1, CREATED_AT_HEIGHT).await?;
+    let (offer_id, _) = seed_pending_offer(pool, 1, CREATED_AT_HEIGHT).await?;
 
     Ok(offer_id)
 }

@@ -233,7 +233,7 @@ event: factory_created
 data: {"type":"factory_created","id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
 
 event: offer_created
-data: {"type":"offer_created","id":"42","issuance_factory_id":"…","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
+data: {"type":"offer_created","id":"42","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
 
 event: offer_status_updated
 data: {"type":"offer_status_updated","id":"42","status":"active","height":2500005}
@@ -254,7 +254,6 @@ API and indexer may run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexe
 ### Identifiers
 
 - **Offer `id`**: internal auto-increment integer (`BIGINT`), serialized in JSON responses as a **decimal string** (e.g. `"1"`). Assigned by PostgreSQL on insert. Used in nested `offer_id` fields and `GET /offers/by-script` responses. Not present on-chain. The path parameter in `GET /offers/{id}` is a numeric ID (e.g. `/offers/42`).
-- **`issuance_factory_id`**: UUID of the issuance factory that created the offer. New factories get a UUID v5 derived from the factory creation txid, so the id stays the same when the factory is re-indexed.
 - **`created_at_txid`**: on-chain unique key (hex) of the offer creation transaction.
 
 Example short offer item:
@@ -262,7 +261,6 @@ Example short offer item:
 ```json
 {
   "id": "1",
-  "issuance_factory_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "status": "pending",
   "collateral_asset": "010101…",
   "principal_asset": "020202…",
@@ -285,7 +283,6 @@ Example short offer item:
 The following parameters are available for `GET /offers`, `GET /borrowers/offers`, and `GET /lenders/offers`:
 
 - `status`: Filter by one or more offer states (`pending`, `active`, `repaid`, `liquidated`, `cancelled`, `claimed`). Use a comma-separated list, e.g. `status=pending,active`.
-- `factory_id`: Filter by issuance factory UUID.
 - `collateral_asset`: Hex identifier of the collateral asset (same byte order as in API responses). Filters by `collateral_asset_id` when set alone.
 - `principal_asset`: Hex identifier of the principal asset (same byte order as in API responses). Filters by `principal_asset_id` when set alone. When both `collateral_asset` and `principal_asset` are set, offers must match the asset pair (collateral **and** principal).
 - `exclude_participant_script`: Hex script pubkey. Excludes offers where this script is the latest participant for the given role (e.g. hide a user's own pending offers from the lender marketplace list).
@@ -300,7 +297,7 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 
 **Short offer** (`OfferListItemShort`) — used in `GET /offers`, `GET /borrowers/offers`, and `GET /lenders/offers`:
 
-- `id` (decimal string, auto-increment offer ID), `issuance_factory_id` (UUID), `status`
+- `id` (decimal string, auto-increment offer ID), `status`
 - `collateral_asset`, `principal_asset` (hex)
 - `collateral_amount`, `principal_amount` (decimal strings, satoshi)
 - `interest_rate` (basis points, e.g. 1000 = 10%)

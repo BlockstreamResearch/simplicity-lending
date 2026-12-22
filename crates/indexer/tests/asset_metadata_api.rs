@@ -18,7 +18,7 @@ async fn serves_domain_proof_only_for_indexed_protocol_assets(pool: PgPool) -> a
     factory.factory_asset_id = vec![0xab; 32];
     seed_factory_row(&pool, &factory).await?;
 
-    let mut offer = offer_model(0xA55E7, factory_id, 101);
+    let mut offer = offer_model(0xA55E7, 101);
     offer.borrower_nft_asset_id = vec![0xac; 32];
     offer.lender_nft_asset_id = vec![0xad; 32];
     seed_offer_row(&pool, &mut offer).await?;

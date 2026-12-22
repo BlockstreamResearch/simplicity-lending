@@ -25,11 +25,6 @@ pub fn attach_offer_list_filters<'a>(
         attach_status_any(query_builder, &query.status);
     }
 
-    if let Some(factory_id) = query.factory_id {
-        query_builder.push(" AND issuance_factory_id = ");
-        query_builder.push_bind(factory_id);
-    }
-
     if let Some(collateral_asset_hex) = &query.collateral_asset {
         if let Some(bin) = parse_filter_hex(collateral_asset_hex) {
             query_builder.push(" AND collateral_asset_id = ");

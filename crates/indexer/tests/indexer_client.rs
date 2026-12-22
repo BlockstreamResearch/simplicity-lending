@@ -22,7 +22,6 @@ fn offer_list_body() -> String {
             "items": [
                 {{
                     "id": "{OFFER_ID}",
-                    "issuance_factory_id": "{FACTORY_ID}",
                     "status": "active",
                     "collateral_asset": "030201",
                     "principal_asset": "060504",
@@ -128,7 +127,6 @@ async fn get_offer_parses_flattened_details_with_duplicate_participants_key() {
     let body = format!(
         r#"{{
             "id": "{OFFER_ID}",
-            "issuance_factory_id": "{FACTORY_ID}",
             "status": "pending",
             "collateral_asset": "0201",
             "principal_asset": "0403",
