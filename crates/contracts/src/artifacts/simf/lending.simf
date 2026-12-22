@@ -1,0 +1,959 @@
+mod unit_13 {
+    pub fn not(bit: bool) -> bool {
+    <u1>::into(jet::complement_1(<bool>::into(bit)))}
+    pub fn or(a: bool, b: bool) -> bool {
+    <u1>::into(jet::or_1(<bool>::into(a), <bool>::into(b)))}
+    pub fn and(a: bool, b: bool) -> bool {
+    <u1>::into(jet::and_1(<bool>::into(a), <bool>::into(b)))}
+    pub fn xor(a: bool, b: bool) -> bool {
+    and(or(a, b), not(and(a, b)))}
+}
+mod unit_9 {
+    use crate::unit_13::and;
+    pub fn and_128(a: u128, b: u128) -> u128 {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        <(u64, u64)>::into((jet::and_64(a_high, b_high), jet::and_64(a_low, b_low)))}
+    pub fn or_128(a: u128, b: u128) -> u128 {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        <(u64, u64)>::into((jet::or_64(a_high, b_high), jet::or_64(a_low, b_low)))}
+    pub fn eq_128(a: u128, b: u128) -> bool {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        and(jet::eq_64(a_high, b_high), jet::eq_64(a_low, b_low))}
+    pub fn left_shift_128(shift: u8, a: u128) -> u128 {
+    match jet::is_zero_8(shift){
+    false => {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        match jet::lt_8(shift, 64){
+    false => {
+    let (_, shift): (bool, u8) = jet::subtract_8(shift, 64);
+        <(u64, u64)>::into((jet::left_shift_64(shift, a_low), 0))}
+    ,
+    true => {
+    let (_, low_to_high_amount): (bool, u8) = jet::subtract_8(64, shift);
+        let shifted_bits: u64 = jet::right_shift_64(low_to_high_amount, a_low);
+        let res_high: u64 = jet::or_64(jet::left_shift_64(shift, a_high), shifted_bits);
+        <(u64, u64)>::into((res_high, jet::left_shift_64(shift, a_low)))}
+    ,
+    }}
+    ,
+    true => a,
+    }}
+    pub fn right_shift_128(shift: u8, a: u128) -> u128 {
+    match jet::is_zero_8(shift){
+    false => {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        match jet::lt_8(shift, 64){
+    false => {
+    let (_, shift): (bool, u8) = jet::subtract_8(shift, 64);
+        <(u64, u64)>::into((0, jet::right_shift_64(shift, a_high)))}
+    ,
+    true => {
+    let (_, high_to_low_amount): (bool, u8) = jet::subtract_8(64, shift);
+        let shifted_bits: u64 = jet::left_shift_64(high_to_low_amount, a_high);
+        let res_low: u64 = jet::or_64(jet::right_shift_64(shift, a_low), shifted_bits);
+        <(u64, u64)>::into((jet::right_shift_64(shift, a_high), res_low))}
+    ,
+    }}
+    ,
+    true => a,
+    }}
+}
+mod unit_1 {
+    use crate::unit_9::eq_128;
+    pub fn assert_eq_1(a: u1, b: u1) {
+    assert!(jet::eq_1(a, b))}
+    pub fn assert_eq_8(a: u8, b: u8) {
+    assert!(jet::eq_8(a, b));
+    }
+    pub fn assert_eq_16(a: u16, b: u16) {
+    assert!(jet::eq_16(a, b));
+    }
+    pub fn assert_eq_32(a: u32, b: u32) {
+    assert!(jet::eq_32(a, b));
+    }
+    pub fn assert_eq_64(a: u64, b: u64) {
+    assert!(jet::eq_64(a, b));
+    }
+    pub fn assert_eq_128(a: u128, b: u128) {
+    assert!(eq_128(a, b));
+    }
+    pub fn assert_eq_256(a: u256, b: u256) {
+    assert!(jet::eq_256(a, b));
+    }
+    pub fn assert_eq_bool(a: bool, b: bool) {
+    assert_eq_1(<bool>::into(a), <bool>::into(b));
+    }
+    pub fn assert_none_1(val: Option<u1>) {
+    assert!(is_none::<u1>(val));
+    }
+    pub fn assert_none_8(val: Option<u8>) {
+    assert!(is_none::<u8>(val));
+    }
+    pub fn assert_none_16(val: Option<u16>) {
+    assert!(is_none::<u16>(val));
+    }
+    pub fn assert_none_32(val: Option<u32>) {
+    assert!(is_none::<u32>(val));
+    }
+    pub fn assert_none_64(val: Option<u64>) {
+    assert!(is_none::<u64>(val));
+    }
+    pub fn assert_none_128(val: Option<u128>) {
+    assert!(is_none::<u128>(val));
+    }
+    pub fn assert_none_256(val: Option<u256>) {
+    assert!(is_none::<u256>(val));
+    }
+}
+mod unit_2 {
+    pub fn checked_add_64(a: u64, b: u64) -> Option<u64> {
+    let (carry, sum): (bool, u64) = jet::add_64(a, b);
+        match carry{
+    false => Some(sum),
+    true => None,
+    }}
+    pub fn add_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_add_64(a, b))}
+    pub fn checked_sub_64(a: u64, b: u64) -> Option<u64> {
+    let (borrow, diff): (bool, u64) = jet::subtract_64(a, b);
+        match borrow{
+    false => Some(diff),
+    true => None,
+    }}
+    pub fn sub_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_sub_64(a, b))}
+    pub fn checked_mul_64(a: u64, b: u64) -> Option<u64> {
+    let result: u128 = jet::multiply_64(a, b);
+        let (high, low): (u64, u64) = <u128>::into(result);
+        match jet::is_zero_64(high){
+    false => None,
+    true => Some(low),
+    }}
+    pub fn mul_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_mul_64(a, b))}
+    pub fn checked_div_64(a: u64, b: u64) -> Option<u64> {
+    match jet::is_zero_64(b){
+    false => Some(jet::divide_64(a, b)),
+    true => None,
+    }}
+    pub fn div_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_div_64(a, b))}
+    pub fn gt_64(a: u64, b: u64) -> bool {
+    jet::lt_64(b, a)}
+    pub fn ge_64(a: u64, b: u64) -> bool {
+    jet::le_64(b, a)}
+}
+mod unit_4 {
+    pub fn u64_to_u128(a: u64) -> u128 {
+    <(u64, u64)>::into((0, a))}
+    pub fn u64_to_u256(a: u64) -> u256 {
+    let a_u128: u128 = u64_to_u128(a);
+        <(u128, u128)>::into((0, a_u128))}
+    pub fn split_u64_into_u8(a: u64) -> (u8, u8, u8, u8, u8, u8, u8, u8) {
+    <u64>::into(a)}
+    pub fn split_u64_into_u16(a: u64) -> (u16, u16, u16, u16) {
+    <u64>::into(a)}
+    pub fn split_u64_into_u32(a: u64) -> (u32, u32) {
+    <u64>::into(a)}
+    pub fn safe_u64_to_u1(a: u64) -> u1 {
+    let u1_max: u64 = jet::left_pad_low_1_64(jet::high_1());
+        assert!(jet::le_64(a, u1_max));
+        jet::rightmost_64_1(a)}
+    pub fn safe_u64_to_u8(a: u64) -> u8 {
+    let u8_max: u64 = jet::left_pad_low_8_64(jet::high_8());
+        assert!(jet::le_64(a, u8_max));
+        jet::rightmost_64_8(a)}
+    pub fn safe_u64_to_u16(a: u64) -> u16 {
+    let u16_max: u64 = jet::left_pad_low_16_64(jet::high_16());
+        assert!(jet::le_64(a, u16_max));
+        jet::rightmost_64_16(a)}
+    pub fn safe_u64_to_u32(a: u64) -> u32 {
+    let u32_max: u64 = jet::left_pad_low_32_64(jet::high_32());
+        assert!(jet::le_64(a, u32_max));
+        jet::rightmost_64_32(a)}
+}
+mod unit_14 {
+    pub fn u1_to_u8(a: u1) -> u8 {
+    jet::left_pad_low_1_8(a)}
+    pub fn u1_to_u16(a: u1) -> u16 {
+    jet::left_pad_low_1_16(a)}
+    pub fn u1_to_u32(a: u1) -> u32 {
+    jet::left_pad_low_1_32(a)}
+    pub fn u1_to_u64(a: u1) -> u64 {
+    jet::left_pad_low_1_64(a)}
+    pub fn u1_to_u128(a: u1) -> u128 {
+    let a_u64: u64 = u1_to_u64(a);
+        <(u64, u64)>::into((0, a_u64))}
+    pub fn u1_to_u256(a: u1) -> u256 {
+    let a_u128: u128 = u1_to_u128(a);
+        <(u128, u128)>::into((0, a_u128))}
+    pub fn u1_to_bool(a: u1) -> bool {
+    <u1>::into(a)}
+}
+mod unit_15 {
+    pub fn u8_to_u16(a: u8) -> u16 {
+    jet::left_pad_low_8_16(a)}
+    pub fn u8_to_u32(a: u8) -> u32 {
+    jet::left_pad_low_8_32(a)}
+    pub fn u8_to_u64(a: u8) -> u64 {
+    jet::left_pad_low_8_64(a)}
+    pub fn u8_to_u128(a: u8) -> u128 {
+    let a_u64: u64 = u8_to_u64(a);
+        <(u64, u64)>::into((0, a_u64))}
+    pub fn u8_to_u256(a: u8) -> u256 {
+    let a_u128: u128 = u8_to_u128(a);
+        <(u128, u128)>::into((0, a_u128))}
+    pub fn split_u8_into_u1(a: u8) -> (u1, u1, u1, u1, u1, u1, u1, u1) {
+    <u8>::into(a)}
+    pub fn safe_u8_to_u1(a: u8) -> u1 {
+    let u1_max: u8 = jet::left_pad_low_1_8(jet::high_1());
+        assert!(jet::le_8(a, u1_max));
+        jet::rightmost_8_1(a)}
+}
+mod unit_16 {
+    pub fn u16_to_u32(a: u16) -> u32 {
+    jet::left_pad_low_16_32(a)}
+    pub fn u16_to_u64(a: u16) -> u64 {
+    jet::left_pad_low_16_64(a)}
+    pub fn u16_to_u128(a: u16) -> u128 {
+    let a_u64: u64 = u16_to_u64(a);
+        <(u64, u64)>::into((0, a_u64))}
+    pub fn u16_to_u256(a: u16) -> u256 {
+    let a_u128: u128 = u16_to_u128(a);
+        <(u128, u128)>::into((0, a_u128))}
+    pub fn split_u16_into_u8(a: u16) -> (u8, u8) {
+    <u16>::into(a)}
+    pub fn safe_u16_to_u1(a: u16) -> u1 {
+    let u1_max: u16 = jet::left_pad_low_1_16(jet::high_1());
+        assert!(jet::le_16(a, u1_max));
+        jet::rightmost_16_1(a)}
+    pub fn safe_u16_to_u8(a: u16) -> u8 {
+    let u8_max: u16 = jet::left_pad_low_8_16(jet::high_8());
+        assert!(jet::le_16(a, u8_max));
+        jet::rightmost_16_8(a)}
+}
+mod unit_17 {
+    pub fn u32_to_u64(a: u32) -> u64 {
+    jet::left_pad_low_32_64(a)}
+    pub fn u32_to_u128(a: u32) -> u128 {
+    let a_u64: u64 = u32_to_u64(a);
+        <(u64, u64)>::into((0, a_u64))}
+    pub fn u32_to_u256(a: u32) -> u256 {
+    let a_u128: u128 = u32_to_u128(a);
+        <(u128, u128)>::into((0, a_u128))}
+    pub fn split_u32_into_u8(a: u32) -> (u8, u8, u8, u8) {
+    <u32>::into(a)}
+    pub fn split_u32_into_u16(a: u32) -> (u16, u16) {
+    <u32>::into(a)}
+    pub fn safe_u32_to_u1(a: u32) -> u1 {
+    let u1_max: u32 = jet::left_pad_low_1_32(jet::high_1());
+        assert!(jet::le_32(a, u1_max));
+        jet::rightmost_32_1(a)}
+    pub fn safe_u32_to_u8(a: u32) -> u8 {
+    let u8_max: u32 = jet::left_pad_low_8_32(jet::high_8());
+        assert!(jet::le_32(a, u8_max));
+        jet::rightmost_32_8(a)}
+    pub fn safe_u32_to_u16(a: u32) -> u16 {
+    let u16_max: u32 = jet::left_pad_low_16_32(jet::high_16());
+        assert!(jet::le_32(a, u16_max));
+        jet::rightmost_32_16(a)}
+}
+mod unit_18 {
+    use crate::unit_13::and;
+    pub fn is_zero_128(a: u128) -> bool {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        and(jet::is_zero_64(a_high), jet::is_zero_64(a_low))}
+    pub fn lt_128(a: u128, b: u128) -> bool {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        match jet::lt_64(a_high, b_high){
+    false => match jet::eq_64(a_high, b_high){
+    false => false,
+    true => jet::lt_64(a_low, b_low),
+    },
+    true => true,
+    }}
+    pub fn le_128(a: u128, b: u128) -> bool {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        match jet::lt_64(a_high, b_high){
+    false => match jet::eq_64(a_high, b_high){
+    false => false,
+    true => jet::le_64(a_low, b_low),
+    },
+    true => true,
+    }}
+    pub fn gt_128(a: u128, b: u128) -> bool {
+    lt_128(b, a)}
+    pub fn ge_128(a: u128, b: u128) -> bool {
+    le_128(b, a)}
+}
+mod unit_10 {
+    use crate::unit_14::u1_to_u128;
+    use crate::unit_15::u8_to_u128;
+    use crate::unit_16::u16_to_u128;
+    use crate::unit_17::u32_to_u128;
+    use crate::unit_4::u64_to_u128;
+    use crate::unit_18::le_128;
+    pub fn u128_to_u256(a: u128) -> u256 {
+    <(u128, u128)>::into((0, a))}
+    pub fn split_u128_into_u8(a: u128) -> (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8) {
+    <u128>::into(a)}
+    pub fn split_u128_into_u16(a: u128) -> (u16, u16, u16, u16, u16, u16, u16, u16) {
+    <u128>::into(a)}
+    pub fn split_u128_into_u32(a: u128) -> (u32, u32, u32, u32) {
+    <u128>::into(a)}
+    pub fn split_u128_into_u64(a: u128) -> (u64, u64) {
+    <u128>::into(a)}
+    pub fn safe_u128_to_u1(a: u128) -> u1 {
+    let u1_max: u128 = u1_to_u128(jet::high_1());
+        let (_, a_64): (u64, u64) = split_u128_into_u64(a);
+        assert!(le_128(a, u1_max));
+        jet::rightmost_64_1(a_64)}
+    pub fn safe_u128_to_u8(a: u128) -> u8 {
+    let u8_max: u128 = u8_to_u128(jet::high_8());
+        let (_, a_64): (u64, u64) = split_u128_into_u64(a);
+        assert!(le_128(a, u8_max));
+        jet::rightmost_64_8(a_64)}
+    pub fn safe_u128_to_u16(a: u128) -> u16 {
+    let u16_max: u128 = u16_to_u128(jet::high_16());
+        let (_, a_64): (u64, u64) = split_u128_into_u64(a);
+        assert!(le_128(a, u16_max));
+        jet::rightmost_64_16(a_64)}
+    pub fn safe_u128_to_u32(a: u128) -> u32 {
+    let u32_max: u128 = u32_to_u128(jet::high_32());
+        let (_, a_64): (u64, u64) = split_u128_into_u64(a);
+        assert!(le_128(a, u32_max));
+        jet::rightmost_64_32(a_64)}
+    pub fn safe_u128_to_u64(a: u128) -> u64 {
+    let u64_max: u128 = u64_to_u128(jet::high_64());
+        let (_, a_64): (u64, u64) = split_u128_into_u64(a);
+        assert!(le_128(a, u64_max));
+        a_64}
+}
+mod unit_11 {
+    use crate::unit_13::{not, or, and};
+    use crate::unit_4::u64_to_u128;
+    use crate::unit_18::{is_zero_128, lt_128};
+    use crate::unit_10::{u128_to_u256, split_u128_into_u64};
+    pub fn add_128_carry(a: u128, b: u128) -> (bool, u128) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let (carry_low, sum_low): (bool, u64) = jet::add_64(a_low, b_low);
+        let (carry_high, sum_high): (bool, u64) = jet::full_add_64(carry_low, a_high, b_high);
+        let res: u128 = <(u64, u64)>::into((sum_high, sum_low));
+        (carry_high, res)}
+    pub fn add_128_64_carry(a: u128, b: u64) -> (bool, u128) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (carry_low, res_low): (bool, u64) = jet::add_64(a_low, b);
+        let (carry_high, res_high): (bool, u64) = jet::full_add_64(carry_low, a_high, 0);
+        let res: u128 = <(u64, u64)>::into((res_high, res_low));
+        (carry_high, res)}
+    pub fn full_add_128(carry_in: bool, a: u128, b: u128) -> (bool, u128) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let (carry_low, sum_low): (bool, u64) = jet::full_add_64(carry_in, a_low, b_low);
+        let (carry_out, sum_high): (bool, u64) = jet::full_add_64(carry_low, a_high, b_high);
+        let res: u128 = <(u64, u64)>::into((sum_high, sum_low));
+        (carry_out, res)}
+    pub fn checked_add_128(a: u128, b: u128) -> Option<u128> {
+    let (carry, sum): (bool, u128) = add_128_carry(a, b);
+        match carry{
+    false => Some(sum),
+    true => None,
+    }}
+    pub fn add_128(a: u128, b: u128) -> u128 {
+    unwrap(checked_add_128(a, b))}
+    pub fn sub_128_borrow(a: u128, b: u128) -> (bool, u128) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let (borrow_low, diff_low): (bool, u64) = jet::subtract_64(a_low, b_low);
+        let (borrow_high, diff_high): (bool, u64) = jet::full_subtract_64(borrow_low, a_high, b_high);
+        let res: u128 = <(u64, u64)>::into((diff_high, diff_low));
+        (borrow_high, res)}
+    pub fn full_sub_128(borrow_in: bool, a: u128, b: u128) -> (bool, u128) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let (borrow_low, diff_low): (bool, u64) = jet::full_subtract_64(borrow_in, a_low, b_low);
+        let (borrow_out, diff_high): (bool, u64) = jet::full_subtract_64(borrow_low, a_high, b_high);
+        let res: u128 = <(u64, u64)>::into((diff_high, diff_low));
+        (borrow_out, res)}
+    pub fn checked_sub_128(a: u128, b: u128) -> Option<u128> {
+    let (borrow, diff): (bool, u128) = sub_128_borrow(a, b);
+        match borrow{
+    false => Some(diff),
+    true => None,
+    }}
+    pub fn sub_128(a: u128, b: u128) -> u128 {
+    unwrap(checked_sub_128(a, b))}
+    pub fn mul_128_wide(a: u128, b: u128) -> u256 {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let highest: u128 = jet::multiply_64(a_high, b_high);
+        let lowest: u128 = jet::multiply_64(a_low, b_low);
+        let (word_1, word_0): (u64, u64) = split_u128_into_u64(lowest);
+        let (word_3, word_2): (u64, u64) = split_u128_into_u64(highest);
+        let product_1: u128 = jet::multiply_64(a_high, b_low);
+        let product_2: u128 = jet::multiply_64(b_high, a_low);
+        let (carry_3a, middle): (bool, u128) = add_128_carry(product_1, product_2);
+        let (middle_2, middle_1): (u64, u64) = split_u128_into_u64(middle);
+        let (carry_2, res_1): (bool, u64) = jet::add_64(word_1, middle_1);
+        let (carry_3b, res_2): (bool, u64) = jet::full_add_64(carry_2, word_2, middle_2);
+        let (_, res_3a): (bool, u64) = jet::full_add_64(carry_3a, word_3, 0);
+        let (_, res_3): (bool, u64) = jet::full_add_64(carry_3b, res_3a, 0);
+        let res_1_0: u128 = <(u64, u64)>::into((res_1, word_0));
+        let res_3_2: u128 = <(u64, u64)>::into((res_3, res_2));
+        <(u128, u128)>::into((res_3_2, res_1_0))}
+    pub fn mul_128_64_wide(a: u128, b: u64) -> u256 {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let highest: u128 = jet::multiply_64(a_high, b);
+        let lowest: u128 = jet::multiply_64(a_low, b);
+        let (word_1, word_0): (u64, u64) = split_u128_into_u64(lowest);
+        let (word_3, word_2): (u64, u64) = split_u128_into_u64(highest);
+        let (carry_2, res_1): (bool, u64) = jet::add_64(word_1, word_2);
+        let (_, res_2): (bool, u64) = jet::full_add_64(carry_2, word_3, 0);
+        <(u64, u64, u64, u64)>::into((0, res_2, res_1, word_0))}
+    pub fn checked_mul_128(a: u128, b: u128) -> Option<u128> {
+    let result: u256 = mul_128_wide(a, b);
+        let (high, low): (u128, u128) = <u256>::into(result);
+        match is_zero_128(high){
+    false => None,
+    true => Some(low),
+    }}
+    pub fn mul_128(a: u128, b: u128) -> u128 {
+    unwrap(checked_mul_128(a, b))}
+    pub fn calculate_normalizer_base_64(b: u128, is_b_u128: bool) -> u64 {
+    let threshold: u64 = 0x8000000000000000;
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        let b_highest_word: u64 = match is_b_u128{
+    false => {
+    assert!(jet::is_zero_64(b_high));
+        b_low}
+    ,
+    true => b_high,
+    };
+        assert!(not(jet::is_zero_64(b_highest_word)));
+        let (norm, remainder): (u64, u64) = jet::div_mod_64(threshold, b_highest_word);
+        match jet::is_zero_64(remainder){
+    false => {
+    let (_, norm): (bool, u64) = jet::add_64(norm, 1);
+        norm}
+    ,
+    true => norm,
+    }}
+    fn normalize_to_threshold_128_63(a: u128, b: u128, is_b_u128: bool) -> (u256, u128, u64) {
+    let norm: u64 = calculate_normalizer_base_64(b, is_b_u128);
+        let norm_128: u128 = u64_to_u128(norm);
+        match jet::eq_64(norm, 1){
+    false => (mul_128_wide(a, norm_128), mul_128(b, norm_128), norm),
+    true => (u128_to_u256(a), b, norm),
+    }}
+    pub fn estimate_quotient_digit_base_64(u2: u64, u1: u64, u0: u64, v1: u64, v0: u64) -> u64 {
+    let (q_hat, r_hat, carry): (u64, u64, bool) = match jet::lt_64(u2, v1){
+    false => {
+    let (carry, r_hat): (bool, u64) = jet::add_64(u1, v1);
+        (jet::high_64(), r_hat, carry)}
+    ,
+    true => {
+    let (q_hat, r_hat): (u64, u64) = jet::div_mod_128_64(<(u64, u64)>::into((u2, u1)), v1);
+        (q_hat, r_hat, false)}
+    ,
+    };
+        match carry{
+    false => {
+    let r_hat_u0: u128 = <(u64, u64)>::into((r_hat, u0));
+        match lt_128(r_hat_u0, jet::multiply_64(q_hat, v0)){
+    false => q_hat,
+    true => {
+    let (_, q_hat): (bool, u64) = jet::subtract_64(q_hat, 1);
+        let (carry, r_hat): (bool, u64) = jet::add_64(r_hat, v1);
+        match carry{
+    false => {
+    let r_hat_u0: u128 = <(u64, u64)>::into((r_hat, u0));
+        match lt_128(r_hat_u0, jet::multiply_64(q_hat, v0)){
+    false => q_hat,
+    true => {
+    let (_, q_hat): (bool, u64) = jet::subtract_64(q_hat, 1);
+        q_hat}
+    ,
+    }}
+    ,
+    true => q_hat,
+    }}
+    ,
+    }}
+    ,
+    true => q_hat,
+    }}
+    fn algorithm_d_128_128(dividend: u128, divisor: u128) -> (u64, u128) {
+    let (norm_dividend, norm_divisor, _): (u256, u128, u64) = normalize_to_threshold_128_63(dividend, divisor, true);
+        let (_, u2, u1, u0): (u64, u64, u64, u64) = <u256>::into(norm_dividend);
+        let (v1, v0): (u64, u64) = split_u128_into_u64(norm_divisor);
+        let q: u64 = estimate_quotient_digit_base_64(u2, u1, u0, v1, v0);
+        let remainder: u128 = sub_128(dividend, mul_128(divisor, u64_to_u128(q)));
+        (q, remainder)}
+    pub fn div_mod_128_64(a: u128, b: u64) -> (u128, u64) {
+    let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (q_high, remainder): (u64, u64) = jet::div_mod_64(a_high, b);
+        let a_prime: u128 = <(u64, u64)>::into((remainder, a_low));
+        let (a_normalized, b_normalized, norm): (u256, u128, u64) = normalize_to_threshold_128_63(a_prime, u64_to_u128(b), false);
+        let (_, a_normalized): (u128, u128) = <u256>::into(a_normalized);
+        let (_, b_normalized): (u64, u64) = split_u128_into_u64(b_normalized);
+        let (q_low, r_normalized): (u64, u64) = jet::div_mod_128_64(a_normalized, b_normalized);
+        let remainder: u64 = jet::divide_64(r_normalized, norm);
+        (<(u64, u64)>::into((q_high, q_low)), remainder)}
+    pub fn div_mod_128(a: u128, b: u128) -> (u128, u128) {
+    assert!(not(is_zero_128(b)));
+        let (a_high, a_low): (u64, u64) = split_u128_into_u64(a);
+        let (b_high, b_low): (u64, u64) = split_u128_into_u64(b);
+        match lt_128(a, b){
+    false => {
+    match and(jet::is_zero_64(a_high), jet::is_zero_64(b_high)){
+    false => {
+    match jet::eq_64(a_high, b_high){
+    false => match jet::is_zero_64(b_high){
+    false => {
+    let (q, r): (u64, u128) = algorithm_d_128_128(a, b);
+        (u64_to_u128(q), r)}
+    ,
+    true => {
+    let (q, r): (u128, u64) = div_mod_128_64(a, b_low);
+        (q, u64_to_u128(r))}
+    ,
+    },
+    true => {
+    let (_, diff): (bool, u64) = jet::subtract_64(a_low, b_low);
+        (1, u64_to_u128(diff))}
+    ,
+    }}
+    ,
+    true => {
+    let (q, r): (u64, u64) = jet::div_mod_64(a_low, b_low);
+        (u64_to_u128(q), u64_to_u128(r))}
+    ,
+    }}
+    ,
+    true => (0, a),
+    }}
+    pub fn div_128(a: u128, b: u128) -> u128 {
+    let (q, _): (u128, u128) = div_mod_128(a, b);
+        q}
+    pub fn checked_div_128(a: u128, b: u128) -> Option<u128> {
+    match is_zero_128(b){
+    false => Some(div_128(a, b)),
+    true => None,
+    }}
+}
+mod unit_3 {
+    use crate::unit_4::u64_to_u128;
+    use crate::unit_10::safe_u128_to_u64;
+    use crate::unit_11::div_128;
+    pub fn mul_div_64(a: u64, b: u64, denominator: u64) -> u64 {
+    let denominator_128: u128 = u64_to_u128(denominator);
+        let result_128: u128 = div_128(jet::multiply_64(a, b), denominator_128);
+        safe_u128_to_u64(result_128)}
+}
+mod unit_5 {
+    pub fn checked_add_32(a: u32, b: u32) -> Option<u32> {
+    let (carry, sum): (bool, u32) = jet::add_32(a, b);
+        match carry{
+    false => Some(sum),
+    true => None,
+    }}
+    pub fn add_32(a: u32, b: u32) -> u32 {
+    unwrap(checked_add_32(a, b))}
+    pub fn checked_sub_32(a: u32, b: u32) -> Option<u32> {
+    let (borrow, diff): (bool, u32) = jet::subtract_32(a, b);
+        match borrow{
+    false => Some(diff),
+    true => None,
+    }}
+    pub fn sub_32(a: u32, b: u32) -> u32 {
+    unwrap(checked_sub_32(a, b))}
+    pub fn checked_mul_32(a: u32, b: u32) -> Option<u32> {
+    let result: u64 = jet::multiply_32(a, b);
+        let (high, low): (u32, u32) = <u64>::into(result);
+        match jet::is_zero_32(high){
+    false => None,
+    true => Some(low),
+    }}
+    pub fn mul_32(a: u32, b: u32) -> u32 {
+    unwrap(checked_mul_32(a, b))}
+    pub fn checked_div_32(a: u32, b: u32) -> Option<u32> {
+    match jet::is_zero_32(b){
+    false => Some(jet::divide_32(a, b)),
+    true => None,
+    }}
+    pub fn div_32(a: u32, b: u32) -> u32 {
+    unwrap(checked_div_32(a, b))}
+    pub fn gt_32(a: u32, b: u32) -> bool {
+    jet::lt_32(b, a)}
+    pub fn ge_32(a: u32, b: u32) -> bool {
+    jet::le_32(b, a)}
+}
+mod unit_6 {
+    use crate::unit_1::{assert_eq_1, assert_eq_64, assert_eq_256};
+    pub fn get_explicit_asset_and_amount(index: u32, is_input_index: bool) -> (u256, u64) {
+    let pair: (Asset1, Amount1) = match is_input_index{
+    false => {
+    unwrap(jet::output_amount(index))}
+    ,
+    true => {
+    unwrap(jet::input_amount(index))}
+    ,
+    };
+        let (asset, amount): (Asset1, Amount1) = pair;
+        let asset_bits: u256 = unwrap_right::<(u1, u256)>(asset);
+        let amount: u64 = unwrap_right::<(u1, u256)>(amount);
+        (asset_bits, amount)}
+    pub fn get_input_explicit_asset_and_amount(input_index: u32) -> (u256, u64) {
+    get_explicit_asset_and_amount(input_index, true)}
+    pub fn get_output_explicit_asset_and_amount(output_index: u32) -> (u256, u64) {
+    get_explicit_asset_and_amount(output_index, false)}
+    pub fn get_script_hash(index: u32, is_input_index: bool) -> u256 {
+    match is_input_index{
+    false => {
+    unwrap(jet::output_script_hash(index))}
+    ,
+    true => {
+    unwrap(jet::input_script_hash(index))}
+    ,
+    }}
+    pub fn get_input_script_hash(input_index: u32) -> u256 {
+    get_script_hash(input_index, true)}
+    pub fn get_output_script_hash(output_index: u32) -> u256 {
+    get_script_hash(output_index, false)}
+    pub fn check_asset_amounts_eq(asset_amount_1: u64, asset_amount_2: u64) {
+    assert_eq_64(asset_amount_1, asset_amount_2);
+    }
+    pub fn check_assets_eq(asset_bits_1: u256, asset_bits_2: u256) {
+    assert_eq_256(asset_bits_1, asset_bits_2);
+    }
+    pub fn check_script_hashes_eq(script_1: u256, script_2: u256) {
+    assert_eq_256(script_1, script_2);
+    }
+    pub fn check_flags_eq(flag_1: bool, flag_2: bool) {
+    assert_eq_1(<bool>::into(flag_1), <bool>::into(flag_2));
+    }
+}
+mod unit_12 {
+    pub fn is_output_op_return(output_index: u32) -> bool {
+    match jet::output_null_datum(output_index, 0){
+    None => false,
+    Some(entry: Option<Either<(u2, u256), Either<u1, u4>>>) => true,
+    }}
+    pub fn assert_output_is_op_return(output_index: u32) {
+    assert!(is_output_op_return(output_index));
+    }
+}
+mod unit_7 {
+    use crate::unit_12::assert_output_is_op_return;
+    use crate::unit_2::{ge_64, add_64};
+    use crate::unit_6::{get_input_explicit_asset_and_amount, get_output_explicit_asset_and_amount, get_input_script_hash, get_output_script_hash, check_asset_amounts_eq, check_assets_eq, check_script_hashes_eq};
+    pub fn ensure_non_zero_amount(amount: u64) {
+    assert!(jet::some_64(amount));
+    }
+    pub fn ensure_input_script_hash(input_index: u32, expected_script_hash: u256) {
+    check_script_hashes_eq(get_input_script_hash(input_index), expected_script_hash);
+    }
+    pub fn ensure_output_script_hash(output_index: u32, expected_script_hash: u256) {
+    check_script_hashes_eq(get_output_script_hash(output_index), expected_script_hash);
+    }
+    pub fn ensure_io_script_hashes_eq(input_index: u32, output_index: u32) {
+    check_script_hashes_eq(get_input_script_hash(input_index), get_output_script_hash(output_index));
+    }
+    pub fn ensure_script_hash_transition(input_index: u32, output_index: u32, expected_input_script_hash: u256, expected_output_script_hash: u256) {
+    ensure_input_script_hash(input_index, expected_input_script_hash);
+        ensure_output_script_hash(output_index, expected_output_script_hash);
+    }
+    pub fn ensure_input_asset_and_amount(input_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        check_asset_amounts_eq(amount, expected_amount);
+    }
+    pub fn ensure_output_asset_and_amount(output_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        check_asset_amounts_eq(amount, expected_amount);
+    }
+    pub fn ensure_input_asset_and_amount_ge(input_index: u32, expected_asset_bits: u256, minimal_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        assert!(ge_64(amount, minimal_amount));
+    }
+    pub fn ensure_output_asset_and_amount_ge(output_index: u32, expected_asset_bits: u256, minimal_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        assert!(ge_64(amount, minimal_amount));
+    }
+    pub fn ensure_io_asset_eq(input_index: u32, output_index: u32, expected_asset_bits: u256) -> (u64, u64) {
+    let (input_asset_bits, input_amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        let (output_asset_bits, output_amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(input_asset_bits, expected_asset_bits);
+        check_assets_eq(input_asset_bits, output_asset_bits);
+        (input_amount, output_amount)}
+    pub fn ensure_io_asset_and_amount_eq(input_index: u32, output_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
+        check_asset_amounts_eq(input_amount, expected_amount);
+        check_asset_amounts_eq(input_amount, output_amount);
+    }
+    pub fn ensure_input_asset_and_amount_burn(input_index: u32, output_index: u32, expected_asset_bits: u256, expected_asset_amount: u64) {
+    ensure_io_asset_and_amount_eq(input_index, output_index, expected_asset_bits, expected_asset_amount);
+        assert_output_is_op_return(output_index);
+    }
+    pub fn ensure_asset_transition_with_additional_amount(input_index: u32, output_index: u32, expected_asset_bits: u256, additional_amount: u64) {
+    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
+        let new_asset_amount: u64 = add_64(input_amount, additional_amount);
+        check_asset_amounts_eq(output_amount, new_asset_amount);
+    }
+}
+mod unit_8 {
+    use crate::unit_4::u64_to_u256;
+    pub fn get_bool_slot_leaf(value: bool) -> u256 {
+    let value_num: u256 = u64_to_u256(jet::left_pad_low_1_64(<bool>::into(value)));
+        let state_ctx1: Ctx8 = jet::tapdata_init();
+        let state_ctx2: Ctx8 = jet::sha_256_ctx_8_add_32(state_ctx1, value_num);
+        jet::sha_256_ctx_8_finalize(state_ctx2)}
+    pub fn get_u64_slot_leaf(value: u64) -> u256 {
+    let value: u256 = u64_to_u256(value);
+        let state_ctx1: Ctx8 = jet::tapdata_init();
+        let state_ctx2: Ctx8 = jet::sha_256_ctx_8_add_32(state_ctx1, value);
+        jet::sha_256_ctx_8_finalize(state_ctx2)}
+    pub fn get_script_hash_from_tap_node(tap_node: u256) -> u256 {
+    let bip0341_key: u256 = 0x50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0;
+        let tweaked_key: u256 = jet::build_taptweak(bip0341_key, tap_node);
+        let hash_ctx1: Ctx8 = jet::sha_256_ctx_8_init();
+        let hash_ctx2: Ctx8 = jet::sha_256_ctx_8_add_2(hash_ctx1, 0x5120);
+        let hash_ctx3: Ctx8 = jet::sha_256_ctx_8_add_32(hash_ctx2, tweaked_key);
+        jet::sha_256_ctx_8_finalize(hash_ctx3)}
+}
+mod unit_0 {
+    use crate::unit_1::assert_eq_32;
+    use crate::unit_2::{add_64, sub_64};
+    use crate::unit_3::mul_div_64;
+    use crate::unit_4::u64_to_u256;
+    use crate::unit_5::add_32;
+    use crate::unit_6::{get_input_explicit_asset_and_amount, check_asset_amounts_eq, check_assets_eq};
+    use crate::unit_7::{ensure_non_zero_amount, ensure_input_script_hash, ensure_output_script_hash, ensure_script_hash_transition, ensure_input_asset_and_amount, ensure_output_asset_and_amount, ensure_io_asset_and_amount_eq, ensure_input_asset_and_amount_burn, ensure_asset_transition_with_additional_amount};
+    use crate::unit_8::{get_bool_slot_leaf, get_u64_slot_leaf, get_script_hash_from_tap_node};
+    fn min_64(first: u64, second: u64) -> u64 {
+    match jet::lt_64(first, second){
+    false => {
+    second}
+    ,
+    true => {
+    first}
+    ,
+    }}
+    fn get_max_basis_points() -> u64 {
+    10000}
+    fn apply_basis_points(amount: u64, bps: u64) -> u64 {
+    mul_div_64(amount, bps, get_max_basis_points())}
+    fn get_script_hash_for_vault_storage(vault_tapleaf_hash: u256, is_active: bool, already_supplied: u64) -> u256 {
+    let is_active_slot_leaf: u256 = get_bool_slot_leaf(is_active);
+        let already_supplied_slot_leaf: u256 = get_u64_slot_leaf(already_supplied);
+        let first_tap_node: u256 = jet::build_tapbranch(vault_tapleaf_hash, is_active_slot_leaf);
+        let tap_node: u256 = jet::build_tapbranch(first_tap_node, already_supplied_slot_leaf);
+        get_script_hash_from_tap_node(tap_node)}
+    fn get_script_hash_for_offer_storage(is_active: bool, borrower_debt: u64) -> u256 {
+    let is_active_slot_leaf: u256 = get_bool_slot_leaf(is_active);
+        let borrower_debt_slot_leaf: u256 = get_u64_slot_leaf(borrower_debt);
+        let first_tap_node: u256 = jet::build_tapbranch(jet::tapleaf_hash(), is_active_slot_leaf);
+        let tap_node: u256 = jet::build_tapbranch(first_tap_node, borrower_debt_slot_leaf);
+        get_script_hash_from_tap_node(tap_node)}
+    fn get_protocol_fee_amount(fee_amount: u64) -> u64 {
+    apply_basis_points(fee_amount, param::PROTOCOL_FEE_RATE)}
+    fn get_total_fee_amount() -> u64 {
+    apply_basis_points(param::PRINCIPAL_AMOUNT, param::PRINCIPAL_INTEREST_RATE)}
+    fn get_total_amount_to_repay(total_fee_amount: u64) -> u64 {
+    add_64(param::PRINCIPAL_AMOUNT, total_fee_amount)}
+    fn get_collateral_for_principal(principal_amount: u64, total_amount_to_repay: u64) -> u64 {
+    mul_div_64(principal_amount, param::COLLATERAL_AMOUNT, total_amount_to_repay)}
+    fn get_repaid_protocol_fee(total_fee_amount: u64, already_repaid_amount: u64) -> u64 {
+    let fee_repaid: u64 = min_64(total_fee_amount, already_repaid_amount);
+        get_protocol_fee_amount(fee_repaid)}
+    fn validate_collateral_input(input_index: u32, current_debt: u64, total_amount_to_repay: u64) -> (u64, u64) {
+    let (asset_bits, current_collateral_amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        let already_paid_debt: u64 = sub_64(total_amount_to_repay, current_debt);
+        let already_unlocked_collateral: u64 = get_collateral_for_principal(already_paid_debt, total_amount_to_repay);
+        let total_collateral_amount: u64 = add_64(current_collateral_amount, already_unlocked_collateral);
+        check_assets_eq(asset_bits, param::COLLATERAL_ASSET_ID);
+        check_asset_amounts_eq(total_collateral_amount, param::COLLATERAL_AMOUNT);
+        (current_collateral_amount, already_unlocked_collateral)}
+    fn validate_vault_supply(vault_tapleaf_hash: u256, vault_indexes: (u32, u32), already_supplied_before: u64, amount_to_supply: u64, is_final_supply: bool) {
+    let (vault_input_index, vault_output_index): (u32, u32) = vault_indexes;
+        let already_supplied_after: u64 = add_64(already_supplied_before, amount_to_supply);
+        let new_vault_cov_hash: u256 = match is_final_supply{
+    false => get_script_hash_for_vault_storage(vault_tapleaf_hash, true, already_supplied_after),
+    true => get_script_hash_for_vault_storage(vault_tapleaf_hash, false, already_supplied_after),
+    };
+        match jet::some_64(already_supplied_before){
+    false => {
+    ensure_output_asset_and_amount(vault_output_index, param::PRINCIPAL_ASSET_ID, amount_to_supply);
+        ensure_output_script_hash(vault_output_index, new_vault_cov_hash);
+    }
+    ,
+    true => {
+    let current_vault_cov_hash: u256 = get_script_hash_for_vault_storage(vault_tapleaf_hash, true, already_supplied_before);
+        ensure_asset_transition_with_additional_amount(vault_input_index, vault_output_index, param::PRINCIPAL_ASSET_ID, amount_to_supply);
+        ensure_script_hash_transition(vault_input_index, vault_output_index, current_vault_cov_hash, new_vault_cov_hash);
+    }
+    ,
+    };
+    }
+    fn validate_vaults(lender_vault_indexes: (u32, u32), protocol_fee_vault_indexes: (u32, u32), current_borrower_debt: u64, amount_to_repay: u64, total_fee_amount: u64, total_amount_to_repay: u64) {
+    let already_repaid_amount_before: u64 = sub_64(total_amount_to_repay, current_borrower_debt);
+        let already_repaid_amount_after: u64 = add_64(already_repaid_amount_before, amount_to_repay);
+        let already_repaid_protocol_fee_before: u64 = get_repaid_protocol_fee(total_fee_amount, already_repaid_amount_before);
+        let already_repaid_protocol_fee_after: u64 = get_repaid_protocol_fee(total_fee_amount, already_repaid_amount_after);
+        let protocol_fee_repaid: u64 = sub_64(already_repaid_protocol_fee_after, already_repaid_protocol_fee_before);
+        let additional_lender_vault_amount: u64 = sub_64(amount_to_repay, protocol_fee_repaid);
+        ensure_non_zero_amount(additional_lender_vault_amount);
+        let lender_vault_already_supplied: u64 = sub_64(already_repaid_amount_before, already_repaid_protocol_fee_before);
+        validate_vault_supply(param::LENDER_VAULT_TAPLEAF_HASH, lender_vault_indexes, lender_vault_already_supplied, additional_lender_vault_amount, jet::eq_64(current_borrower_debt, amount_to_repay));
+        match jet::some_64(protocol_fee_repaid){
+    false => {
+    }
+    ,
+    true => {
+    let total_protocol_fee: u64 = get_protocol_fee_amount(total_fee_amount);
+        validate_vault_supply(param::PROTOCOL_FEE_VAULT_TAPLEAF_HASH, protocol_fee_vault_indexes, already_repaid_protocol_fee_before, protocol_fee_repaid, jet::eq_64(already_repaid_protocol_fee_after, total_protocol_fee));
+    }
+    ,
+    };
+    }
+    fn get_partial_repayment_offer_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 1), add_32(start_output_index, 1))}
+    fn get_partial_repayment_lender_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 2))}
+    fn get_partial_repayment_protocol_fee_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 3), add_32(start_output_index, 3))}
+    fn partial_repay_offer(current_debt: u64, amount_to_repay: u64) {
+    let (borrower_nft_input_index, borrower_nft_output_index): (u32, u32) = (0, 0);
+        let (offer_input_index, offer_output_index): (u32, u32) = get_partial_repayment_offer_indexes(borrower_nft_input_index, borrower_nft_output_index);
+        assert_eq_32(jet::current_index(), offer_input_index);
+        let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
+        ensure_input_script_hash(offer_input_index, current_script_hash);
+        ensure_non_zero_amount(amount_to_repay);
+        assert!(jet::lt_64(amount_to_repay, current_debt));
+        let total_fee_amount: u64 = get_total_fee_amount();
+        let total_amount_to_repay: u64 = get_total_amount_to_repay(total_fee_amount);
+        let (current_collateral_amount, already_unlocked_collateral_before): (u64, u64) = validate_collateral_input(offer_input_index, current_debt, total_amount_to_repay);
+        let already_paid_debt_before: u64 = sub_64(total_amount_to_repay, current_debt);
+        let already_paid_debt_after: u64 = add_64(already_paid_debt_before, amount_to_repay);
+        let already_unlocked_collateral_after: u64 = get_collateral_for_principal(already_paid_debt_after, total_amount_to_repay);
+        let collateral_to_unlock: u64 = sub_64(already_unlocked_collateral_after, already_unlocked_collateral_before);
+        let new_collateral_amount: u64 = sub_64(current_collateral_amount, collateral_to_unlock);
+        ensure_output_asset_and_amount(offer_output_index, param::COLLATERAL_ASSET_ID, new_collateral_amount);
+        let new_debt: u64 = sub_64(current_debt, amount_to_repay);
+        let new_offer_script_hash: u256 = get_script_hash_for_offer_storage(true, new_debt);
+        ensure_output_script_hash(offer_output_index, new_offer_script_hash);
+        ensure_io_asset_and_amount_eq(borrower_nft_input_index, borrower_nft_output_index, param::BORROWER_NFT_ASSET_ID, 1);
+        validate_vaults(get_partial_repayment_lender_vault_indexes(borrower_nft_input_index, borrower_nft_output_index), get_partial_repayment_protocol_fee_vault_indexes(borrower_nft_input_index, borrower_nft_output_index), current_debt, amount_to_repay, total_fee_amount, total_amount_to_repay);
+    }
+    fn get_full_repayment_offer_input_index(start_input_index: u32) -> u32 {
+    add_32(start_input_index, 1)}
+    fn get_full_repayment_lender_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 1))}
+    fn get_full_repayment_protocol_fee_vault_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 3), add_32(start_output_index, 2))}
+    fn full_repay_offer(current_debt: u64) {
+    let (borrower_nft_input_index, borrower_nft_output_index): (u32, u32) = (0, 0);
+        let offer_input_index: u32 = get_full_repayment_offer_input_index(borrower_nft_input_index);
+        assert_eq_32(jet::current_index(), offer_input_index);
+        let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
+        ensure_input_script_hash(offer_input_index, current_script_hash);
+        let total_fee_amount: u64 = get_total_fee_amount();
+        let total_amount_to_repay: u64 = get_total_amount_to_repay(total_fee_amount);
+        let _: (u64, u64) = validate_collateral_input(offer_input_index, current_debt, total_amount_to_repay);
+        ensure_input_asset_and_amount_burn(borrower_nft_input_index, borrower_nft_output_index, param::BORROWER_NFT_ASSET_ID, 1);
+        validate_vaults(get_full_repayment_lender_vault_indexes(borrower_nft_input_index, borrower_nft_output_index), get_full_repayment_protocol_fee_vault_indexes(borrower_nft_input_index, borrower_nft_output_index), current_debt, current_debt, total_fee_amount, total_amount_to_repay);
+    }
+    fn get_liquidation_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 1), start_output_index)}
+    fn liquidate_offer(current_debt: u64) {
+    let (lending_input_index, lending_output_index): (u32, u32) = (jet::current_index(), 0);
+        let (lender_nft_input_index, lender_nft_output_index): (u32, u32) = get_liquidation_lender_nft_indexes(lending_input_index, lending_output_index);
+        assert!(jet::is_zero_32(lending_input_index));
+        let current_script_hash: u256 = get_script_hash_for_offer_storage(true, current_debt);
+        ensure_input_script_hash(lending_input_index, current_script_hash);
+        jet::check_lock_height(param::LOAN_EXPIRATION_TIME);
+        let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
+        let _: (u64, u64) = validate_collateral_input(lending_input_index, current_debt, total_amount_to_repay);
+        ensure_input_asset_and_amount_burn(lender_nft_input_index, lender_nft_output_index, param::LENDER_NFT_ASSET_ID, 1);
+    }
+    fn get_acceptance_principal_output_index(start_output_index: u32) -> u32 {
+    add_32(start_output_index, 1)}
+    fn get_acceptance_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 1), add_32(start_output_index, 2))}
+    fn accept_offer() {
+    let (lending_input_index, lending_output_index): (u32, u32) = (jet::current_index(), 0);
+        let (lender_nft_input_index, lender_nft_output_index): (u32, u32) = get_acceptance_lender_nft_indexes(lending_input_index, lending_output_index);
+        let principal_output_index: u32 = get_acceptance_principal_output_index(lending_output_index);
+        assert!(jet::is_zero_32(lending_input_index));
+        assert!(jet::le_64(param::PROTOCOL_FEE_RATE, get_max_basis_points()));
+        let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
+        let current_script_hash: u256 = get_script_hash_for_offer_storage(false, total_amount_to_repay);
+        let active_offer_script_hash: u256 = get_script_hash_for_offer_storage(true, total_amount_to_repay);
+        ensure_io_asset_and_amount_eq(lending_input_index, lending_output_index, param::COLLATERAL_ASSET_ID, param::COLLATERAL_AMOUNT);
+        ensure_script_hash_transition(lending_input_index, lending_output_index, current_script_hash, active_offer_script_hash);
+        ensure_io_asset_and_amount_eq(lender_nft_input_index, lender_nft_output_index, param::LENDER_NFT_ASSET_ID, 1);
+        ensure_output_asset_and_amount(principal_output_index, param::PRINCIPAL_ASSET_ID, param::PRINCIPAL_AMOUNT);
+        ensure_output_script_hash(principal_output_index, param::PRINCIPAL_OUTPUT_SCRIPT_HASH);
+    }
+    fn get_cancellation_lender_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 1), start_output_index)}
+    fn get_cancellation_borrower_nft_indexes(start_input_index: u32, start_output_index: u32) -> (u32, u32) {
+    (add_32(start_input_index, 2), add_32(start_output_index, 1))}
+    fn cancel_offer() {
+    let lending_input_index: u32 = jet::current_index();
+        let (lender_nft_input_index, lender_nft_output_index): (u32, u32) = get_cancellation_lender_nft_indexes(lending_input_index, 0);
+        let (borrower_nft_input_index, borrower_nft_output_index): (u32, u32) = get_cancellation_borrower_nft_indexes(lending_input_index, 0);
+        assert!(jet::is_zero_32(lending_input_index));
+        let total_amount_to_repay: u64 = get_total_amount_to_repay(get_total_fee_amount());
+        let current_script_hash: u256 = get_script_hash_for_offer_storage(false, total_amount_to_repay);
+        ensure_input_script_hash(lending_input_index, current_script_hash);
+        ensure_input_asset_and_amount(lending_input_index, param::COLLATERAL_ASSET_ID, param::COLLATERAL_AMOUNT);
+        ensure_input_asset_and_amount_burn(borrower_nft_input_index, borrower_nft_output_index, param::BORROWER_NFT_ASSET_ID, 1);
+        ensure_input_asset_and_amount_burn(lender_nft_input_index, lender_nft_output_index, param::LENDER_NFT_ASSET_ID, 1);
+    }
+    fn main() {
+    match witness::PATH{
+    Left(pending_offer_params: Either<(), ()>) => {
+    match pending_offer_params{
+    Left(params: ()) => {
+    accept_offer();
+    }
+    ,
+    Right(params: ()) => {
+    cancel_offer();
+    }
+    ,
+    }}
+    ,
+    Right(active_offer_params: Either<Either<(u64, u64), u64>, u64>) => {
+    match active_offer_params{
+    Left(repayment_params: Either<(u64, u64), u64>) => {
+    match repayment_params{
+    Left(partial_repayment_params: (u64, u64)) => {
+    let (current_debt, amount_to_repay): (u64, u64) = partial_repayment_params;
+        partial_repay_offer(current_debt, amount_to_repay);
+    }
+    ,
+    Right(current_debt: u64) => {
+    full_repay_offer(current_debt);
+    }
+    ,
+    }}
+    ,
+    Right(current_debt: u64) => {
+    liquidate_offer(current_debt);
+    }
+    ,
+    }}
+    ,
+    }}
+}
