@@ -11,84 +11,27 @@ use common::vault_tracking::{
     apply_repayment_to_offer, build_first_partial_repayment_tx, build_full_repayment_tx,
     build_lender_vault_withdraw_all_tx, build_lender_vault_withdraw_on_liquidation_tx,
     build_second_partial_repayment_tx, build_vault_withdraw_part_tx, fetch_active_vault_rows,
-    offer_lending_params, seed_minimal_factory, seed_trackable_active_offer, vault_of_type,
+    offer_lending_params, seed_trackable_active_offer, vault_of_type,
 };
 use common::{
-    acceptance_tx, cancellation_tx, explicit_asset_output, factory_model, non_op_return_script,
-    offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_participant_utxo_row,
-    seed_pending_offer, tx_with_input, unique_32_bytes_from_uuid, unspent_offer_utxo,
-    unspent_participant,
+    acceptance_tx, cancellation_tx, explicit_asset_output, non_op_return_script, offer_model,
+    outpoint_from_offer_id, outpoint_with_txid_byte, seed_participant_utxo_row, seed_pending_offer,
+    tx_with_input, unspent_offer_utxo, unspent_participant,
 };
 use lending_indexer::events::{INDEXER_EVENTS_CHANNEL, IndexerEvent};
 use lending_indexer::indexer::{
-    ChainBlock, RollbackError, get_last_indexed_block, insert_factory, insert_factory_auth_utxo,
-    insert_factory_utxo, insert_offer, insert_offer_utxo, insert_participant_utxo,
-    spend_factory_auth_utxo, spend_factory_utxo, update_factory_status,
+    ChainBlock, RollbackError, get_last_indexed_block, insert_offer, insert_offer_utxo,
+    insert_participant_utxo,
 };
-use lending_indexer::models::{
-    FactoryAuthModel, FactoryStatus, FactoryUtxoModel, OfferModel, ParticipantType, UtxoType,
-    VaultType,
-};
+use lending_indexer::models::{OfferModel, ParticipantType, UtxoType, VaultType};
 use simplex::simplicityhl::elements::{OutPoint, Txid};
 use sqlx::{PgPool, postgres::PgListener};
-use uuid::Uuid;
 
 /// Parent of the rolled back block; setup transactions are indexed here.
 const PARENT: u64 = TRACKABLE_REPAYMENT_HEIGHT;
 /// The block that is indexed and rolled back.
 const BLOCK: u64 = PARENT + 1;
 const SEED_HEIGHT: i64 = 100;
-
-fn factory_utxo(factory_id: Uuid, outpoint: OutPoint, height: u64) -> FactoryUtxoModel {
-    FactoryUtxoModel {
-        factory_id,
-        txid: outpoint.txid.to_byte_array().to_vec(),
-        vout: outpoint.vout as i32,
-        created_at_height: height as i64,
-        spent_txid: None,
-        spent_at_height: None,
-    }
-}
-
-fn factory_auth(factory_id: Uuid, outpoint: OutPoint, height: u64) -> FactoryAuthModel {
-    FactoryAuthModel {
-        factory_id,
-        script_pubkey: vec![0x52],
-        txid: outpoint.txid.to_byte_array().to_vec(),
-        vout: outpoint.vout as i32,
-        created_at_height: height as i64,
-        spent_txid: None,
-        spent_at_height: None,
-    }
-}
-
-/// Seeds a factory with an unspent program UTXO and auth UTXO at `txid_byte:0` / `:1`.
-async fn seed_factory_with_utxos(pool: &PgPool, txid_byte: u8) -> anyhow::Result<Uuid> {
-    let factory_id = seed_minimal_factory(pool).await?;
-
-    let mut sql_tx = pool.begin().await?;
-    insert_factory_utxo(
-        &mut sql_tx,
-        &factory_utxo(
-            factory_id,
-            outpoint_with_txid_byte(txid_byte, 0),
-            SEED_HEIGHT as u64,
-        ),
-    )
-    .await?;
-    insert_factory_auth_utxo(
-        &mut sql_tx,
-        &factory_auth(
-            factory_id,
-            outpoint_with_txid_byte(txid_byte, 1),
-            SEED_HEIGHT as u64,
-        ),
-    )
-    .await?;
-    sql_tx.commit().await?;
-
-    Ok(factory_id)
-}
 
 #[sqlx::test]
 async fn offer_acceptance_rolls_back(pool: PgPool) -> anyhow::Result<()> {
@@ -308,89 +251,14 @@ async fn repayment_and_claim_in_one_block_roll_back(pool: PgPool) -> anyhow::Res
 }
 
 #[sqlx::test]
-async fn factory_utxo_moves_and_removal_roll_back(pool: PgPool) -> anyhow::Result<()> {
-    let moved_factory = seed_factory_with_utxos(&pool, 0x41).await?;
-    let removed_factory = seed_factory_with_utxos(&pool, 0x42).await?;
-    let mut processor = block_processor(&pool).await?;
-    index_block(&mut processor, PARENT, &[]).await?;
-    let before = dump_indexer_state(&pool).await?;
-
-    let issuance_txid = Txid::from_byte_array([0x43; 32]);
-    let removal_txid = Txid::from_byte_array([0x44; 32]);
-    let mut sql_tx = pool.begin().await?;
-
-    // Asset issuance moves the program and auth UTXOs; the new program UTXO shares the
-    // partial unique index on unspent factory UTXOs with the spent one.
-    spend_factory_utxo(
-        &mut sql_tx,
-        &outpoint_with_txid_byte(0x41, 0),
-        BLOCK,
-        issuance_txid,
-    )
-    .await?;
-    insert_factory_utxo(
-        &mut sql_tx,
-        &factory_utxo(moved_factory, OutPoint::new(issuance_txid, 0), BLOCK),
-    )
-    .await?;
-    spend_factory_auth_utxo(
-        &mut sql_tx,
-        &outpoint_with_txid_byte(0x41, 1),
-        BLOCK,
-        issuance_txid,
-    )
-    .await?;
-    insert_factory_auth_utxo(
-        &mut sql_tx,
-        &factory_auth(moved_factory, OutPoint::new(issuance_txid, 1), BLOCK),
-    )
-    .await?;
-
-    spend_factory_utxo(
-        &mut sql_tx,
-        &outpoint_with_txid_byte(0x42, 0),
-        BLOCK,
-        removal_txid,
-    )
-    .await?;
-    update_factory_status(&mut sql_tx, removed_factory, FactoryStatus::Removed, BLOCK).await?;
-
-    finish_block(&mut sql_tx, BLOCK).await?;
-    sql_tx.commit().await?;
-
-    assert_rollback_restores(&pool, &mut processor, BLOCK, &before).await
-}
-
-#[sqlx::test]
 async fn entities_created_in_the_block_are_removed(pool: PgPool) -> anyhow::Result<()> {
     let mut processor = block_processor(&pool).await?;
     index_block(&mut processor, PARENT, &[]).await?;
     let before = dump_indexer_state(&pool).await?;
 
-    let creation_txid = Txid::from_byte_array([0x51; 32]);
-    let factory_id = Uuid::new_v4();
     let mut offer = offer_model(1, BLOCK as i64);
     let mut sql_tx = pool.begin().await?;
 
-    insert_factory(
-        &mut sql_tx,
-        &factory_model(
-            factory_id,
-            BLOCK as i64,
-            unique_32_bytes_from_uuid(factory_id),
-        ),
-    )
-    .await?;
-    insert_factory_utxo(
-        &mut sql_tx,
-        &factory_utxo(factory_id, OutPoint::new(creation_txid, 0), BLOCK),
-    )
-    .await?;
-    insert_factory_auth_utxo(
-        &mut sql_tx,
-        &factory_auth(factory_id, OutPoint::new(creation_txid, 1), BLOCK),
-    )
-    .await?;
     offer.id = insert_offer(&mut sql_tx, &offer)
         .await?
         .expect("offer inserted");
@@ -628,9 +496,6 @@ const UNDUMPED_TABLES: &[&str] = &[
 /// migration that adds one must make the rollback revert it before listing it here.
 const HEIGHT_COLUMNS: &[(&str, &str)] = &[
     // Rows created in the block are deleted.
-    ("factories", "created_at_height"),
-    ("factory_utxos", "created_at_height"),
-    ("factory_auths", "created_at_height"),
     ("offers", "created_at_height"),
     ("offer_utxos", "created_at_height"),
     ("offer_participants", "created_at_height"),
@@ -638,8 +503,6 @@ const HEIGHT_COLUMNS: &[(&str, &str)] = &[
     ("offer_repayments", "height"),
     ("offer_vault_withdrawals", "height"),
     // Spends recorded in the block are cleared.
-    ("factory_utxos", "spent_at_height"),
-    ("factory_auths", "spent_at_height"),
     ("offer_utxos", "spent_at_height"),
     ("offer_participants", "spent_at_height"),
     ("offer_vaults", "spent_at_height"),
@@ -652,7 +515,6 @@ const HEIGHT_COLUMNS: &[(&str, &str)] = &[
     ("indexed_blocks", "height"),
     ("offer_state_snapshots", "height"),
     ("offer_state_snapshots", "updated_at_height"),
-    ("factory_state_snapshots", "height"),
 ];
 
 #[sqlx::test]

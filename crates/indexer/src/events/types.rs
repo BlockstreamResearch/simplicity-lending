@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-use uuid::Uuid;
 
 use crate::models::{OfferStatus, VaultType};
 
@@ -15,11 +14,6 @@ pub enum IndexerEvent {
     BlockReverted {
         height: u64,
         hash: String,
-    },
-    FactoryCreated {
-        id: Uuid,
-        height: u64,
-        factory_auth_script_pubkey: String,
     },
     OfferCreated {
         id: String,
@@ -56,7 +50,6 @@ impl IndexerEvent {
         match self {
             Self::BlockIndexed { .. } => "block_indexed",
             Self::BlockReverted { .. } => "block_reverted",
-            Self::FactoryCreated { .. } => "factory_created",
             Self::OfferCreated { .. } => "offer_created",
             Self::OfferStatusUpdated { .. } => "offer_status_updated",
             Self::OfferRepaymentIndexed { .. } => "offer_repayment_indexed",
@@ -69,7 +62,6 @@ impl IndexerEvent {
 mod tests {
     use super::IndexerEvent;
     use crate::models::{OfferStatus, VaultType};
-    use uuid::Uuid;
 
     #[test]
     fn block_indexed_serializes_with_type_tag() {
@@ -91,22 +83,6 @@ mod tests {
         assert_eq!(json["type"], "block_reverted");
         assert_eq!(json["height"], 123);
         assert_eq!(json["hash"], "aabb");
-    }
-
-    #[test]
-    fn factory_created_serializes_with_type_tag() {
-        let factory_id = Uuid::new_v4();
-        let event = IndexerEvent::FactoryCreated {
-            id: factory_id,
-            height: 100,
-            factory_auth_script_pubkey: "52ac".to_string(),
-        };
-        let json = serde_json::to_value(&event).expect("serialize");
-
-        assert_eq!(json["type"], "factory_created");
-        assert_eq!(json["id"], factory_id.to_string());
-        assert_eq!(json["height"], 100);
-        assert_eq!(json["factory_auth_script_pubkey"], "52ac");
     }
 
     #[test]
@@ -180,11 +156,6 @@ mod tests {
             IndexerEvent::BlockReverted {
                 height: 42,
                 hash: "aa".to_string(),
-            },
-            IndexerEvent::FactoryCreated {
-                id: Uuid::new_v4(),
-                height: 1,
-                factory_auth_script_pubkey: "52".to_string(),
             },
             IndexerEvent::OfferCreated {
                 id: "1".to_string(),

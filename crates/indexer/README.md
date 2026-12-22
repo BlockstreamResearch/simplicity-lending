@@ -45,7 +45,7 @@ To identify transactions creating `PreLock` covenants, the engine applies a stri
 
 Liquid can replace its most recent block, never an older one. The indexer keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
 
-When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer and factory state saved before `N` changed it (`offer_state_snapshots`, `factory_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up. A factory keeps its id because it is derived from the creation txid.
+When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer state saved before `N` changed it (`offer_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up.
 
 A replacement emits `block_reverted` and then `block_indexed` for the same height. Events already sent for the replaced block no longer hold. Blocks indexed before this mechanism existed, and a reorg deeper than one block, cannot be rolled back: the indexer then logs the error and exits with a non-zero code, so it never keeps serving state from blocks that left the chain.
 
@@ -214,7 +214,6 @@ Event types:
 | :--- | :--- | :--- |
 | `block_indexed` | After each indexed block | Refetch lists using `not_expired`, overviews |
 | `block_reverted` | An indexed block was replaced on chain (reorg) and its changes were rolled back | Refetch everything; events already received for that block no longer hold |
-| `factory_created` | New issuance factory indexed | Refetch `GET /factories/{id}` or `/factories/by-script` |
 | `offer_created` | New offer indexed (`pending`) | Refetch `GET /borrowers/offers` when `borrower_script_pubkey` matches; or `GET /offers/{id}` |
 | `offer_status_updated` | Offer status transition | Refetch offer details and role-specific lists |
 | `offer_repayment_indexed` | Full or partial repayment indexed | Refetch `GET /offers/{id}` (debt, collateral, vaults, repayments) |
@@ -228,9 +227,6 @@ data: {"type":"block_indexed","height":2500001}
 
 event: block_reverted
 data: {"type":"block_reverted","height":2500001,"hash":"aabb…"}
-
-event: factory_created
-data: {"type":"factory_created","id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
 
 event: offer_created
 data: {"type":"offer_created","id":"42","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
@@ -380,13 +376,6 @@ Overview sums use remaining state (`collateral_remaining`, `current_debt`) acros
 | :--- | :--- | :--- | :--- |
 | `GET` | `/lenders/overview` | Lender overview totals | `script_pubkey` (query param, hex) |
 | `GET` | `/lenders/offers` | Paginated short offer list for the lender | `script_pubkey` (query param, hex); offer list filters (see above) |
-
-### Factories Endpoints
-
-| Method | Endpoint | Description | Params / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/factories/by-script` | Get active factories owned by a wallet `script_pubkey`, including current auth and program UTXOs | `script_pubkey` (query param, hex) |
-| `GET` | `/factories/{id}` | Get factory details by UUID, including latest unspent auth/program UTXOs when present | — |
 
 ### Offers Endpoints
 

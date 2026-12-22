@@ -76,10 +76,8 @@ async fn prune_block_history(sql_tx: &mut DbTx<'_>, height: u64) -> Result<(), s
 
     sqlx::query!(
         r#"
-        WITH
-            blocks AS (DELETE FROM indexed_blocks WHERE height < $1),
-            offers AS (DELETE FROM offer_state_snapshots WHERE height < $1)
-        DELETE FROM factory_state_snapshots WHERE height < $1
+        WITH blocks AS (DELETE FROM indexed_blocks WHERE height < $1)
+        DELETE FROM offer_state_snapshots WHERE height < $1
         "#,
         oldest_kept,
     )
@@ -100,10 +98,8 @@ pub(crate) async fn delete_block_history(
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"
-        WITH
-            blocks AS (DELETE FROM indexed_blocks WHERE height = $1),
-            offers AS (DELETE FROM offer_state_snapshots WHERE height = $1)
-        DELETE FROM factory_state_snapshots WHERE height = $1
+        WITH blocks AS (DELETE FROM indexed_blocks WHERE height = $1)
+        DELETE FROM offer_state_snapshots WHERE height = $1
         "#,
         height as i64,
     )

@@ -10,9 +10,6 @@ use super::vault_tracking::load_registry;
 /// Indexer tables: name, columns a dump is ordered by, and the identity column whose values
 /// follow insertion order rather than the chain.
 const DUMPED_TABLES: &[(&str, &str, Option<&str>)] = &[
-    ("factories", "id", None),
-    ("factory_utxos", "txid, vout", None),
-    ("factory_auths", "txid, vout", None),
     ("offers", "id", None),
     ("offer_utxos", "txid, vout", None),
     ("offer_participants", "txid, vout", None),
@@ -24,7 +21,6 @@ const DUMPED_TABLES: &[(&str, &str, Option<&str>)] = &[
         Some("id"),
     ),
     ("offer_state_snapshots", "height, offer_id", None),
-    ("factory_state_snapshots", "height, factory_id", None),
     ("indexed_blocks", "height", None),
     ("sync_state", "id", None),
 ];

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH blocks AS (DELETE FROM indexed_blocks WHERE height = $1)\n        DELETE FROM offer_state_snapshots WHERE height = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18117c5d5fe97355d69e111b94e37ca29f96af716ab2680b8ad3999e28918e25"
+}

@@ -4,7 +4,6 @@ mod db;
 mod dto;
 mod error;
 mod events;
-mod factories;
 mod health;
 mod lenders;
 mod offers;
@@ -19,7 +18,6 @@ mod vaults;
 pub use borrowers::dto::BorrowerOverview;
 pub use dto::AssetAmount;
 pub use error::*;
-pub use factories::dto::{FactoryAuthUtxoDto, FactoryDetailsResponse, FactoryProgramUtxoDto};
 pub use lenders::dto::LenderOverview;
 pub use offers::dto::{
     OfferDetailsResponse, OfferListItemFull, OfferListItemShort, OfferListResponse,

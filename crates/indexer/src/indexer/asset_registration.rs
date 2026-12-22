@@ -1,5 +1,4 @@
-//! ELIP-0100 asset metadata for the assets issued by the lending flow
-//! (factory assets and offer NFTs).
+//! ELIP-0100 asset metadata for the offer NFTs issued by the lending flow.
 
 use std::time::Duration;
 
@@ -17,7 +16,6 @@ const ISSUER_PUBKEY: &str = "0250929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d54
 /// Naming must stay in sync with `ASSET_KINDS` in `web/src/lwk/assetContract.ts`.
 #[derive(Clone, Copy, Debug)]
 pub enum AssetContractKind {
-    Factory,
     BorrowerNft,
     LenderNft,
 }
@@ -26,7 +24,6 @@ impl AssetContractKind {
     /// Role segment spliced into the contract `name` after the protocol tag.
     fn name_role(self) -> &'static str {
         match self {
-            Self::Factory => "",
             Self::BorrowerNft => " borrower-nft",
             Self::LenderNft => " lender-nft",
         }
@@ -36,7 +33,6 @@ impl AssetContractKind {
     /// (hardware wallets hold tickers in 8-byte buffers incl. NUL).
     fn ticker_prefix(self) -> &'static str {
         match self {
-            Self::Factory => "SLF",
             Self::BorrowerNft => "SLB",
             Self::LenderNft => "SLL",
         }
@@ -165,7 +161,7 @@ impl AssetRegistration {
         tokio::spawn(async move {
             // Exponential backoff over ~30 minutes: the registry fetches the
             // domain proof from this deployment, which may itself be
-            // mid-restart when the factory gets indexed.
+            // mid-restart when the offer gets indexed.
             for attempt in 1..=8u32 {
                 let delay = (10u64 << (attempt - 1)).min(600);
                 tracing::info!(%asset_id, attempt, delay, "asset registration attempt scheduled");
@@ -255,10 +251,11 @@ impl RegistrationQueue {
 
 #[cfg(test)]
 mod tests {
-    use simplex::simplicityhl::elements::OutPoint;
-
     use serde_json::json;
-    use simplex::simplicityhl::elements::{AssetId, LockTime, Transaction};
+    use simplex::simplicityhl::elements::{
+        AssetEntropy, AssetId, AssetIssuance, ContractHash, LockTime, OutPoint, Transaction, TxIn,
+        confidential,
+    };
 
     use super::{AssetContractKind, AssetRegistration, RegistrationQueue};
     use crate::configuration::AssetRegistrySettings;
@@ -284,7 +281,6 @@ mod tests {
         let registration = registration("lending.example");
 
         for (kind, name_role, ticker) in [
-            (AssetContractKind::Factory, "", "SLF0e19"),
             (AssetContractKind::BorrowerNft, " borrower-nft", "SLB0e19"),
             (AssetContractKind::LenderNft, " lender-nft", "SLL0e19"),
         ] {
@@ -306,29 +302,6 @@ mod tests {
         }
     }
 
-    /// Pins the derivation against a live issuance: liquidtestnet tx
-    /// 75bb4d3bb6a1485988a4bcf4ad33cbf66cd849a4b1dce5f0c3711539aafb13b8,
-    /// created through lending.dev.blockstream.com.
-    #[test]
-    fn expected_contract_matches_live_issuance() {
-        use simplex::simplicityhl::elements::{AssetId, ContractHash};
-
-        let registration = registration("lending.dev.blockstream.com");
-        let prevout = OutPoint::new(
-            "b04bdd1e0d733026a60a3f12fc83f515b53f4195818be4104e1dd40d02ca8348"
-                .parse()
-                .expect("txid"),
-            0,
-        );
-
-        let contract = registration.expected_contract(AssetContractKind::Factory, &prevout);
-        let hash = ContractHash::from_json_contract(&contract.to_string()).expect("hash");
-        assert_eq!(
-            AssetId::new_issuance(prevout, hash).to_string(),
-            "649d593b45d51b21a03ddf0773f67384b72ef337b0f689ed81e950a01f871f5f"
-        );
-    }
-
     fn submission(asset_byte: u8) -> (AssetId, serde_json::Value) {
         (
             AssetId::from_byte_array([asset_byte; 32]),
@@ -345,12 +318,47 @@ mod tests {
         }
     }
 
+    fn issuance_tx(prevout: OutPoint, contract: &serde_json::Value) -> (Transaction, AssetId) {
+        let contract_hash = ContractHash::from_json_contract(&contract.to_string()).expect("hash");
+        let input = TxIn {
+            previous_output: prevout,
+            asset_issuance: AssetIssuance {
+                asset_entropy: AssetEntropy::from_byte_array(contract_hash.to_byte_array()),
+                amount: confidential::Value::Explicit(1),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let tx = Transaction {
+            input: vec![input],
+            ..empty_tx()
+        };
+
+        (tx, AssetId::new_issuance(prevout, contract_hash))
+    }
+
+    #[test]
+    fn verified_contract_accepts_only_the_committed_kind() {
+        let registration = registration("lending.example");
+        let contract = registration.expected_contract(AssetContractKind::BorrowerNft, &prevout());
+        let (tx, asset_id) = issuance_tx(prevout(), &contract);
+
+        assert_eq!(
+            registration.verified_contract(AssetContractKind::BorrowerNft, &tx, asset_id),
+            Some(contract)
+        );
+        assert_eq!(
+            registration.verified_contract(AssetContractKind::LenderNft, &tx, asset_id),
+            None
+        );
+    }
+
     #[test]
     fn queue_ignores_assets_while_registration_is_disabled() {
         let mut queue = RegistrationQueue::new(None);
 
         queue.queue_verified(
-            AssetContractKind::Factory,
+            AssetContractKind::BorrowerNft,
             &empty_tx(),
             AssetId::from_byte_array([1; 32]),
         );
@@ -363,7 +371,7 @@ mod tests {
         let mut queue = RegistrationQueue::new(Some(registration("lending.example")));
 
         queue.queue_verified(
-            AssetContractKind::Factory,
+            AssetContractKind::BorrowerNft,
             &empty_tx(),
             AssetId::from_byte_array([1; 32]),
         );

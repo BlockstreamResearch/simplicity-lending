@@ -1,12 +1,10 @@
 mod common;
 
 use common::seed_pending_offer;
-use common::vault_tracking::seed_minimal_factory;
 use lending_indexer::indexer::{
-    MAX_REORG_DEPTH, record_indexed_block, update_factory_status, update_offer_debt_and_collateral,
-    update_offer_status,
+    MAX_REORG_DEPTH, record_indexed_block, update_offer_debt_and_collateral, update_offer_status,
 };
-use lending_indexer::models::{FactoryStatus, OfferStatus};
+use lending_indexer::models::OfferStatus;
 use sqlx::PgPool;
 
 /// `(height, current_status, current_debt, collateral_remaining, updated_at_height)`
@@ -80,26 +78,6 @@ async fn offer_updates_in_different_blocks_get_separate_snapshots(
             (201, OfferStatus::Active, 506, 1_000, 200),
         ]
     );
-
-    Ok(())
-}
-
-#[sqlx::test]
-async fn factory_snapshot_keeps_the_status_before_removal(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-
-    let mut sql_tx = pool.begin().await?;
-    update_factory_status(&mut sql_tx, factory_id, FactoryStatus::Removed, 300).await?;
-    sql_tx.commit().await?;
-
-    let snapshot: (FactoryStatus,) = sqlx::query_as(
-        "SELECT current_status FROM factory_state_snapshots WHERE factory_id = $1 AND height = 300",
-    )
-    .bind(factory_id)
-    .fetch_one(&pool)
-    .await?;
-
-    assert_eq!(snapshot.0, FactoryStatus::Active);
 
     Ok(())
 }

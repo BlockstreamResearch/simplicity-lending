@@ -29,7 +29,7 @@ tracing-log = "0.2"
 tracing-bunyan-formatter = "0.3"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.5", features = ["trace", "request-id"] }
-uuid = { version= "1", features = ["v4", "v5", "serde"] }
+uuid = { version= "1", features = ["v4"] }
 config = { version = "0.15.16", default-features = true }
 tokio = { version = "1.49.0", features = ["rt-multi-thread", "macros", "sync"] }
 serde = { version= "1", features = ["derive"]}
@@ -40,7 +40,7 @@ smplx-std = { workspace = true }
 
 lending-contracts = { path = "../contracts" }
 
-utoipa = { version = "5", features = ["uuid", "axum_extras"] }
+utoipa = { version = "5", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "9", features = ["axum"], optional = true }
 
 [features]
@@ -55,7 +55,6 @@ features = [
     "tls-rustls-aws-lc-rs",
     "macros",
     "postgres",
-    "uuid",
     "chrono",
     "migrate"
 ]

@@ -136,10 +136,9 @@ impl OfferCreationsTracker {
             )
             .await?;
 
-        // Best-effort ELIP-0100 metadata registration for the offer NFTs,
-        // mirroring the factory asset flow: when the creation committed the
-        // expected contract, submit it to the registry. Verifying the metadata
-        // remains the wallets' responsibility.
+        // Best-effort ELIP-0100 metadata registration for the offer NFTs: when
+        // the creation committed the expected contract, submit it to the
+        // registry. Verifying the metadata remains the wallets' responsibility.
         for (kind, asset_id) in [
             (
                 AssetContractKind::BorrowerNft,

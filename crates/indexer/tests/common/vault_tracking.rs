@@ -11,12 +11,10 @@ use simplex::simplicityhl::elements::{
     AssetId, OutPoint, Script, Transaction, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use super::{
-    factory_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
-    seed_offer_row, seed_offer_utxo_row, tx_with_inputs, unique_32_bytes_from_uuid,
-    unspent_offer_utxo,
+    outpoint_from_offer_id, outpoint_with_txid_byte, seed_offer_row, seed_offer_utxo_row,
+    tx_with_inputs, unspent_offer_utxo,
 };
 
 /// Repayments spend the borrower NFT from input 0 and the active offer from input 1, followed
@@ -65,13 +63,6 @@ pub fn trackable_offer_model_with_fee_rate(
         created_at_height,
         created_at_txid: super::unique_32_bytes_from_i64(txid_seed),
     }
-}
-
-pub async fn seed_minimal_factory(pool: &PgPool) -> anyhow::Result<Uuid> {
-    let factory_id = Uuid::new_v4();
-    let factory = factory_model(factory_id, 100, unique_32_bytes_from_uuid(factory_id));
-    seed_factory_row(pool, &factory).await?;
-    Ok(factory_id)
 }
 
 pub async fn seed_trackable_active_offer(
