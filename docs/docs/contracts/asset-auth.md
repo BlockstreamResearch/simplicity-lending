@@ -26,7 +26,7 @@ There is one path.
 
 | Path | Witness | What it checks |
 | --- | --- | --- |
-| Spend | `input_asset_index: u32`, `output_asset_index: u32` | The input and the output at those indexes both carry `ASSET_ID` for `ASSET_AMOUNT`. When `WITH_ASSET_BURN` is set, that output is an `OP_RETURN`. |
+| Spend | `input_asset_index: u32`, `output_asset_index: u32` | The input and the output at those indexes both carry `ASSET_ID` for `ASSET_AMOUNT`. When `WITH_ASSET_BURN` is set, the asset is burned. |
 
 ## Source
 

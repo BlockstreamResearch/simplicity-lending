@@ -44,21 +44,15 @@ The API is at `http://localhost:8000`. Swagger UI is at `http://localhost:8000/s
 
 ## Tests
 
-:::warning[The indexer tests empty the database]
-
-The indexer tests truncate the tables of the database in `DATABASE_URL`, including everything the indexer has written. Give them a database of their own.
-
-:::
-
-From `crates/indexer`, create a second database on the same Postgres and pass it to the tests:
+The indexer, session, and harvester tests need the Postgres from [Database](#database). Each test creates a database of its own there, so the database in `DATABASE_URL` is left untouched. From the repository root:
 
 ```bash
-SKIP_DOCKER=true APP_DB_NAME=lending-indexer-test ./scripts/init_db.sh
-DATABASE_URL=postgres://app:secret@localhost:5432/lending-indexer-test cargo test -p lending-indexer
-DATABASE_URL=postgres://app:secret@localhost:5432/lending-indexer-test cargo test -p lending-session -- --test-threads 4
+export DATABASE_URL=postgres://app:secret@localhost:5432/lending-indexer
+cargo test -p lending-indexer
+cargo test -p lending-session -p lending-harvester -- --test-threads 4
 ```
 
-Each session test creates a database of its own on that Postgres, so the user in `DATABASE_URL` has to be allowed to create databases. Each one also starts a local Liquid node. It runs the `elementsd` and `electrs` that `simplexup` installs, so `~/.simplex/bin` has to be on `PATH`. `--test-threads 4` limits how many nodes run at once. With more of them, requests to the nodes can time out and the tests fail.
+Each session and harvester test also starts a local Liquid node. It runs the `elementsd` and `electrs` that `simplexup` installs, so `~/.simplex/bin` has to be on `PATH`. `--test-threads 4` limits how many nodes run at once. With more of them, requests to the nodes can time out and the tests fail.
 
 ## Web app
 
