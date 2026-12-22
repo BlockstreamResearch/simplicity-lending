@@ -15,7 +15,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Generate the contract artifacts on the host before that build, as [Build](./build.md) describes. The indexer image compiles the workspace from the files in the build context, and `crates/contracts/src/artifacts` is part of that context.
+Generate the contract artifacts on the host before that build, as [Build](./build.md) describes. The indexer image compiles the workspace from the files in the build context, and `crates/contracts/src/artifacts` has to be complete there.
 
 The stack runs five services:
 
@@ -27,15 +27,16 @@ The stack runs five services:
 
 The example file sets `API_PORT` to 8000, so the API is at `http://localhost:8000`. Paths are the API's own paths, such as `http://localhost:8000/offers` and `http://localhost:8000/swagger-ui/`. The web app is started separately and pointed at that URL, as [Run locally](./local-setup.md) describes.
 
-`DATABASE_URL` in the example file uses the host name `postgres`, which is the Compose service. That value is for the containers. A database URL used from the host, for sqlx on your machine, uses `localhost` instead.
+The containers do not use `DATABASE_URL` from the example file: Compose builds theirs from the `POSTGRES_*` values. The one in the file is for sqlx on your machine. This stack does not publish its Postgres on the host, so that URL needs a database of its own, as in [Run locally](./local-setup.md).
 
 ## Full stack
 
-The deployment stack adds the web app. The backend image installs Simplex at the pinned version and runs `simplex build` before it compiles, so a fresh checkout can build this image on its own.
+The deployment stack adds the web app. The backend image installs the pinned Simplex and generates the artifacts before it compiles, so a fresh checkout can build this image on its own. The web image builds LWK from the `lwk` submodule, which has to be checked out.
 
 From `deployment/`:
 
 ```bash
+git submodule update --init ../lwk
 cp ./configs/compose.env.example ./configs/compose.env
 docker compose --env-file ./configs/compose.env -f docker-compose.yml up --build -d
 ```

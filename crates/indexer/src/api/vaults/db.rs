@@ -5,6 +5,7 @@ use crate::api::utils::{format_hex, format_offer_id, format_satoshis};
 use super::dto::{ProtocolFeeVaultDto, ProtocolFeeVaultsQuery, ProtocolFeeVaultsResponse};
 
 struct HarvestableProtocolFeeVaultRow {
+    id: i64,
     offer_id: i64,
     txid: Vec<u8>,
     vout: i32,
@@ -71,13 +72,14 @@ async fn fetch_unspent_protocol_fee_vaults_totals(
 async fn fetch_unspent_protocol_fee_vaults_page(
     db: &PgPool,
     principal_asset_id: &[u8],
+    after: i64,
     limit: i64,
-    offset: i64,
 ) -> Result<Vec<HarvestableProtocolFeeVaultRow>, sqlx::Error> {
     sqlx::query_as!(
         HarvestableProtocolFeeVaultRow,
         r#"
         SELECT
+            offer_vaults.id,
             offer_vaults.offer_id,
             offer_vaults.txid,
             offer_vaults.vout,
@@ -93,13 +95,13 @@ async fn fetch_unspent_protocol_fee_vaults_page(
           AND offer_vaults.is_finalized = true
           AND offer_vaults.spent_txid IS NULL
           AND offers.principal_asset_id = $1
-        ORDER BY offer_vaults.amount DESC, offer_vaults.id DESC
-        LIMIT $2
-        OFFSET $3
+          AND offer_vaults.id > $2
+        ORDER BY offer_vaults.id
+        LIMIT $3
         "#,
         principal_asset_id,
+        after,
         limit,
-        offset,
     )
     .fetch_all(db)
     .await
@@ -108,7 +110,7 @@ async fn fetch_unspent_protocol_fee_vaults_page(
 #[tracing::instrument(
     name = "Fetching unspent protocol-fee vaults",
     skip(db, query),
-    fields(limit = %query.effective_limit(), offset = %query.effective_offset())
+    fields(limit = %query.effective_limit(), after = %query.effective_after())
 )]
 pub async fn fetch_unspent_protocol_fee_vaults(
     db: &PgPool,
@@ -116,25 +118,21 @@ pub async fn fetch_unspent_protocol_fee_vaults(
     query: &ProtocolFeeVaultsQuery,
 ) -> Result<ProtocolFeeVaultsResponse, sqlx::Error> {
     let limit = query.effective_limit();
-    let offset = query.effective_offset();
+    let after = query.effective_after();
 
     let (totals, rows) = tokio::try_join!(
         fetch_unspent_protocol_fee_vaults_totals(db, &principal_asset_id),
-        fetch_unspent_protocol_fee_vaults_page(
-            db,
-            &principal_asset_id,
-            limit as i64,
-            offset as i64
-        ),
+        fetch_unspent_protocol_fee_vaults_page(db, &principal_asset_id, after, limit as i64),
     )?;
 
+    let next_cursor = rows.last().map(|row| row.id);
     let items = rows.into_iter().map(ProtocolFeeVaultDto::from).collect();
 
     Ok(ProtocolFeeVaultsResponse {
         items,
         total_count: totals.total_count as u64,
         limit,
-        offset,
+        next_cursor,
         total_amount: format_satoshis(totals.total_amount),
     })
 }

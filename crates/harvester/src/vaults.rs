@@ -11,38 +11,22 @@ pub struct ClaimableVaults {
 }
 
 pub async fn fetch_claimable_vaults(ctx: &AppContext) -> Result<ClaimableVaults, HarvesterError> {
-    let mut offset = 0;
-    let mut items = Vec::new();
-    let mut total_count = 0;
-    let mut total_amount = String::new();
+    let mut params = ProtocolFeeVaultsParams::new(ctx.settings.principal_asset.clone())
+        .with_limit(MAX_LIST_LIMIT);
+    let first_page = ctx.indexer.list_protocol_fee_vaults(&params).await?;
+    let mut items = first_page.items;
+    let mut next_cursor = first_page.next_cursor;
 
-    loop {
-        let params = ProtocolFeeVaultsParams::new(ctx.settings.principal_asset.clone())
-            .with_limit(MAX_LIST_LIMIT)
-            .with_offset(offset);
+    while let Some(cursor) = next_cursor {
+        params = params.with_after(cursor);
         let page = ctx.indexer.list_protocol_fee_vaults(&params).await?;
-
-        if offset == 0 {
-            total_count = page.total_count;
-            total_amount = page.total_amount;
-        }
-
-        let page_len = page.items.len() as u64;
-        if page_len == 0 {
-            break;
-        }
-
         items.extend(page.items);
-        offset += page_len;
-
-        if offset >= total_count {
-            break;
-        }
+        next_cursor = page.next_cursor;
     }
 
     Ok(ClaimableVaults {
-        total_count,
-        total_amount,
+        total_count: first_page.total_count,
+        total_amount: first_page.total_amount,
         items,
     })
 }
