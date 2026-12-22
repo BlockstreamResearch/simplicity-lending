@@ -4,10 +4,10 @@ This crate serves as a specialized indexer for a Simplicity-based P2P lending pr
 
 ## Features
 
-- [x] Real-time detection of transactions initializing lending offers based on Simplicity covenants.
+- [x] Block-by-block detection of transactions initializing lending offers based on Simplicity covenants.
 - [x] Continuous monitoring of offer transitions (e.g., from `Active` to `Repaid`, `Liquidated`) by analyzing UTXO consumption.
 - [x] Dynamic tracking of `Borrower` and `Lender` participants by monitoring the movement of role-defining NFTs.
-- [x] A robust interface designed for seamless frontend integration with batch processing support.
+- [x] Paginated offer lists and server-sent events for frontend integration.
 - [ ] Aggregated data engine for generating financial metrics (TVL, volume, average interest rates) to power dashboard visualizations.
 
 ## Architecture
@@ -19,35 +19,36 @@ The indexer consists of two core components: the Indexing Engine (background wor
 #### Background Worker Responsibilities
 
 The background worker continuously monitors the Liquid Network to ensure the database remains synchronized with the blockchain state. Its primary duties include:
-1. Identifying transactions that initialize new lending offers (`PreLock` covenants).
-2. Tracking UTXOs belonging to active offers to trigger status updates (e.g., transitions from `Active` to `Repaid` or `Liquidated`).
+1. Identifying transactions that initialize new lending offers through issuance factories.
+2. Tracking UTXOs belonging to pending and active offers to trigger status updates (e.g., transitions from `Active` to `Repaid` or `Liquidated`).
 3. Monitoring the movement of `Borrower` and `Lender` NFTs to maintain up-to-date information on current offer participants.
 
 #### The Standard Indexing Pipeline
 
 For every block height, the engine executes the following steps:
 1. Fetches the block hash for the target height via the Esplora API.
-2. Retrieves all transaction identifiers (TXIDs) associated with that block.
-3. Fetches full transaction data for each TXID.
-4. For every transaction input, the engine performs the following checks in order:
-    - If an input spends an active output belonging to an existing offer, the engine processes a state transition.
+2. Fetches the whole block, including all transactions, from `/block/:hash/raw`.
+3. For each transaction, the engine performs the following checks in order:
+    - Processes spends of factory, factory authorization and vault outputs.
+    - If an input spends an output belonging to an existing offer, the engine processes a state transition.
     - If an input spends a participant-related output (NFT), the engine updates the participant registry for the associated offer.
-    - If no existing state matches are found, the transaction is evaluated as a potential offer creation.
+    - Checks for a new issuance factory.
+    - If a tracked factory issued assets and no offer was spent, the transaction is evaluated as a potential offer creation.
 
-#### `PreLock` Transaction Detection Rules
+#### Offer Creation Transaction Detection Rules
 
-To identify transactions creating `PreLock` covenants, the engine applies a strict validation sequence:
-1. Attempts to parse `PreLockArguments` from the transaction. This validates the number of inputs/outputs, the presence of required `OP_RETURN` metadata, and correct parameters encoding.
-2. Uses the extracted `PreLockArguments` to derive the expected `PreLock` covenant address.
-3. Compares the derived address against the `script_pubkey` of the **0-th** output. If they match, the transaction is indexed as a valid new offer.
+To identify new offers, the engine applies the following checks:
+1. `LendingOffer::try_from_tx` decodes the `OP_RETURN` metadata at output 4 and verifies the program ID.
+2. It reconstructs the pending offer using the configured protocol fee keeper asset and checks the borrower NFT at output 2, the `ScriptAuth`-locked lender NFT at output 3 and the pending offer at output 5.
+3. The indexer accepts only offers whose protocol fee rate is in `indexer.allowed_protocol_fee_rates`.
 
 #### Chain Reorganizations
 
-Liquid can replace its most recent block, never an older one. The indexer keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
+The indexer can roll back only the last indexed block. It keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
 
 When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer and factory state saved before `N` changed it (`offer_state_snapshots`, `factory_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up. A factory keeps its id because it is derived from the creation txid.
 
-A replacement emits `block_reverted` and then `block_indexed` for the same height. Events already sent for the replaced block no longer hold. Blocks indexed before this mechanism existed, and a reorg deeper than one block, cannot be rolled back: the indexer then logs the error and exits with a non-zero code, so it never keeps serving state from blocks that left the chain.
+A replacement emits `block_reverted` and then `block_indexed` for the same height. Events already sent for the replaced block no longer hold. Blocks indexed before this mechanism existed, and a reorg deeper than one block, cannot be rolled back: the worker then logs the error and exits with a non-zero code. The separate API can still serve the last committed state.
 
 ### API Service
 
@@ -59,9 +60,10 @@ Follow these steps to get the indexer up and running in your local environment.
 
 ### Prerequisites
 
-- Rust: Latest stable version (e.g., 1.90+)
+- Rust: 1.91 or newer
+- [Build the contracts](../contracts/README.md) before compiling the indexer.
 - PostgreSQL: Version 14 or higher
-- sqlx-cli: Required for database management and compile-time query validation
+- sqlx-cli: Required for database setup, migrations and preparing offline query metadata
 
 ```bash
 cargo install --version='~0.8' sqlx-cli --no-default-features --features rustls,postgres
@@ -90,7 +92,7 @@ Any key of `base.yaml` can be overridden as `INDEXER_<SECTION>__<KEY>` (nested k
 
 ```bash
 INDEXER_APPLICATION__HOST=0.0.0.0
-INDEXER_ESPLORA__NETWORK=liquid
+INDEXER_ESPLORA__NETWORK=liquidtestnet
 INDEXER_INDEXER__LAST_INDEXED_HEIGHT=2601330
 # Protocol fee rates (basis points) of the offers to index; others are skipped
 INDEXER_INDEXER__ALLOWED_PROTOCOL_FEE_RATES=0,1000
@@ -114,7 +116,7 @@ Run the following from the **indexer crate root** (`crates/indexer`). Make sure 
 chmod +x scripts/init_db.sh
 ./scripts/init_db.sh
 ```
-If you already have a database running and want to skip Docker, use:
+If you already have a database running, the script connects using `APP_USER`, `APP_USER_PWD`, `APP_DB_NAME` and `POSTGRES_PORT`. To skip Docker, the role (default `app`) must already exist and have `CREATEDB`.
 ```bash
 SKIP_DOCKER=true ./scripts/init_db.sh
 ```
@@ -166,13 +168,13 @@ Ensure the Postgres server from `DATABASE_URL` is running, then run:
 cargo test -p lending-indexer
 ```
 
-Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel and never touch the database `DATABASE_URL` names. The user needs the `CREATEDB` privilege.
+Each database test runs on its own database, which `#[sqlx::test]` creates with the migrations applied and drops after the test passes, so the tests run in parallel. SQLx tracks test databases in the `_sqlx_test` schema of the database named by `DATABASE_URL`. The user needs the `CREATEDB` privilege.
 
 ### SQLx Offline Mode
 
 To build the project or run checks without a live database (e.g., in CI/CD), use the `.sqlx` metadata.
 
-Prepare metadata:
+Prepare metadata from the repository root with `DATABASE_URL` exported for a migrated database:
 ```bash
 cargo sqlx prepare --workspace -- --all-targets
 ```
@@ -191,9 +193,9 @@ When the API server is running:
 - **Swagger UI:** `http://localhost:8000/swagger-ui/`
 - **OpenAPI JSON:** `http://localhost:8000/api-docs/openapi.json`
 
-The spec is generated at build time from handler annotations (`utoipa`) and matches the current DTO shapes.
+The spec is generated at API startup from handler annotations (`utoipa`) and matches the current DTO shapes.
 
-Swagger UI is enabled by default (`swagger-ui` feature). Build without it for production-only deployments:
+The default `swagger-ui` feature enables both routes. Build without it for production-only deployments:
 
 ```bash
 cargo build -p lending-indexer --no-default-features
@@ -218,7 +220,7 @@ Event types:
 | `offer_created` | New offer indexed (`pending`) | Refetch `GET /borrowers/offers` when `borrower_script_pubkey` matches; or `GET /offers/{id}` |
 | `offer_status_updated` | Offer status transition | Refetch offer details and role-specific lists |
 | `offer_repayment_indexed` | Full or partial repayment indexed | Refetch `GET /offers/{id}` (debt, collateral, vaults, repayments) |
-| `offer_vault_withdrawal_indexed` | Vault `WithdrawPart` / `WithdrawAll` indexed | Refetch `GET /offers/{id}` (vaults, withdrawals; lender full withdraw may also emit `offer_status_updated` → `claimed`) |
+| `offer_vault_withdrawal_indexed` | Vault `WithdrawPart` / `WithdrawAll` / `WithdrawOnLiquidation` indexed | Refetch `GET /offers/{id}` (vaults, withdrawals; lender `WithdrawAll` may also emit `offer_status_updated` → `claimed`) |
 
 Examples:
 
@@ -230,7 +232,7 @@ event: block_reverted
 data: {"type":"block_reverted","height":2500001,"hash":"aabb…"}
 
 event: factory_created
-data: {"type":"factory_created","id":"a1b2c3d4-e5f6-7890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
+data: {"type":"factory_created","id":"a1b2c3d4-e5f6-5890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
 
 event: offer_created
 data: {"type":"offer_created","id":"42","issuance_factory_id":"…","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
@@ -249,7 +251,7 @@ Clients should treat events as signals to refetch REST resources rather than as 
 
 Concurrent subscriptions are capped. The bundled nginx configs allow 256 streams in total, answering `429` beyond that; the API itself answers `503` once 512 streams are open. Browsers' `EventSource` does not retry after a non-`200` response, so clients should reconnect themselves with backoff.
 
-API and indexer may run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexer`); events cross the process boundary via Postgres LISTEN/NOTIFY.
+API and indexer run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexer`); events cross the process boundary via Postgres LISTEN/NOTIFY.
 
 ### Identifiers
 
@@ -262,19 +264,24 @@ Example short offer item:
 ```json
 {
   "id": "1",
-  "issuance_factory_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "issuance_factory_id": "a1b2c3d4-e5f6-5890-abcd-ef1234567890",
   "status": "pending",
   "collateral_asset": "010101…",
   "principal_asset": "020202…",
   "collateral_amount": "1000",
   "principal_amount": "500",
+  "current_debt": "506",
+  "collateral_remaining": "1000",
   "interest_rate": 120,
+  "protocol_fee_rate": 1000,
   "loan_expiration_height": 1234567,
   "updated_at_height": 42,
   "created_at_height": 42,
   "created_at_txid": "aabbcc…",
-  "participants": [],
-  "borrower_principal_utxo": null
+  "participants": [
+    { "participant_type": "borrower", "script_pubkey": "0014…" },
+    { "participant_type": "lender", "script_pubkey": "5120…" }
+  ]
 }
 ```
 
@@ -303,26 +310,27 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 - `id` (decimal string, auto-increment offer ID), `issuance_factory_id` (UUID), `status`
 - `collateral_asset`, `principal_asset` (hex)
 - `collateral_amount`, `principal_amount` (decimal strings, satoshi)
+- `current_debt`, `collateral_remaining` (decimal strings, satoshi)
 - `interest_rate` (basis points, e.g. 1000 = 10%)
 - `protocol_fee_rate` (share of the interest paid to the protocol, basis points)
 - `loan_expiration_height` (block height)
-- `updated_at_height` (block height of the latest offer status update)
-- `created_at_height`, `created_at_txid` (hex)
-- `participants`: latest participant per role (`borrower`, `lender`) — script pubkey only
+- `updated_at_height` (block height of the latest status change or partial repayment)
+- `created_at_height` (block height), `created_at_txid` (hex)
+- `participants`: latest participant per role (`borrower`, `lender`) — `participant_type` and `script_pubkey`
 - `borrower_principal_utxo`: unspent `borrower_principal` UTXO outpoint (`txid`, `vout`), or omitted when none
 
 **Paginated offer list** (`GET /offers`, `GET /borrowers/offers`, `GET /lenders/offers`):
 
 ```json
 {
-  "items": [ /* OfferListItemShort */ ],
-  "total": 42,
+  "items": [],
+  "total": 0,
   "limit": 50,
   "offset": 0
 }
 ```
 
-**Offer details** (`GET /offers/{id}`) — `{id}` in the path is a numeric offer ID (e.g. `/offers/42`); the response `id` and nested `offer_id` fields are decimal strings. Full offer fields (short + NFT asset ids) plus:
+**Offer details** (`GET /offers/{id}`) — `{id}` in the path is a numeric offer ID (e.g. `/offers/42`); the response `id` and nested `offer_id` fields are decimal strings. Full offer fields (short + NFT asset ids and `protocol_fee_keeper_asset`) plus:
 
 - `borrower_principal_utxo`: unspent `borrower_principal` UTXO outpoint (`txid`, `vout`), or omitted when none
 - `participants`: latest participant UTXO per role (`borrower`, `lender`); each entry includes `offer_id` (decimal string)
@@ -330,7 +338,7 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 - `current_debt` / `collateral_remaining`: remaining debt and locked collateral after any partial repayments (creation terms remain in `principal_amount` / `collateral_amount`)
 - `vaults`: current unspent lender / protocol-fee vault UTXOs only (`spent_txid IS NULL`); each entry includes `offer_id`, balances (`amount`, `already_supplied`), and `is_finalized`
 - `repayments`: history rows from `offer_repayments` (newest first), including amounts, before/after debt/collateral, `is_full`, and `phase` (`no_repayments` / `repaying_offer_fee` / `repaying_principal` / `repaid`) computed from offer terms and `debt_before`
-- `withdrawals`: history rows from `offer_vault_withdrawals` (newest first) for vault `WithdrawPart` / `WithdrawAll` — `vault_type`, `is_full`, `amount_withdrawn`, and vault balances before/after
+- `withdrawals`: history rows from `offer_vault_withdrawals` (newest first) for vault `WithdrawPart` / `WithdrawAll` / `WithdrawOnLiquidation` — `vault_type`, `is_full`, `amount_withdrawn`, and vault balances before/after
 
 **Offers overview** (`GET /offers/overview`):
 
@@ -395,7 +403,7 @@ Overview sums use remaining state (`collateral_remaining`, `current_debt`) acros
 
 | Method | Endpoint | Description | Params / Body |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/offers/overview` | Protocol-wide active loan totals | — |
+| `GET` | `/offers/overview` | Protocol-wide collateral and active loan totals | — |
 | `GET` | `/offers` | Paginated short offer list | offer list filters (see above) |
 | `GET` | `/offers/by-script` | Offer IDs (decimal strings) where `script_pubkey` matches an unspent participant UTXO (borrower or lender); response body is `["1", "2", …]` | `script_pubkey` (query param, hex) |
 | `GET` | `/offers/{id}` | Full offer details with latest participant UTXOs and full offer UTXO history (spent + unspent); `{id}` is the numeric offer ID in the path | — |
