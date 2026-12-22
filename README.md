@@ -1,35 +1,62 @@
-# Simplicity Lending
+# Simplicity lending protocol
 
-A peer-to-peer lending protocol on the Liquid Network. SimplicityHL contracts enforce the loan terms on-chain.
+A pure SimplicityHL implementation of a peer-to-peer lending protocol.
 
-## How a loan works
+## High-level mechanics
 
-1. The borrower locks collateral and sets the principal, interest and expiry height. They can cancel the offer until a lender funds it.
-2. The lender funds the offer. The borrower claims the principal in a separate transaction.
-3. The borrower repays the principal plus interest in full or in installments. Each payment releases a proportional share of the collateral. The lender can withdraw repayments from a vault.
-4. If debt remains at expiry, the lender can liquidate the loan and take the remaining collateral. Liquidation burns the lender NFT, so the lender must withdraw any remaining vault balance in the same transaction.
+Borrowers create "borrowing offers" with specified _collateral amount_, _lending duration_, and _principal asset amount_ (interest) they are willing to pay for the credit settlement. They also specify the _amount of principal_ they are willing to receive for the pledged collateral.
 
-## Run on Liquid testnet
+The Borrower can cancel the initial offer before it is accepted.
 
-For the web app and backend together, follow the [Docker deployment guide](deployment/README.md).
+If a Lender is satisfied with such conditions, they provide principal to the borrower, creating a lending contract.
 
-To run the backend with Docker and develop the web app locally, [install Simplex](crates/contracts/README.md#install-simplex) and run these commands from the repository root.
+At any point in time before the lending contract expiry, the Borrower can repay the principal amount with interest and take their collateral back.
 
-```bash
-(cd crates/contracts && simplex install && simplex build)
-cp .env.example .env
-docker compose up --build
-```
+In case the Borrower fails to pay interest before the lending contract expiry, the Lender can liquidate the position and claim collateral for themselves.
 
-Compose starts PostgreSQL, runs migrations and launches the indexer worker and API. Nginx serves the [API](http://localhost:8000/health) and [Swagger UI](http://localhost:8000/swagger-ui/) on port 8000 by default. Start the [web app](web/README.md) separately.
+Repayments can also be partial: they unlock a proportional part of the collateral and are held in a lender vault until the Lender withdraws them. Liquidation burns the Lender NFT that controls this vault, so when a partially repaid loan is liquidated, the Lender has to empty the vault in the same transaction, otherwise the repaid funds stay locked forever.
 
-To run the worker and API directly with Cargo, follow the [indexer guide](crates/indexer/README.md#run-locally).
+## Repository structure
 
-## Repository guide
+- **crates/** — Rust workspace, including:
+  - **Contracts** — Simplicity contracts and covenant logic for the lending protocol.
+  - **Indexer** — backend service that indexes offers and exposes an API for the web app.
+- **web/** — demo frontend (React/TypeScript) for borrowers and lenders.
 
-- [Contracts](crates/contracts/README.md) — SimplicityHL programs, generated artifacts and Rust wrappers.
-- [Session](crates/session/README.md) — Rust library for building borrower and lender transactions.
-- [Indexer](crates/indexer/README.md) — chain indexing, HTTP API, event stream and Rust client.
-- [Harvester](crates/harvester/README.md) — protocol fee collection and withdrawal.
-- [Web](web/README.md) — React app for borrowers and lenders.
-- [Docs](docs/README.md) — protocol and developer documentation.
+## How to use
+
+### Through Docker
+
+From repo root:
+
+1. Create the environment file (in the root):
+   ```bash
+   cp .env.example .env
+   ```
+2. Start the services:
+   ```bash
+   docker compose up --build
+   ```
+
+
+### Locally (without Docker)
+
+To run the **demo frontend** (web app for borrowers and lenders), you need the **Indexer** API running. The web app talks to it to list and manage offers.
+
+**Quick start (from repo root):**
+
+1. **Indexer** — set up PostgreSQL, configure `crates/indexer` (see [crates/indexer/README.md](crates/indexer/README.md)), then:
+   ```bash
+   cd crates/indexer && cargo run -p lending-indexer
+   ```
+   By default this starts the API (port 8000). For full indexing you also need the indexer worker (`RUN_MODE=indexer`).
+
+2. **Web** — install deps and start the dev server (see [web/README.md](web/README.md)):
+   ```bash
+   git submodule update --init lwk && git config submodule.recurse true
+   web/scripts/build-lwk.sh
+   cd web && pnpm install && pnpm dev
+   ```
+   Open the URL shown (e.g. http://localhost:5173). Set `VITE_API_URL` in `web/.env` if the API is not at `http://localhost:8000`.
+
+**Contracts** are used for building lending transactions and covenant logic; see [crates/contracts/README.md](crates/contracts/README.md) for development and usage.

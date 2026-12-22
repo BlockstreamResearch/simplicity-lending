@@ -1,24 +1,26 @@
-# Simplicity Lending web app
+# Simplicity Lending Web
 
-React and TypeScript app for borrowers and lenders.
+V2 frontend scaffold for the Simplicity Lending protocol.
 
 ## Prerequisites
 
 - Node.js 20.19+
 - pnpm 10+
 
-## Environment variables
+## Environment Variables
 
-For the [local Docker backend](../README.md#run-on-liquid-testnet), copy `web/.env.liquidtestnet` to `web/.env`. Keep `VITE_API_URL=http://localhost:8000` and remove `VITE_GA_MEASUREMENT_ID` for local development.
+Copy `.env.example` to `.env` and adjust as needed.
 
-[.env.example](.env.example) lists the settings for Liquid mainnet. Keep the API, Esplora and Waterfalls settings on the same network as `VITE_NETWORK`.
+- `VITE_API_URL` - Base URL for the indexer API.
+- `VITE_ESPLORA_BASE_URL` - Base URL for Esplora.
+- `VITE_NETWORK` - Network name (`liquid`, `liquidtestnet`, `regtest`).
 
 ## Stack
 
 - Vite + React + TypeScript
-- Tailwind CSS v4
+- Tailwind CSS v4 (token-ready theme scaffold)
 - HeroUI (`@heroui/react`)
-- React Router v7
+- React Router v7 (protected route stub)
 - React Query v5
 - Zod v3
 - ESLint + Prettier
@@ -40,32 +42,28 @@ The build needs Rust ([rustup](https://rustup.rs)), `cargo install wasm-pack --l
 
 ## Update LWK
 
-From the repository root, replace `<commit>` with the new revision.
-
 ```bash
-cd lwk && git fetch origin && git checkout '<commit>' && cd ..
+cd lwk && git fetch origin && git checkout <commit> && cd ..
 git add lwk
 cd web && pnpm lwk:build
 ```
 
-Then test the app and commit the updated `lwk` pin. `PsetBuilder` is experimental and can change.
+Then test the app and commit `lwk`. Pin a commit, don't follow a branch: `PsetBuilder` is experimental and can change.
 
 ## Run
-
-Run the dev server from `web/` with the API running.
 
 ```bash
 pnpm dev
 ```
 
-## Add an icon
+## Add Icon
 
 Generate a new icon component in `src/components/icons`.
 
 Command:
 
 ```bash
-pnpm add-icon '<icon-name>' "<svg>...</svg>"
+pnpm add-icon <icon-name> "<svg>...</svg>"
 ```
 
 Example:
