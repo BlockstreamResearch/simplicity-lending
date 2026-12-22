@@ -1905,7 +1905,7 @@ fn seed_protocol_fee_vault(
 }
 
 #[sqlx::test]
-async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_desc(
+async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
@@ -1968,64 +1968,67 @@ async fn protocol_fee_vaults_returns_unspent_finalized_vaults_sorted_by_amount_d
     )
     .await?;
 
-    let (base_url, server_handle) = start_api(pool).await?;
+    let (base_url, server_handle) = start_api(pool.clone()).await?;
     let http = reqwest::Client::new();
 
     let principal_asset_hex = "aa".repeat(32);
-    let response = get_json(
-        &http,
-        format!("{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}"),
-    )
-    .await?;
+    let url = format!("{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}");
+    let response = get_json(&http, url.clone()).await?;
 
     assert_eq!(response["total_count"], 2);
     assert_eq!(response["limit"], 50);
-    assert_eq!(response["offset"], 0);
     assert_eq!(response["total_amount"], "1200");
     let items = response["items"].as_array().expect("items array");
     assert_eq!(items.len(), 2);
-    assert_eq!(items[0]["amount"], "900");
-    assert_eq!(items[0]["supply_goal"], "900");
-    assert_eq!(items[0]["offer_id"], offer_big_id.to_string());
-    assert_eq!(items[1]["amount"], "300");
-    assert_eq!(items[1]["supply_goal"], "300");
-    assert_eq!(items[1]["offer_id"], offer_small_id.to_string());
+    assert_eq!(items[0]["amount"], "300");
+    assert_eq!(items[0]["supply_goal"], "300");
+    assert_eq!(items[0]["offer_id"], offer_small_id.to_string());
+    assert_eq!(items[1]["amount"], "900");
+    assert_eq!(items[1]["supply_goal"], "900");
+    assert_eq!(items[1]["offer_id"], offer_big_id.to_string());
     assert_eq!(items[0]["borrower_nft_asset"], "07".repeat(32));
     assert_eq!(items[0]["protocol_fee_keeper_asset"], "05".repeat(32));
-    assert_eq!(items[0]["txid"], "22".repeat(32));
+    assert_eq!(items[0]["txid"], "11".repeat(32));
     assert_eq!(items[0]["vout"], 0);
 
-    let first_page = get_json(
-        &http,
-        format!(
-            "{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}&limit=1&offset=0"
-        ),
-    )
-    .await?;
+    let first_page = get_json(&http, format!("{url}&limit=1")).await?;
 
-    assert_eq!(first_page["total_count"], 2);
     assert_eq!(first_page["limit"], 1);
-    assert_eq!(first_page["offset"], 0);
-    assert_eq!(first_page["total_amount"], "1200");
     let first_page_items = first_page["items"].as_array().expect("items array");
     assert_eq!(first_page_items.len(), 1);
-    assert_eq!(first_page_items[0]["offer_id"], offer_big_id.to_string());
+    assert_eq!(first_page_items[0]["offer_id"], offer_small_id.to_string());
+    let cursor = first_page["next_cursor"].as_i64().expect("next cursor");
 
-    let second_page = get_json(
-        &http,
-        format!(
-            "{base_url}/vaults/protocol-fee?principal_asset={principal_asset_hex}&limit=1&offset=1"
-        ),
+    // Vaults added or spent between two page requests must not shift the next page.
+    sqlx::query(
+        "UPDATE offer_vaults SET spent_txid = txid, spent_at_height = 501 WHERE offer_id = $1",
+    )
+    .bind(offer_small_id)
+    .execute(&pool)
+    .await?;
+    let mut offer_new = vault_tracking::trackable_offer_model(7, factory_id, 160);
+    offer_new.principal_asset_id = principal_asset.clone();
+    let offer_new_id = seed_offer_row(&pool, &mut offer_new).await?;
+    vault_tracking::seed_offer_vault_row(
+        &pool,
+        &seed_protocol_fee_vault(offer_new_id, 0x77, 2_000, true, false),
     )
     .await?;
 
+    let second_page = get_json(&http, format!("{url}&after={cursor}")).await?;
+
     assert_eq!(second_page["total_count"], 2);
-    assert_eq!(second_page["limit"], 1);
-    assert_eq!(second_page["offset"], 1);
-    assert_eq!(second_page["total_amount"], "1200");
+    assert_eq!(second_page["total_amount"], "2900");
     let second_page_items = second_page["items"].as_array().expect("items array");
-    assert_eq!(second_page_items.len(), 1);
-    assert_eq!(second_page_items[0]["offer_id"], offer_small_id.to_string());
+    assert_eq!(second_page_items.len(), 2);
+    assert_eq!(second_page_items[0]["offer_id"], offer_big_id.to_string());
+    assert_eq!(second_page_items[1]["offer_id"], offer_new_id.to_string());
+    let cursor = second_page["next_cursor"].as_i64().expect("next cursor");
+
+    let last_page = get_json(&http, format!("{url}&after={cursor}")).await?;
+
+    assert_eq!(last_page["items"].as_array().map_or(1, Vec::len), 0);
+    assert!(last_page["next_cursor"].is_null());
 
     server_handle.stop().await;
     Ok(())
@@ -2065,7 +2068,7 @@ async fn protocol_fee_vaults_returns_empty_result_when_no_matches(
 
     assert_eq!(response["total_count"], 0);
     assert_eq!(response["limit"], 50);
-    assert_eq!(response["offset"], 0);
+    assert!(response["next_cursor"].is_null());
     assert_eq!(response["total_amount"], "0");
     assert_eq!(response["items"].as_array().map_or(1, Vec::len), 0);
 

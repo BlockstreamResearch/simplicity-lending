@@ -61,13 +61,13 @@ async fn harvest_skips_invalid_vaults(pool: PgPool) -> anyhow::Result<()> {
     let foreign_keeper = issue_asset(env.funder(), env.funder(), 1)?;
     let vaults = env
         .seed_vaults(&[
-            VaultSpec::new(300, env.keeper_asset),
             VaultSpec::new(1_000, env.keeper_asset).indexed_as(1_100),
             VaultSpec::new(800, env.keeper_asset).indexer_only(),
             VaultSpec::new(600, foreign_keeper),
+            VaultSpec::new(300, env.keeper_asset),
         ])
         .await?;
-    let [normal, mismatched, _, foreign] = vaults.as_slice() else {
+    let [mismatched, _, foreign, normal] = vaults.as_slice() else {
         anyhow::bail!("expected four seeded vaults");
     };
     // The valid vault comes last, so the invalid ones before it must be skipped, not fatal.

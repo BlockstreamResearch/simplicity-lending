@@ -319,7 +319,7 @@ async fn list_protocol_fee_vaults_forwards_query_params_and_parses_response() {
         .and(path("/vaults/protocol-fee"))
         .and(query_param("principal_asset", "020202"))
         .and(query_param("limit", "10"))
-        .and(query_param("offset", "5"))
+        .and(query_param("after", "5"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
             r#"{
                 "items": [
@@ -337,7 +337,7 @@ async fn list_protocol_fee_vaults_forwards_query_params_and_parses_response() {
                 ],
                 "total_count": 1,
                 "limit": 10,
-                "offset": 5,
+                "next_cursor": 6,
                 "total_amount": "1000"
             }"#,
         ))
@@ -346,7 +346,7 @@ async fn list_protocol_fee_vaults_forwards_query_params_and_parses_response() {
 
     let params = ProtocolFeeVaultsParams::new("020202")
         .with_limit(10)
-        .with_offset(5);
+        .with_after(5);
 
     let client = client_for(&server).await;
     let response = client
@@ -356,7 +356,7 @@ async fn list_protocol_fee_vaults_forwards_query_params_and_parses_response() {
 
     assert_eq!(response.total_count, 1);
     assert_eq!(response.limit, 10);
-    assert_eq!(response.offset, 5);
+    assert_eq!(response.next_cursor, Some(6));
     assert_eq!(response.total_amount, "1000");
     assert_eq!(response.items.len(), 1);
     assert_eq!(response.items[0].offer_id, "1");

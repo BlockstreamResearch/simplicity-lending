@@ -179,7 +179,7 @@ fn participant_role_query(role: ParticipantType) -> String {
 pub struct ProtocolFeeVaultsParams {
     pub principal_asset: String,
     pub limit: Option<u64>,
-    pub offset: Option<u64>,
+    pub after: Option<i64>,
 }
 
 impl ProtocolFeeVaultsParams {
@@ -187,7 +187,7 @@ impl ProtocolFeeVaultsParams {
         Self {
             principal_asset: principal_asset.into(),
             limit: None,
-            offset: None,
+            after: None,
         }
     }
 
@@ -196,8 +196,8 @@ impl ProtocolFeeVaultsParams {
         self
     }
 
-    pub fn with_offset(mut self, offset: u64) -> Self {
-        self.offset = Some(offset);
+    pub fn with_after(mut self, after: i64) -> Self {
+        self.after = Some(after);
         self
     }
 
@@ -208,8 +208,8 @@ impl ProtocolFeeVaultsParams {
             pairs.push(("limit", limit.to_string()));
         }
 
-        if let Some(offset) = self.offset {
-            pairs.push(("offset", offset.to_string()));
+        if let Some(after) = self.after {
+            pairs.push(("after", after.to_string()));
         }
 
         pairs
@@ -276,11 +276,11 @@ mod tests {
     fn protocol_fee_vaults_params_serialize_pagination() {
         let params = ProtocolFeeVaultsParams::new("020202")
             .with_limit(10)
-            .with_offset(5);
+            .with_after(5);
         let pairs = params.to_query_pairs();
 
         assert!(pairs.contains(&("principal_asset", "020202".to_string())));
         assert!(pairs.contains(&("limit", "10".to_string())));
-        assert!(pairs.contains(&("offset", "5".to_string())));
+        assert!(pairs.contains(&("after", "5".to_string())));
     }
 }

@@ -17,7 +17,7 @@ use super::dto::{ProtocolFeeVaultsQuery, ProtocolFeeVaultsResponse};
     tag = "vaults",
     params(ProtocolFeeVaultsQuery),
     responses(
-        (status = 200, description = "Paginated, unspent, finalized protocol-fee vaults for the asset, sorted by amount desc", body = ProtocolFeeVaultsResponse),
+        (status = 200, description = "Unspent, finalized protocol-fee vaults for the asset in vault id order, paginated by cursor: pass `next_cursor` as `after` until it is null", body = ProtocolFeeVaultsResponse),
         (status = 400, description = "Invalid principal_asset hex", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse),
     )

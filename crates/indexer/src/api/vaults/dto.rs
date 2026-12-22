@@ -10,8 +10,9 @@ pub struct ProtocolFeeVaultsQuery {
     pub principal_asset: String,
     #[param(minimum = 0, maximum = 100, example = 50)]
     pub limit: Option<u64>,
-    #[param(minimum = 0, example = 0)]
-    pub offset: Option<u64>,
+    /// `next_cursor` of the previous page; omit to start from the beginning.
+    #[param(example = 42)]
+    pub after: Option<i64>,
 }
 
 impl ProtocolFeeVaultsQuery {
@@ -19,8 +20,8 @@ impl ProtocolFeeVaultsQuery {
         self.limit.unwrap_or(DEFAULT_LIST_LIMIT).min(MAX_LIST_LIMIT)
     }
 
-    pub fn effective_offset(&self) -> u64 {
-        self.offset.unwrap_or(0)
+    pub fn effective_after(&self) -> i64 {
+        self.after.unwrap_or(0)
     }
 }
 
@@ -45,7 +46,9 @@ pub struct ProtocolFeeVaultsResponse {
     pub items: Vec<ProtocolFeeVaultDto>,
     pub total_count: u64,
     pub limit: u64,
-    pub offset: u64,
+    /// Pass as `after` to fetch the next page; `null` when this page is empty.
+    #[schema(example = 42)]
+    pub next_cursor: Option<i64>,
     #[schema(example = "1500")]
     pub total_amount: String,
 }
@@ -70,14 +73,14 @@ mod tests {
             }],
             total_count: 1,
             limit: 50,
-            offset: 0,
+            next_cursor: Some(7),
             total_amount: "1000".to_string(),
         };
 
         let json = serde_json::to_value(&response).expect("serialize");
         assert_eq!(json["total_count"], 1);
         assert_eq!(json["limit"], 50);
-        assert_eq!(json["offset"], 0);
+        assert_eq!(json["next_cursor"], 7);
         assert_eq!(json["total_amount"], "1000");
         assert_eq!(json["items"][0]["borrower_nft_asset"], "0102");
         assert_eq!(json["items"][0]["protocol_fee_keeper_asset"], "0304");
