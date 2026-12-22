@@ -19,9 +19,7 @@ use lending_session::{AcceptOfferTx, CreateOfferParams, OfferParameters, Session
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
 use sqlx::PgPool;
 
-use super::factory::{
-    IndexedFactoryState, create_active_factory, sync_factory_after_offer_creation,
-};
+use super::asset::ensure_nft_issuance_utxos;
 
 pub const TEST_PRINCIPAL_AMOUNT: u64 = 10_000;
 pub const DEFAULT_LOAN_EXPIRATION_OFFSET: u32 = 60;
@@ -65,28 +63,9 @@ pub async fn setup_pending_offer(
     pool: &PgPool,
     params: CreateOfferParams,
 ) -> anyhow::Result<(i64, OfferCreation)> {
-    create_active_factory(session, pool).await?;
     let offer_creation = create_and_broadcast_offer(session, params).await?;
     let offer_id = seed_pending_offer(pool, &offer_creation).await?;
 
-    Ok((offer_id, offer_creation))
-}
-
-pub async fn setup_pending_offer_with_existing_factory(
-    borrower: &Session,
-    pool: &PgPool,
-    factory: &mut IndexedFactoryState,
-    principal_asset_id: AssetId,
-    loan_expiration_offset: u32,
-) -> anyhow::Result<(i64, OfferCreation)> {
-    let offer_creation = create_and_broadcast_offer(
-        borrower,
-        offer_params(borrower, principal_asset_id, loan_expiration_offset)?,
-    )
-    .await?;
-    sync_factory_after_offer_creation(borrower, pool, factory, offer_creation.creation_txid)
-        .await?;
-    let offer_id = seed_pending_offer(pool, &offer_creation).await?;
     Ok((offer_id, offer_creation))
 }
 
@@ -94,6 +73,7 @@ pub async fn create_and_broadcast_offer(
     session: &Session,
     params: CreateOfferParams,
 ) -> anyhow::Result<OfferCreation> {
+    ensure_nft_issuance_utxos(session)?;
     let create = session.create_offer(params).await?;
     let parameters = *create.pending_offer.get_parameters();
     let pending_offer_script = create.pending_offer.get_script_pubkey();

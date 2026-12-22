@@ -4,11 +4,14 @@ use common::db_state::{block_processor, dump_chain_state, dump_indexer_state, in
 use common::vault_tracking::{
     TRACKABLE_PROTOCOL_FEE_RATE, explicit_output, fetch_offer_status, offer_lending_params,
 };
-use common::{acceptance_tx_for, non_op_return_script, offer_model, outpoint_with_txid_byte};
+use common::{
+    acceptance_tx_for, non_op_return_script, offer_model, outpoint_with_txid_byte,
+    seed_offer_utxo_row, seed_pending_offer, unspent_offer_utxo,
+};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 use lending_contracts::programs::program::{MetadataProgram, SimplexProgram};
 use lending_contracts::programs::script_auth::ScriptAuth;
-use lending_indexer::models::OfferStatus;
+use lending_indexer::models::{OfferStatus, UtxoType};
 use simplex::simplicityhl::elements::{
     AssetIssuance, LockTime, OutPoint, Script, Transaction, TxIn, TxOut, confidential,
 };
@@ -157,6 +160,44 @@ async fn created_offer_is_tracked_from_the_same_block(pool: PgPool) -> anyhow::R
         fetch_offer_status(&pool, single_offer_id(&pool).await?).await?,
         OfferStatus::Active
     );
+
+    Ok(())
+}
+
+/// A borrower can collect the principal of one loan and ask for the next one at once.
+#[sqlx::test]
+async fn offer_created_while_claiming_principal_is_indexed(pool: PgPool) -> anyhow::Result<()> {
+    let (old_offer_id, _) = seed_pending_offer(&pool, 1, 50).await?;
+    let principal = outpoint_with_txid_byte(0xd0, 1);
+    seed_offer_utxo_row(
+        &pool,
+        &unspent_offer_utxo(old_offer_id, principal, UtxoType::BorrowerPrincipal, 60),
+    )
+    .await?;
+
+    let mut tx = creation_tx(creation_params(TRACKABLE_PROTOCOL_FEE_RATE));
+    tx.input.push(TxIn {
+        previous_output: principal,
+        ..Default::default()
+    });
+    let mut processor = block_processor(&pool).await?;
+
+    index_block(&mut processor, BLOCK, std::slice::from_ref(&tx)).await?;
+
+    let new_offers: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM offers WHERE created_at_txid = $1")
+            .bind(tx.txid().as_byte_array().to_vec())
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(new_offers, 1);
+
+    let unspent_principals: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM offer_utxos \
+         WHERE utxo_type = 'borrower_principal' AND spent_txid IS NULL",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(unspent_principals, 0);
 
     Ok(())
 }

@@ -1,33 +1,20 @@
 use simplex::provider::ProviderError;
 use simplex::wallet::WalletError;
 
-use lending_contracts::programs::issuance_factory::IssuanceFactoryError;
 use lending_contracts::programs::lending::LendingOfferError;
 
 use crate::indexer::IndexerClientError;
 
 #[derive(thiserror::Error, Debug)]
 pub enum SessionError {
-    #[error("Invalid session state for this operation")]
-    InvalidState,
-
-    #[error("Borrower account already exists")]
-    BorrowerAccountAlreadyExists,
-
-    #[error("No policy UTXOs available")]
-    NoPolicyUtxos,
-
-    #[error("Factory not found")]
-    FactoryNotFound,
-
-    #[error("Factory program Utxo not found")]
-    FactoryProgramUtxoNotFound,
-
-    #[error("Auth NFT Utxo not found in wallet")]
-    AuthNftUtxoNotFound,
+    #[error("An offer with these parameters could never be completed")]
+    InvalidOfferParameters,
 
     #[error("Collateral UTXOs with sufficient amount not found in wallet")]
     CollateralUtxoNotFound,
+
+    #[error("Issuing the offer NFTs needs two policy asset UTXOs, split the one in the wallet")]
+    NftIssuanceUtxoNotFound,
 
     #[error("Offer is not pending")]
     OfferNotPending,
@@ -96,9 +83,6 @@ pub enum SessionError {
 
     #[error(transparent)]
     Provider(#[from] ProviderError),
-
-    #[error(transparent)]
-    Factory(#[from] IssuanceFactoryError),
 
     #[error(transparent)]
     Offer(#[from] LendingOfferError),

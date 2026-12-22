@@ -124,8 +124,7 @@ impl TrackerRegistry {
             .process_tx_spends(sql_tx, tx, block_height, repaying_offer_id)
             .await?;
 
-        let offer_spent = self
-            .offers
+        self.offers
             .process_tx_spends(sql_tx, tx, block_height, &mut self.vaults, &vault_snapshots)
             .await?;
         self.participants
@@ -143,18 +142,16 @@ impl TrackerRegistry {
             )
             .await?;
 
-        if !offer_spent {
-            self.creations
-                .process_creation_tx(
-                    sql_tx,
-                    tx,
-                    block_height,
-                    &mut self.offers,
-                    &mut self.participants,
-                    &mut self.registrations,
-                )
-                .await?;
-        }
+        self.creations
+            .process_creation_tx(
+                sql_tx,
+                tx,
+                block_height,
+                &mut self.offers,
+                &mut self.participants,
+                &mut self.registrations,
+            )
+            .await?;
 
         Ok(())
     }

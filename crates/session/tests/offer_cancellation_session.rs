@@ -8,10 +8,9 @@ use sqlx::PgPool;
 use utils::{
     DEFAULT_LOAN_EXPIRATION_OFFSET, TEST_PRINCIPAL_AMOUNT, accept_pending_offer,
     assert_offer_status, build_session, build_session_with_signer, cancel_pending_offer,
-    claim_lender_vault, create_active_factory, create_and_broadcast_offer,
-    dummy_principal_asset_id, fund_asset_outputs, issue_asset, liquidate_active_offer,
-    offer_params, repay_active_offer, seed_pending_offer, setup_it_context, setup_pending_offer,
-    start_indexer_api,
+    claim_lender_vault, create_and_broadcast_offer, dummy_principal_asset_id, fund_asset_outputs,
+    issue_asset, liquidate_active_offer, offer_params, repay_active_offer, seed_pending_offer,
+    setup_it_context, setup_pending_offer, start_indexer_api,
 };
 
 const BORROWER_PRINCIPAL_ASSET_SUPPLY: u64 = 30_000;
@@ -127,8 +126,6 @@ async fn cancel_offer_returns_pending_offer_utxo_not_found_for_mismatched_outpoi
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let session = build_session(&context, &indexer_url);
-
-    create_active_factory(&session, &pool).await?;
 
     let mut offer_creation = create_and_broadcast_offer(
         &session,

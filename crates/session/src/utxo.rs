@@ -47,6 +47,38 @@ impl SelectedUtxos {
     pub fn any_confidential(&self) -> bool {
         self.utxos.iter().any(|utxo| utxo.secrets.is_some())
     }
+
+    /// Adds UTXOs of the same asset from `candidates` until `count` are selected or there are no
+    /// more, for a transaction that needs that many inputs whatever they hold.
+    pub(crate) fn extended_to(
+        mut self,
+        count: usize,
+        candidates: impl IntoIterator<Item = Utxo>,
+    ) -> Self {
+        for utxo in candidates {
+            if self.utxos.len() >= count {
+                break;
+            }
+
+            let (Ok(asset), Ok(amount)) = (utxo.asset(), utxo.amount()) else {
+                continue;
+            };
+
+            let already_selected = self
+                .utxos
+                .iter()
+                .any(|selected| selected.outpoint == utxo.outpoint);
+
+            if asset != self.asset_id || already_selected {
+                continue;
+            }
+
+            self.total_amount = self.total_amount.saturating_add(amount);
+            self.utxos.push(utxo);
+        }
+
+        self
+    }
 }
 
 pub fn select_utxos_for_amount(
@@ -147,25 +179,15 @@ impl Session {
         Ok(find_utxo(utxos, outpoint, holding))
     }
 
-    /// The signer's UTXO of `asset_id` at `outpoint`, if it holds `holding`.
-    pub(crate) fn fetch_wallet_utxo(
-        &self,
-        asset_id: AssetId,
-        outpoint: OutPoint,
-        holding: Holding,
-    ) -> Result<Option<Utxo>, SessionError> {
-        let utxos = self.signer().get_utxos_asset(asset_id)?;
-
-        Ok(find_utxo(utxos, outpoint, holding))
-    }
-
     /// The signer's NFT of `asset_id` at `outpoint`.
     pub(crate) fn fetch_wallet_nft(
         &self,
         asset_id: AssetId,
         outpoint: OutPoint,
     ) -> Result<Option<Utxo>, SessionError> {
-        self.fetch_wallet_utxo(asset_id, outpoint, Holding::Nft(asset_id))
+        let utxos = self.signer().get_utxos_asset(asset_id)?;
+
+        Ok(find_utxo(utxos, outpoint, Holding::Nft(asset_id)))
     }
 
     /// Sends the change of `selection` back to the signer, blinded if any selected UTXO was.
@@ -372,6 +394,63 @@ mod tests {
         assert!(selected.utxos().is_empty());
         assert_eq!(selected.total_amount(), 0);
         assert!(!selected.has_change());
+    }
+
+    #[test]
+    fn extended_to_adds_only_other_readable_utxos_of_the_asset() {
+        let unreadable = Utxo {
+            outpoint: OutPoint::new(txid(0x40), 0),
+            txout: TxOut::default(),
+            secrets: None,
+        };
+        let wallet = [
+            explicit_utxo(0, 10_000, asset()),
+            unreadable,
+            explicit_utxo(1, 1_000, other_asset()),
+            confidential_utxo(2, 3_000, asset()),
+            explicit_utxo(3, 4_000, asset()),
+        ];
+
+        let selected = select_utxos_for_amount(wallet.clone(), asset(), 10_000)
+            .expect("enough funds")
+            .extended_to(2, wallet);
+
+        let vouts: Vec<u32> = selected
+            .utxos()
+            .iter()
+            .map(|utxo| utxo.outpoint.vout)
+            .collect();
+        assert_eq!(vouts, [0, 2]);
+        assert_eq!(selected.total_amount(), 13_000);
+        assert_eq!(selected.change_amount(), 3_000);
+    }
+
+    #[test]
+    fn extended_to_keeps_a_selection_that_is_large_enough() {
+        let wallet = [
+            explicit_utxo(0, 6_000, asset()),
+            explicit_utxo(1, 5_000, asset()),
+            explicit_utxo(2, 4_000, asset()),
+        ];
+
+        let selected = select_utxos_for_amount(wallet.clone(), asset(), 10_000)
+            .expect("enough when combined")
+            .extended_to(2, wallet);
+
+        assert_eq!(selected.utxos().len(), 2);
+        assert_eq!(selected.total_amount(), 11_000);
+    }
+
+    #[test]
+    fn extended_to_never_selects_a_utxo_twice() {
+        let wallet = [explicit_utxo(0, 10_000, asset())];
+
+        let selected = select_utxos_for_amount(wallet.clone(), asset(), 10_000)
+            .expect("enough funds")
+            .extended_to(2, wallet);
+
+        assert_eq!(selected.utxos().len(), 1);
+        assert_eq!(selected.total_amount(), 10_000);
     }
 
     #[test]
