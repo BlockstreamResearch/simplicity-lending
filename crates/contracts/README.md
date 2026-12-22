@@ -4,11 +4,12 @@ SimplicityHL contracts and covenant logic for the Simplicity Lending protocol.
 
 ## Installation
 
-To use the `contracts` crate, the [`simplex`](https://github.com/BlockstreamResearch/smplx) development framework must be installed:
+To use the `lending-contracts` crate, the [`simplex`](https://github.com/BlockstreamResearch/smplx) development framework must be installed:
 
 ```bash
 curl -L https://smplx.simplicity-lang.org | bash
-simplexup
+export PATH="${XDG_CONFIG_HOME:-$HOME}/.simplex/bin:$PATH"
+simplexup --install 0.4.0
 ```
 
 ## Setup

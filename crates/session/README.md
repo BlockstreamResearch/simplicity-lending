@@ -2,6 +2,4 @@
 
 `lending-session` is the application-level session crate for the Simplicity Lending protocol.
 
-It is intended to provide a single, consistent flow layer for the lending lifecycle, including offer creation, acceptance, repayment, cancellation, liquidation, and related session state transitions.
-
-Development is currently in progress.
+`Session` builds transactions for offer creation, acceptance, principal claims, full and partial repayments, lender withdrawals, cancellation and liquidation. The caller broadcasts them.

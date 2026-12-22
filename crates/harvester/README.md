@@ -13,11 +13,11 @@ HARVESTER_COLLECTOR__WITHDRAW_PUBKEY=    (x-only pubkey (hex) allowed to withdra
 HARVESTER_WITHDRAW__DESTINATION_ADDRESS= (Liquid address receiving fees)
 ```
 
-Edit `configuration/base.yaml` if needed. A harvest pass does nothing until at least `harvest.min_vaults_per_tx` (default 5) vaults can be collected.
+Edit `configuration/base.yaml` if needed. A new harvest transaction requires at least `harvest.min_vaults_per_tx` (default 5) eligible vaults.
 
 ## Run
 
-Run the indexer first.
+Start the indexer and its API before running `run` or `harvest`.
 
 Scheduled harvest loop:
 
@@ -42,7 +42,7 @@ Harvester state is kept in `state.json` (`HARVESTER_STATE_PATH`).
 
 ## Tests
 
-Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. Each test runs on its own regtest and creates its own database with the indexer migrations (`#[sqlx::test]`), so the role needs the `CREATEDB` privilege; the database in `DATABASE_URL` is left untouched. Then run:
+Ensure PostgreSQL is running and `DATABASE_URL` is set in the environment or `.env`. Each integration test runs on its own regtest and creates its own database with the indexer migrations (`#[sqlx::test]`), so the role needs the `CREATEDB` privilege. SQLx tracks these databases in the `_sqlx_test` schema of the database in `DATABASE_URL`. Then run:
 
 ```bash
 cargo test -p lending-harvester
