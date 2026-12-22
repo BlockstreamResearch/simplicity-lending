@@ -28,7 +28,6 @@ import { useLwk } from '@/providers/lwk/useLwk'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
 import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
-import { getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { SCRIPT_AUTH_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/script-auth/program'
 import {
   DISPLAY_LOCALE,
@@ -38,17 +37,15 @@ import {
   formatUsd,
   truncateAddress,
 } from '@/utils/format'
+import { isOfferExpired } from '@/utils/offerActions'
 import {
   computeAprAfterFees,
   formatLtvPercent,
   formatOfferTimeLeft,
+  formatProtocolFeeRate,
   getLenderNetInterest,
   getLenderPayout,
-  getOfferFeeParams,
   getOfferLtv,
-  getProtocolFeeLabel,
-  getProtocolFeeNote,
-  getProtocolFeeTooltip,
 } from '@/utils/offers'
 
 const ACCEPT_WEIGHT_UNITS =
@@ -86,6 +83,14 @@ export default function AcceptOfferModal({
   const ltv = getOfferLtv(offer, collateralPriceUsd)
   const dueShortDate = dueDate && formatShortDate(dueDate)
   const timeLeft = formatOfferTimeLeft(offer, currentBlockHeight)
+  const unavailableReason = (() => {
+    if (offer.status === 'cancelled') return 'The borrower has cancelled this offer.'
+    if (offer.status !== 'pending') return 'This offer has already been accepted.'
+    if (isOfferExpired(offer, currentBlockHeight)) {
+      return 'This offer has expired.'
+    }
+    return null
+  })()
 
   const acceptBorrowOffer = () =>
     runStandardTransactionFlow(async () => {
@@ -175,13 +180,15 @@ export default function AcceptOfferModal({
       title={`Accept Offer #${truncateAddress(offer.id)}`}
       icon={{ Icon: PlusBoldIcon, tone: 'success' }}
       action={{
-        label: insufficientBalance
-          ? `Not Enough ${principalAsset.symbol}`
-          : `Accept & Send ${formatPrincipalAmount(offer.principal_amount)}`,
+        label: unavailableReason
+          ? 'Offer Unavailable'
+          : insufficientBalance
+            ? `Not Enough ${principalAsset.symbol}`
+            : `Accept & Send ${formatPrincipalAmount(offer.principal_amount)}`,
         eyebrow: 'Accept Offer',
         summary: txSummary,
         status,
-        disabled: insufficientBalance,
+        disabled: insufficientBalance || unavailableReason !== null,
         txid: data?.txid,
         onConfirm: () => mutate(),
       }}
@@ -192,11 +199,22 @@ export default function AcceptOfferModal({
       onSuccess={onSuccess}
     >
       <div className='text-foreground flex flex-col gap-8'>
-        {insufficientBalance && (
+        {unavailableReason && (
+          <CardAlert variant='warning' isFilled role='alert' description={unavailableReason} />
+        )}
+        {!unavailableReason && insufficientBalance && (
           <CardAlert
             variant='warning'
             isFilled
             description={`Not enough ${principalAsset.symbol}: you need ${formatPrincipalAmount(offer.principal_amount + feeBuffer)}${feeBuffer > 0n ? ' incl. network fee' : ''}, your wallet has ${formatPrincipalAmount(principalBalance)}.`}
+          />
+        )}
+        {!unavailableReason && ltv !== null && ltv > 1 && (
+          <CardAlert
+            variant='danger'
+            isFilled
+            title={`Collateral covers only ${ltv > 100 ? '<1' : Math.floor(100 / ltv)}% of the amount to repay`}
+            description='If the borrower repays nothing, the collateral is all you get.'
           />
         )}
         <ol className='bg-surface-secondary divide-separator flex flex-col divide-y rounded-xl p-4 text-base sm:p-6'>
@@ -205,22 +223,25 @@ export default function AcceptOfferModal({
               when: 'Now',
               what: 'You send the loan to the borrower',
               icon: principalAsset.icon,
-              amount: `− ${formatPrincipalAmount(offer.principal_amount)}`,
+              amount: `−\u00A0${formatPrincipalAmount(offer.principal_amount)}`,
             },
             {
-              when: dueShortDate ? `As it's repaid, by ${dueShortDate}` : "As it's repaid",
-              what: 'Withdraw from your vault as it fills up',
+              when: dueShortDate
+                ? `As the borrower repays, by ${dueShortDate}`
+                : 'As the borrower repays',
+              what: 'You withdraw it from your vault',
               icon: principalAsset.icon,
-              amount: `+ ${formatPrincipalAmount(getLenderPayout(offer))}`,
+              amount: `+\u00A0${formatPrincipalAmount(getLenderPayout(offer))}`,
               amountClassName: 'text-success',
             },
             {
-              when: dueShortDate ? `If not repaid by ${dueShortDate}` : 'If not repaid in time',
+              when: 'If not repaid in time',
               what: 'You can take the collateral',
               icon: collateralAsset.icon,
               amount: formatCollateralDisplay(offer.collateral_amount),
+              caption: collateralUsd && `≈ ${collateralUsd} at today's price`,
             },
-          ].map(({ when, what, icon: AssetIcon, amount, amountClassName }, index) => (
+          ].map(({ when, what, icon: AssetIcon, amount, amountClassName, caption }, index) => (
             <li
               key={what}
               className='flex flex-col gap-1 py-4.5 first:pt-1.5 last:pb-1.5 sm:flex-row sm:items-center sm:gap-3 sm:px-3'
@@ -237,33 +258,39 @@ export default function AcceptOfferModal({
                   <span className='font-semibold'>{what}</span>
                 </span>
               </span>
-              <span
-                className={`ml-9 flex items-center gap-1.5 font-semibold break-all sm:ml-auto sm:break-normal sm:whitespace-nowrap ${amountClassName ?? ''}`}
-              >
-                <AssetIcon className='size-6 shrink-0' />
-                {amount}
+              <span className='ml-9 flex flex-col sm:ml-auto sm:items-end sm:whitespace-nowrap'>
+                <span
+                  className={`flex items-center gap-1.5 font-semibold ${amountClassName ?? ''}`}
+                >
+                  <AssetIcon className='size-6 shrink-0' />
+                  {amount}
+                </span>
+                {caption && <span className='text-muted text-xs'>{caption}</span>}
               </span>
             </li>
           ))}
         </ol>
+        {!unavailableReason && (
+          <CardAlert
+            variant='accent'
+            isFilled
+            description={`You can't get the ${formatPrincipalAmount(offer.principal_amount)} back early – only as the borrower repays.`}
+          />
+        )}
         <DetailsPanel
           title='Offer Details'
           rows={[
             {
-              label: 'You Earn',
+              label:
+                offer.protocol_fee_rate > 0
+                  ? `You Earn After ${formatProtocolFeeRate(offer.protocol_fee_rate)} Protocol Fee`
+                  : 'You Earn',
               value: `+ ${formatPrincipalAmount(lenderNetInterest)} · ${apr.toLocaleString(DISPLAY_LOCALE, { maximumFractionDigits: 2 })}% APR`,
-              tooltip: `The interest you get on top of the principal, ${getProtocolFeeNote(offer.protocol_fee_rate)}.`,
+              tooltip:
+                offer.protocol_fee_rate > 0
+                  ? `Your interest after the protocol takes ${formatProtocolFeeRate(offer.protocol_fee_rate)} of it.`
+                  : 'Your interest on top of the loan.',
             },
-            ...(offer.protocol_fee_rate > 0
-              ? [
-                  {
-                    label: getProtocolFeeLabel(offer.protocol_fee_rate),
-                    value: formatPrincipalAmount(getTotalProtocolFee(getOfferFeeParams(offer))),
-                    tooltip: getProtocolFeeTooltip(offer.protocol_fee_rate),
-                    multilineTooltip: true,
-                  },
-                ]
-              : []),
             {
               label: 'Loan Deadline',
               value: dueDate
@@ -271,12 +298,9 @@ export default function AcceptOfferModal({
                 : '–',
             },
             {
-              label: 'Collateral Value',
-              value: collateralUsd ? `≈ ${collateralUsd} at today's price` : '—',
-              tooltip: `What the ${formatCollateralDisplay(offer.collateral_amount)} you can take is worth now.`,
-            },
-            {
               label: 'Loan Risk',
+              tooltip:
+                "LTV is the debt as a percentage of the collateral's value. The higher it is, the riskier the loan.",
               value:
                 ltv === null ? (
                   '—'
@@ -287,34 +311,27 @@ export default function AcceptOfferModal({
                   </>
                 ),
             },
-            {
-              label: 'Your Wallet',
-              value: insufficientBalance ? (
-                <span className='text-danger'>{formatPrincipalAmount(principalBalance)}</span>
-              ) : (
-                <>
-                  <span className='text-muted line-through'>
-                    {formatAmount(principalBalance, principalAsset.decimals)}
-                  </span>
-                  <span className='text-muted'>→</span>
-                  {formatPrincipalAmount(principalBalance - offer.principal_amount - feeBuffer)}
-                </>
-              ),
-            },
+            ...(unavailableReason
+              ? []
+              : [
+                  {
+                    label: 'Your Wallet',
+                    value: insufficientBalance ? (
+                      <span className='text-danger'>{formatPrincipalAmount(principalBalance)}</span>
+                    ) : (
+                      <>
+                        <span className='text-muted line-through'>
+                          {formatAmount(principalBalance, principalAsset.decimals)}
+                        </span>
+                        <span className='text-muted'>→</span>
+                        {formatPrincipalAmount(
+                          principalBalance - offer.principal_amount - feeBuffer,
+                        )}
+                      </>
+                    ),
+                  },
+                ]),
           ]}
-        />
-        {ltv !== null && ltv > 1 && (
-          <CardAlert
-            variant='danger'
-            isFilled
-            title={`Collateral covers only ${ltv > 100 ? '<1' : Math.floor(100 / ltv)}% of the amount to repay`}
-            description="If the borrower doesn't repay, the collateral is all you get."
-          />
-        )}
-        <CardAlert
-          variant='accent'
-          isFilled
-          description={`You can't take the ${formatPrincipalAmount(offer.principal_amount)} back early – it comes back as the borrower repays.`}
         />
       </div>
     </OfferActionShell>

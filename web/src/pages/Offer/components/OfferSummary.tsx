@@ -1,3 +1,4 @@
+import { useBlockHeight } from '@/api/esplora/hooks'
 import type { OfferDetails, OfferStatus } from '@/api/indexer/schemas'
 import { useAssetPriceUsd } from '@/api/prices/hooks'
 import { AssetAmount } from '@/components/AssetAmount'
@@ -12,7 +13,7 @@ import {
   formatShortDate,
   formatUsd,
 } from '@/utils/format'
-import type { ActorRole } from '@/utils/offerActions'
+import { type ActorRole, isOfferExpired } from '@/utils/offerActions'
 import {
   calcInterest,
   computeApr,
@@ -53,6 +54,7 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
     useFormatAmount()
   const { collateralAsset, principalAsset } = NETWORK_CONFIG
   const collateralPriceUsd = useAssetPriceUsd(collateralAsset.id)
+  const { data: currentBlockHeight } = useBlockHeight()
   const acceptedAt = useBlockDate(getUtxoCreatedHeight(offer, 'active_offer') ?? 0)
 
   const borrower = offer.participants.find(p => p.participant_type === 'borrower')
@@ -102,6 +104,15 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
   const lenderCard = (() => {
     switch (offer.status) {
       case 'pending':
+        if (isOfferExpired(offer, currentBlockHeight)) {
+          return {
+            subtitle: 'None',
+            isPlaceholder: true,
+            amountLabel: 'Was Asking For',
+            amount: renderPrincipal(offer.principal_amount),
+            caption: 'Expired before anyone accepted',
+          }
+        }
         return {
           subtitle: 'Open – nobody yet',
           isPlaceholder: true,
@@ -169,6 +180,13 @@ export default function OfferSummary({ offer, role }: OfferSummaryProps) {
           </span>
         ),
         tooltip: `The interest ${role === 'lender' ? 'you' : 'the lender'} gave up by taking the collateral instead of the repayment.`,
+      }
+    }
+    if (offer.status === 'pending' && isOfferExpired(offer, currentBlockHeight)) {
+      return {
+        label: 'Interest Offered',
+        value: renderPrincipal(lenderNetInterest),
+        tooltip: `The lender's interest, ${protocolFeeNote}.`,
       }
     }
     const isClosed = offer.status === 'repaid' || offer.status === 'claimed'

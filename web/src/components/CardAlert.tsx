@@ -21,7 +21,6 @@ export default function CardAlert({
   isDisabled,
   isFilled,
   role,
-  clampDescription = true,
   onAction,
 }: {
   variant: CardAlertVariant
@@ -31,7 +30,6 @@ export default function CardAlert({
   isDisabled?: boolean
   isFilled?: boolean
   role?: AriaRole
-  clampDescription?: boolean
   onAction?: () => void
 }) {
   if (isFilled) {
@@ -72,9 +70,7 @@ export default function CardAlert({
             {title}
           </p>
         )}
-        <p className={`text-muted text-sm ${clampDescription ? 'line-clamp-2' : ''}`}>
-          {description}
-        </p>
+        <p className='text-muted text-sm'>{description}</p>
       </div>
       {actionLabel && (
         <UiButton

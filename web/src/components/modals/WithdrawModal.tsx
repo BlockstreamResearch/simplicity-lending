@@ -155,11 +155,10 @@ export default function WithdrawModal({ isOpen, offer, onClose, onSuccess }: Wit
           unit={principalAsset.symbol}
         />
         <DetailsPanel
-          title='Withdraw Details'
+          title='Withdrawal Details'
           rows={[
             {
-              label: "Lender's Vault",
-              tooltip: `${formatPrincipalAmount(VAULT_MIN_REMAINDER)} stays in the vault so the borrower can keep repaying. You get it back when the loan closes.`,
+              label: 'Your Vault',
               value: offerDetails ? (
                 <>
                   <span className='text-muted line-through'>

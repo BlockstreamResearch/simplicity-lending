@@ -5,7 +5,7 @@ import type { SVGProps } from 'react'
 export default function TestnetLbtcIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
-      viewBox='0 0 22 22'
+      viewBox='1.83 1.83 18.34 18.34'
       fill='none'
       role='presentation'
       focusable='false'

@@ -2,7 +2,7 @@ import type { OfferShort } from '@/api/indexer/schemas'
 import { REPAYMENT_DUE_THRESHOLD_BLOCKS } from '@/constants/offers'
 
 import { truncateAddress } from './format'
-import { type OfferAction, resolveOfferAction } from './offerActions'
+import { isOfferExpired, type OfferAction, resolveOfferAction } from './offerActions'
 import { getOfferTermLeft } from './offers'
 
 type OfferActionKey = Exclude<OfferAction, 'accept' | 'none'>
@@ -27,17 +27,17 @@ interface NotificationMeta {
 const NOTIFICATION_META: Record<OfferActionKey, NotificationMeta> = {
   liquidate: {
     variant: 'warning',
-    title: 'Collateral Liquidatable',
+    title: 'Loan Overdue',
     actionLabel: 'Liquidate',
     priority: 0,
-    describe: id => `Loan #${id} has expired. You can now claim the collateral.`,
+    describe: id => `The borrower missed the deadline. You can now liquidate loan #${id}.`,
   },
   'withdraw-all': {
     variant: 'accent',
     title: 'Repayment Available',
     actionLabel: 'Withdraw Now',
     priority: 1,
-    describe: id => `Loan #${id} has been repaid. You can now withdraw the repayment.`,
+    describe: id => `Loan #${id} is fully repaid. You can now withdraw everything.`,
   },
   'claim-principal': {
     variant: 'accent',
@@ -51,14 +51,14 @@ const NOTIFICATION_META: Record<OfferActionKey, NotificationMeta> = {
     title: 'Offer Expired',
     actionLabel: 'Cancel',
     priority: 1,
-    describe: id => `Offer #${id} has expired. Cancel it to reclaim your collateral.`,
+    describe: id => `Nobody accepted offer #${id}. Cancel it to get your collateral back.`,
   },
   repay: {
     variant: 'warning',
     title: 'Repayment Due Soon',
     actionLabel: 'Repay Now',
     priority: 2,
-    describe: id => `Loan #${id} nearing deadline. Repay to avoid liquidation.`,
+    describe: id => `Repay loan #${id} before the deadline to keep your collateral.`,
   },
 }
 
@@ -82,25 +82,49 @@ function shouldNotify(
   }
 }
 
+function getDangerContent(
+  offer: OfferShort,
+  action: OfferActionKey,
+  currentBlockHeight: number | undefined,
+): Pick<OfferNotification, 'title' | 'description'> | null {
+  const id = truncateAddress(offer.id)
+  if (action === 'claim-principal' && offer.status === 'liquidated') {
+    return {
+      title: 'Collateral Liquidated',
+      description: `The lender took your collateral. You can still claim loan #${id}.`,
+    }
+  }
+  if (currentBlockHeight === undefined || !isOfferExpired(offer, currentBlockHeight)) return null
+  switch (action) {
+    case 'claim-principal':
+      return {
+        title: 'Repayment Overdue',
+        description: `Claim loan #${id}, then repay it to keep your collateral.`,
+      }
+    case 'repay':
+      return {
+        title: 'Repayment Overdue',
+        description: `Repay loan #${id} before the lender takes your collateral.`,
+      }
+    default:
+      return null
+  }
+}
+
 function toNotification(
   offer: OfferShort,
   action: OfferActionKey,
   currentBlockHeight: number | undefined,
 ): OfferNotification {
   const meta = NOTIFICATION_META[action]
-  const isOverdue =
-    action === 'repay' &&
-    currentBlockHeight !== undefined &&
-    currentBlockHeight > offer.loan_expiration_height
+  const dangerContent = getDangerContent(offer, action, currentBlockHeight)
 
   return {
     offer,
     kind: action,
-    variant: isOverdue ? 'danger' : meta.variant,
-    title: isOverdue ? 'Repayment Overdue' : meta.title,
-    description: isOverdue
-      ? `Loan #${truncateAddress(offer.id)} has expired, but you can still repay and reclaim your collateral before the lender liquidates it.`
-      : meta.describe(truncateAddress(offer.id)),
+    variant: dangerContent ? 'danger' : meta.variant,
+    title: dangerContent?.title ?? meta.title,
+    description: dangerContent?.description ?? meta.describe(truncateAddress(offer.id)),
     actionLabel: meta.actionLabel,
   }
 }

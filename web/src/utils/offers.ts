@@ -82,22 +82,22 @@ export function computeAprAfterFees(
 }
 
 export function computeLtv({
-  principal,
-  principalDecimals,
+  debt,
+  debtDecimals,
   collateral,
   collateralDecimals,
   collateralUsd,
 }: {
-  principal: bigint
-  principalDecimals: number
+  debt: bigint
+  debtDecimals: number
   collateral: bigint
   collateralDecimals: number
   collateralUsd: number | null
 }): number | null {
   if (collateralUsd === null || collateral <= 0n) return null
-  const principalValue = Number(principal) / 10 ** principalDecimals
+  const debtValue = Number(debt) / 10 ** debtDecimals
   const collateralValue = (Number(collateral) / 10 ** collateralDecimals) * collateralUsd
-  return principalValue / collateralValue
+  return debtValue / collateralValue
 }
 
 export function getLenderPayout(offer: OfferShort): bigint {
@@ -110,8 +110,8 @@ export function formatLtvPercent(ltv: number): string {
 
 export function getOfferLtv(offer: OfferShort, collateralPriceUsd: number | null): number | null {
   return computeLtv({
-    principal: offer.current_debt,
-    principalDecimals: NETWORK_CONFIG.principalAsset.decimals,
+    debt: offer.current_debt,
+    debtDecimals: NETWORK_CONFIG.principalAsset.decimals,
     collateral: offer.collateral_remaining,
     collateralDecimals: NETWORK_CONFIG.collateralAsset.decimals,
     collateralUsd: collateralPriceUsd,
@@ -163,8 +163,10 @@ export function formatOfferTimeLeft(offer: OfferShort, currentBlockHeight: numbe
 }
 
 export function formatOfferTermLeft(offer: OfferShort, currentBlockHeight: number | null): string {
-  if (!currentBlockHeight) return '–'
-  return formatTermLeft(getOfferTermLeft(offer, currentBlockHeight))
+  const isOpen = offer.status === 'pending' || offer.status === 'active'
+  if (!currentBlockHeight || !isOpen) return '–'
+  const blocksLeft = getOfferTermLeft(offer, currentBlockHeight)
+  return offer.status === 'active' && blocksLeft <= 0 ? 'Overdue' : formatTermLeft(blocksLeft)
 }
 
 export function findAssetAmount(amounts: AssetAmount[], assetId: string): bigint {

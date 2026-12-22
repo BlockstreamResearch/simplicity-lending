@@ -56,17 +56,17 @@ export default function OfferDetailsBody({
       {
         label: 'Collateral Amount',
         value: formatCollateralDisplay(offer.collateral_amount),
-        tooltip: `The ${NETWORK_CONFIG.collateralAsset.symbol} you locked as collateral for this loan.`,
+        tooltip: 'The collateral the borrower locked.',
       },
       {
         label: 'Loan Amount',
         value: formatPrincipalAmount(offer.principal_amount),
-        tooltip: `The ${NETWORK_CONFIG.principalAsset.symbol} you borrowed and now repay.`,
+        tooltip: 'The amount borrowed, without interest.',
       },
       {
-        label: 'Expected Earning',
+        label: 'Expected Earnings',
         value: formatPrincipalAmount(getLenderNetInterest(offer)),
-        tooltip: `The interest you earn when the borrower repays this loan, ${getProtocolFeeNote(offer.protocol_fee_rate)}.`,
+        tooltip: `The lender's interest, ${getProtocolFeeNote(offer.protocol_fee_rate)}.`,
       },
       ...(offer.protocol_fee_rate > 0
         ? [
@@ -95,7 +95,7 @@ export default function OfferDetailsBody({
             </>
           ),
         tooltip:
-          "The unpaid debt as a percentage of the collateral's value. Higher percentage means higher risk.",
+          "The debt as a percentage of the collateral's value. The higher it is, the riskier the loan.",
       },
     ]
 
@@ -115,7 +115,7 @@ export default function OfferDetailsBody({
       {
         label: 'Term Left',
         value: formatOfferTermLeft(offer, currentBlockHeight),
-        tooltip: 'Time left to repay before the loan is due.',
+        tooltip: 'Time left before the deadline.',
       },
       {
         label: 'Current Block',
@@ -125,12 +125,12 @@ export default function OfferDetailsBody({
       {
         label: 'Repayment Due',
         value: String(offer.loan_expiration_height),
-        tooltip: 'When your repayment is due by.',
+        tooltip: 'The block by which the loan must be repaid.',
       },
       {
         label: 'Time to Liquidation',
         value: `${Math.max(0, offer.loan_expiration_height - currentBlockHeight)} Blocks`,
-        tooltip: "Time left before the lender can claim your collateral if it's unpaid.",
+        tooltip: 'Blocks left before the lender can take the collateral.',
       },
     ],
     [offer, currentBlockHeight],

@@ -144,32 +144,35 @@ export default function OffersTable<T extends OfferShort>({
 
       if (role === 'lender') {
         if (offer.status === 'active' && expired)
-          return { severity: 'danger', message: 'Loan expired. You can liquidate the collateral.' }
+          return {
+            severity: 'danger',
+            message: 'The deadline has passed. You can liquidate the loan.',
+          }
         if (offer.status === 'repaid')
-          return { severity: 'warning', message: 'Withdraw your loan repayment.' }
+          return { severity: 'warning', message: 'Fully repaid. You can withdraw everything.' }
       }
       if (role === 'borrower') {
         if (offer.status === 'pending' && expired)
           return {
             severity: 'danger',
-            message: 'Offer expired. Cancel to reclaim your collateral.',
+            message: 'Nobody accepted in time. Cancel to get your collateral back.',
           }
         if (offer.status === 'active' && expired && offer.borrower_principal_utxo)
           return {
             severity: 'danger',
-            message: 'Loan expired. Claim your loan principal before repaying.',
+            message: 'The deadline has passed. Claim your loan, then repay it.',
           }
         if (offer.status === 'active' && expired)
           return {
             severity: 'danger',
-            message: 'Loan expired. The collateral can now be liquidated.',
+            message: 'The deadline has passed. Repay before the lender liquidates your collateral.',
           }
         if (offer.status === 'active' && offer.borrower_principal_utxo)
-          return { severity: 'warning', message: 'Claim your loan principal.' }
+          return { severity: 'warning', message: 'The loan is funded. Claim it to your wallet.' }
         if (offer.status === 'liquidated' && offer.borrower_principal_utxo)
           return {
             severity: 'danger',
-            message: 'Your collateral was liquidated. Claim your loan principal.',
+            message: 'Your collateral was liquidated. You can still claim your loan.',
           }
       }
       return null
@@ -325,9 +328,9 @@ export default function OffersTable<T extends OfferShort>({
                       %
                     </Table.Cell>
                     <Table.Cell className='pl-9'>
-                      {termLeft === 'Expired' ? (
+                      {termLeft === 'Expired' || termLeft === 'Overdue' ? (
                         <Chip color='default' size='sm'>
-                          Expired
+                          {termLeft}
                         </Chip>
                       ) : (
                         termLeft

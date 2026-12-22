@@ -5,6 +5,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form'
 import { z as zod } from 'zod'
 
 import { FALLBACK_FEE_RATE_SAT_PER_KVB, fetchFeeRateSatPerKvb } from '@/api/esplora/fee'
+import { useBlockHeight } from '@/api/esplora/hooks'
 import { esploraQueryKeys } from '@/api/esplora/queryKeys'
 import { fetchOffer } from '@/api/indexer/methods'
 import type { OfferShort } from '@/api/indexer/schemas'
@@ -14,6 +15,7 @@ import {
   resolveActiveProtocolFeeVaultOutpoint,
   resolveBorrowerNftOutpoint,
 } from '@/api/indexer/utils'
+import CardAlert from '@/components/CardAlert'
 import DetailsPanel from '@/components/DetailsPanel'
 import HandArrowDownIcon from '@/components/icons/HandArrowDownIcon'
 import AmountHeroCard from '@/components/modals/AmountHeroCard'
@@ -38,6 +40,7 @@ import { LENDING_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/lending/program'
 import { getAlreadyUnlockedCollateral, getRepaymentSplit } from '@/simplicity/lending/utils'
 import { toBigintAmount } from '@/utils/bigint'
 import { DECIMAL_AMOUNT_RE, formatAmount, formatAmountInput } from '@/utils/format'
+import { isOfferExpired } from '@/utils/offerActions'
 import { getOfferFeeParams } from '@/utils/offers'
 import { toUint64 } from '@/utils/uint'
 
@@ -108,6 +111,7 @@ export default function RepayOfferModal({
   const { partialRepayOffer } = usePartialRepayOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
   const { addPendingTx } = usePendingTransactions()
+  const { data: currentBlockHeight } = useBlockHeight()
   const { formatCollateralDisplay, formatPrincipalAmount } = useFormatAmount()
 
   const repayBorrowOffer = (amountToRepay: bigint) =>
@@ -277,6 +281,22 @@ export default function RepayOfferModal({
           value={formatAmount(offer.current_debt, principalAsset.decimals)}
           unit={principalAsset.symbol}
         />
+        {offer.status === 'liquidated' && (
+          <CardAlert
+            variant='warning'
+            isFilled
+            role='alert'
+            description="The lender has liquidated the loan, so it can't be repaid anymore."
+          />
+        )}
+        {offer.status === 'active' && isOfferExpired(offer, currentBlockHeight) && (
+          <CardAlert
+            variant='danger'
+            isFilled
+            title='The deadline has passed'
+            description={`Repay the full ${formatPrincipalAmount(offer.current_debt)} to keep your collateral. If you repay only a part, the lender can still take the collateral that's left.`}
+          />
+        )}
         <section className='bg-surface-secondary flex flex-col gap-6 rounded-xl p-6'>
           <h4 className='text-muted text-xs'>Repay Details</h4>
           <Controller

@@ -78,6 +78,7 @@ export default function LiquidateOfferModal({
     NETWORK_CONFIG.collateralAsset.decimals,
     collateralPriceUsd,
   )
+  const isLoanActive = liveOffer.status === 'active'
   const vaultBalance = offerDetails ? getActiveLenderVaultBalance(offerDetails) : 0n
 
   const liquidateExpiredOffer = ({ fromVault }: LiquidateSubmission) =>
@@ -161,7 +162,7 @@ export default function LiquidateOfferModal({
         eyebrow: 'Liquidate',
         summary: txSummary,
         status,
-        disabled: !offerDetails,
+        disabled: !offerDetails || !isLoanActive,
         txid: data?.txid,
         onConfirm: () =>
           mutate({ collateral: liveOffer.collateral_remaining, fromVault: vaultBalance }),
@@ -181,40 +182,53 @@ export default function LiquidateOfferModal({
           caption={collateralUsd && `≈ ${collateralUsd} at today's price`}
           unit={collateralUnit}
         />
-        <DetailsPanel
-          title='Offer Details'
-          rows={[
-            {
-              label: 'Unpaid Debt',
-              tooltip: 'What the borrower still owes. You take the collateral instead.',
-              value: (
-                <span className='text-danger'>{formatPrincipalAmount(liveOffer.current_debt)}</span>
-              ),
-            },
-            {
-              label: 'Deadline Was',
-              tooltip: 'The borrower had to repay by this time. After it, you can liquidate.',
-              value: deadlineDate ? formatDateTime(deadlineDate) : '–',
-            },
-            ...(vaultBalance > 0n
-              ? [
-                  {
-                    label: 'From Your Vault',
-                    tooltip:
-                      'Repayments still in your vault. They come to you in the same transaction.',
-                    value: (
-                      <span className='text-success'>+ {formatPrincipalAmount(vaultBalance)}</span>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
         <CardAlert
           variant='warning'
           isFilled
-          description="This ends the loan. The borrower won't be able to repay anymore."
+          role={isLoanActive ? undefined : 'alert'}
+          description={
+            isLoanActive
+              ? "This ends the loan. The borrower can't repay after you take the collateral."
+              : liveOffer.status === 'repaid'
+                ? "The borrower has repaid in full, so there's nothing to liquidate. You can withdraw the repayment instead."
+                : 'This loan is already closed.'
+          }
         />
+        {isLoanActive && (
+          <DetailsPanel
+            title='Offer Details'
+            rows={[
+              {
+                label: 'Unpaid Debt',
+                tooltip: 'What the borrower still owes. You take the collateral instead.',
+                value: (
+                  <span className='text-danger'>
+                    {formatPrincipalAmount(liveOffer.current_debt)}
+                  </span>
+                ),
+              },
+              {
+                label: 'Deadline Was',
+                tooltip: 'The borrower had to repay by this date.',
+                value: deadlineDate ? formatDateTime(deadlineDate) : '–',
+              },
+              ...(vaultBalance > 0n
+                ? [
+                    {
+                      label: 'From Your Vault',
+                      tooltip:
+                        "Repayments you haven't withdrawn yet. You get them in the same transaction.",
+                      value: (
+                        <span className='text-success'>
+                          + {formatPrincipalAmount(vaultBalance)}
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
       </div>
     </OfferActionShell>
   )

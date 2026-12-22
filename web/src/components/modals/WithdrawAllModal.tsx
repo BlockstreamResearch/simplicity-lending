@@ -136,10 +136,10 @@ export default function WithdrawAllModal({
           unit={principalAsset.symbol}
         />
         <DetailsPanel
-          title='Withdraw Details'
+          title='Withdrawal Details'
           rows={[
             {
-              label: "Lender's Vault",
+              label: 'Your Vault',
               value: offerDetails ? (
                 <>
                   <span className='text-muted line-through'>

@@ -10,7 +10,7 @@ interface LoanMetricsSummaryProps {
 }
 
 const LTV_TOOLTIP =
-  "Loan-to-value, or how much you're borrowing against your collateral's current value."
+  "Loan-to-value: the loan plus the fee you pay, as a percentage of your collateral's current value."
 const LTV_RISK_TOOLTIP = `How close your loan is to the ${(MAX_LTV * 100).toFixed(0)}% maximum LTV. The closer to the limit, the higher the risk.`
 
 function getLtvRisk(position: number) {
@@ -107,7 +107,8 @@ export default function LoanMetricsSummary({ protocolFee, apr, ltv }: LoanMetric
       </div>
       {exceedsMaxLtv && (
         <p className='text-danger text-xs'>
-          LTV is higher than {(MAX_LTV * 100).toFixed(0)}%. Borrow offer is not possible to create.
+          LTV is above the {(MAX_LTV * 100).toFixed(0)}% maximum, so this offer can&apos;t be
+          created.
         </p>
       )}
     </div>

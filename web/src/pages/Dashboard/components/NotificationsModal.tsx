@@ -38,7 +38,6 @@ export default function NotificationsModal({
             title={notification.title}
             description={notification.description}
             actionLabel={notification.actionLabel}
-            clampDescription={false}
             onAction={() => openOffer(notification.offer)}
           />
         ))}

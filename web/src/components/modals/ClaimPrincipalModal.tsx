@@ -135,7 +135,7 @@ export default function ClaimPrincipalModal({
       <div className='text-foreground flex flex-col gap-8'>
         <AmountHeroCard
           label='Claim'
-          tooltip='The loan amount the lender supplied. It goes to your wallet.'
+          tooltip='The loan from the lender. It goes to your wallet.'
           icon={principalAsset.icon}
           value={formatAmount(offer.principal_amount, principalAsset.decimals)}
           unit={principalAsset.symbol}
@@ -144,7 +144,7 @@ export default function ClaimPrincipalModal({
           <CardAlert
             variant='danger'
             isFilled
-            description={`The lender can now liquidate your collateral. Claim and repay ${formatPrincipalAmount(offer.current_debt)} to keep it.`}
+            description={`The lender can now liquidate your collateral. Claim your loan first, then repay ${formatPrincipalAmount(offer.current_debt)} to keep it.`}
           />
         )}
         {offer.status === 'active' ? (
@@ -154,7 +154,7 @@ export default function ClaimPrincipalModal({
               {
                 label: 'To Repay',
                 value: formatPrincipalAmount(offer.current_debt),
-                tooltip: 'What you still owe, interest included. You can repay it in parts.',
+                tooltip: 'The loan plus interest. You can repay it in parts.',
               },
               {
                 label: isOverdue ? 'Deadline Was' : 'Repay By',
@@ -166,19 +166,19 @@ export default function ClaimPrincipalModal({
                 ),
                 tooltip: isOverdue
                   ? undefined
-                  : 'Repay before this date, or the lender can take your collateral.',
+                  : 'After this date, the lender can take your collateral.',
               },
               {
                 label: 'Collateral Locked',
                 value: formatCollateralDisplay(offer.collateral_remaining),
-                tooltip: 'Each repayment returns a share of it to your wallet.',
+                tooltip: 'Each payment returns a share of it to you.',
               },
             ]}
           />
         ) : (
           <section className='bg-surface-secondary text-muted flex flex-col gap-1.5 rounded-xl p-6'>
             <h4 className='text-h4'>The lender took your collateral</h4>
-            <p className='text-base'>The loan amount is still yours. Claim it to your wallet.</p>
+            <p className='text-base'>The loan is still yours. Claim it to your wallet.</p>
           </section>
         )}
       </div>

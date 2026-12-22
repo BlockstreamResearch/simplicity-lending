@@ -43,7 +43,7 @@ export default function DetailsPanel({ title, rows, bordered }: DetailsPanelProp
                 />
               )}
             </span>
-            <span className='ml-auto flex shrink-0 items-center gap-1 font-medium'>
+            <span className='ml-auto flex flex-wrap items-center justify-end gap-1 font-medium'>
               {row.value}
               {row.copyValue && <CopyButton value={row.copyValue} />}
             </span>

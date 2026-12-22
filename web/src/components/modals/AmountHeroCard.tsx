@@ -28,7 +28,7 @@ export default function AmountHeroCard({
         <p className='flex items-center gap-2'>
           <Icon className='size-6 shrink-0' />
           <span className='flex min-w-0 flex-wrap items-baseline gap-x-2'>
-            <span className='text-display break-all'>{value}</span>
+            <span className='text-h2 sm:text-display break-all'>{value}</span>
             <span className='text-muted text-sm font-medium whitespace-nowrap'>{unit}</span>
           </span>
         </p>

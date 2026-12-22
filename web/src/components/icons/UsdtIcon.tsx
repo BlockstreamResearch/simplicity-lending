@@ -4,7 +4,7 @@ import type { SVGProps } from 'react'
 export default function UsdtIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
-      viewBox='0 0 16 16'
+      viewBox='1.33 1.33 13.34 13.34'
       fill='none'
       role='presentation'
       focusable='false'

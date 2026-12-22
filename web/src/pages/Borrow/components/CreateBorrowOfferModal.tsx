@@ -1,7 +1,7 @@
 import { Chip } from '@heroui/react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { z as zod } from 'zod'
 
@@ -232,8 +232,8 @@ function createBorrowOfferSchema({
       if (borrowTooSmall || feeTooSmall) return
 
       const ltv = computeLtv({
-        principal: principalBase,
-        principalDecimals,
+        debt: principalBase + feeBase,
+        debtDecimals: principalDecimals,
         collateral: collateralBase,
         collateralDecimals: collateralAsset.decimals,
         collateralUsd,
@@ -242,7 +242,7 @@ function createBorrowOfferSchema({
         ctx.addIssue({
           code: zod.ZodIssueCode.custom,
           path: ['borrow'],
-          message: `LTV exceeds the ${(MAX_LTV * 100).toFixed(0)}% maximum. Reduce the loan amount or add collateral.`,
+          message: `LTV exceeds the ${(MAX_LTV * 100).toFixed(0)}% maximum. Reduce the loan amount or the fee, or add collateral.`,
         })
       }
 
@@ -320,6 +320,8 @@ export default function CreateBorrowOfferModal({
     control,
     handleSubmit,
     reset: resetForm,
+    trigger,
+    getValues,
   } = useForm<CreateBorrowOfferValues>({
     resolver,
     mode: 'all',
@@ -327,6 +329,11 @@ export default function CreateBorrowOfferModal({
   })
 
   const values = useWatch({ control })
+
+  useEffect(() => {
+    if (getValues('borrow')) void trigger('borrow')
+  }, [resolver, values.collateral, values.fee, getValues, trigger])
+
   const collateralBase =
     parsePolicyAssetInput(values.collateral, denomination, collateralAsset) ?? 0n
   const principalBase = toBigintAmount(values.borrow, principalAsset.decimals)
@@ -400,8 +407,8 @@ export default function CreateBorrowOfferModal({
   })
   const apr = computeApr(bps, loanDurationBlocks)
   const ltv = computeLtv({
-    principal: principalBase,
-    principalDecimals: principalAsset.decimals,
+    debt: principalBase + feeBase,
+    debtDecimals: principalAsset.decimals,
     collateral: collateralBase,
     collateralDecimals: collateralAsset.decimals,
     collateralUsd,
@@ -513,7 +520,7 @@ export default function CreateBorrowOfferModal({
               label={
                 <UiFieldLabel
                   required
-                  tooltip={`The amount you want to borrow in ${principalAsset.symbol}, sent to you once a lender funds the offer.`}
+                  tooltip={`The amount you want to borrow in ${principalAsset.symbol}. Once a lender accepts the offer, you claim it to your wallet.`}
                 >
                   Loan Amount
                 </UiFieldLabel>
@@ -561,7 +568,7 @@ export default function CreateBorrowOfferModal({
                   label={
                     <UiFieldLabel
                       required
-                      tooltip="How long the loan runs. Repay in full before it ends to unlock your collateral; if you don't, the lender can claim it."
+                      tooltip='Counted from the moment you create the offer, not from when a lender accepts it. Repay in full before it ends, or the lender can take your collateral.'
                     >
                       Term
                     </UiFieldLabel>
@@ -581,7 +588,8 @@ export default function CreateBorrowOfferModal({
 
         <div className='border-warning bg-warning/15 text-muted flex items-center gap-3 rounded-xl border-2 p-3 text-sm font-medium'>
           <TriangleExclamationIcon className='text-warning size-6 shrink-0' />
-          Your collateral will be locked until the offer is repaid or cancelled.
+          Your collateral stays locked until you repay the loan or cancel the offer. If you miss the
+          deadline, the lender can take it.
         </div>
       </div>
     </UiModal>

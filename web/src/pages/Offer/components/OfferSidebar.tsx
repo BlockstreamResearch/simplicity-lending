@@ -30,13 +30,11 @@ import { getOfferPendingTx, isBlockingTxStuck } from '@/utils/pendingTransaction
 
 import {
   formatBlocksAgo,
-  formatLoanTerm,
   getFullRepaymentHeight,
   getLenderVaultBalance,
   getLenderWithdrawn,
   getLiquidatedCollateral,
   getLiquidationVaultPayout,
-  getLoanDurationBlocks,
   getRepaidToLender,
   getUtxoCreatedHeight,
 } from '../helpers'
@@ -223,19 +221,18 @@ export default function OfferSidebar({ offer, role }: OfferSidebarProps) {
       case 'pending': {
         if (isBorrower) {
           return {
-            title: 'Waiting for a Lender',
+            title: isExpired ? 'No Lender Found' : 'Waiting for a Lender',
             description: isExpired
               ? 'Nobody accepted before the deadline. Cancel to get your collateral back.'
               : 'You can cancel any time before someone accepts.',
           }
         }
-        const term = formatLoanTerm(getLoanDurationBlocks(offer))
+        if (isExpired) return null
         return {
           title: 'Lend',
           amount: renderPrincipal(offer.principal_amount),
-          description: isExpired
-            ? 'This offer expired before anyone accepted it.'
-            : `Locked until the borrower repays – up to ${term.value} ${term.unit.toLowerCase()}. You can withdraw repayments as they come in.`,
+          description:
+            'Locked until the borrower repays or the deadline passes. You can withdraw repayments as they come in.',
         }
       }
       case 'active':
@@ -388,7 +385,7 @@ export default function OfferSidebar({ offer, role }: OfferSidebarProps) {
               title: 'Collateral Liquidated',
               amount: renderCollateral(liquidatedCollateral),
               description: offer.borrower_principal_utxo
-                ? `The lender took your collateral${atTodaysPrice(liquidatedCollateral)}. Claim your loan principal.`
+                ? `The lender took your collateral${atTodaysPrice(liquidatedCollateral)}. You can still claim your loan.`
                 : `The deadline passed and the lender took your collateral${atTodaysPrice(liquidatedCollateral)}.`,
             }
           : null

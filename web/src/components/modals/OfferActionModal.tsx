@@ -174,7 +174,7 @@ function PendingActionBanner({
           }
           description={
             isBlockedByOtherTx
-              ? "It hasn't confirmed yet. You don't need to wait for it — you can go ahead with this one now."
+              ? "It hasn't confirmed yet. You can keep waiting, or go ahead with this one now."
               : "It's taking longer than usual to confirm. You can keep waiting, or send it again."
           }
           actionLabel={isBlockedByOtherTx ? 'Continue Anyway' : 'Send Again'}
@@ -186,16 +186,19 @@ function PendingActionBanner({
 
   if (isBlockedByOtherTx) {
     return (
-      <div className='border-warning/30 bg-warning/10 text-warning mb-4 rounded-2xl border px-4 py-3 text-sm'>
-        You have another transaction that still needs at least 1 confirmation. Please wait before
-        starting a new one.
+      <div className='mb-4'>
+        <CardAlert
+          variant='warning'
+          isFilled
+          description="Your previous transaction isn't confirmed yet. Wait for it before starting a new one."
+        />
       </div>
     )
   }
 
   return (
     <p className='text-muted mb-4 text-sm'>
-      Transaction is processing. Actions are temporarily disabled.
+      Your transaction is being confirmed. You can continue once it&apos;s done.
     </p>
   )
 }
