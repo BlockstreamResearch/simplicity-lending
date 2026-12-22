@@ -30,9 +30,9 @@ A contract does not look up an account balance or a price. It inspects the trans
 
 ## Several contracts in one transaction
 
-The protocol is five contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract checks only the input it guards.
+The protocol is four contracts rather than one, and each is the spending condition of its own output. A lending transaction spends several of those outputs at once, and each contract checks only the input it guards.
 
-[Lending](./contracts/lending.md) is the offer. The [issuance factory](./contracts/issuance-factory.md) creates the role tokens for an account. [Script auth](./contracts/script-auth.md) holds a token until one specific contract spends it. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [Contracts](./contracts/lending.md) section describes each of them.
+[Lending](./contracts/lending.md) is the offer. [Script auth](./contracts/script-auth.md) holds a token until one specific contract spends it. [Asset auth](./contracts/asset-auth.md) and the [asset auth vault](./contracts/asset-auth-vault.md) control where a particular asset is allowed to move. The [Contracts](./contracts/lending.md) section describes each of them.
 
 :::warning[Send explicit amounts only]
 

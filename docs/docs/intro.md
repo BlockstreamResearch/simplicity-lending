@@ -35,6 +35,6 @@ The contract has no price feed. A fall in the collateral's price during the term
 - [Roles](./protocol/roles.md) — the token that makes someone a borrower or a lender
 - [Actions](./protocol/actions.md) — what each role can do, and when
 - [Offer parameters](./protocol/offer-parameters.md) — collateral, loan amount, fee, and term
-- [Borrower](./borrower/create-account.md) and [Lender](./lender/review-offer.md) — the steps each role takes
+- [Borrower](./borrower/create-offer.md) and [Lender](./lender/review-offer.md) — the steps each role takes
 - [Contracts](./contracts/lending.md) — reference for the Simplicity programs
 - [Developers](./developers/versions.md) — versions, build, and how to run the stack

@@ -27,11 +27,10 @@ const sidebars: SidebarsConfig = {
         type: 'generated-index',
         title: 'Borrower',
         description:
-          'The steps a borrower takes: create an account, publish an offer, cancel it or claim the principal, and repay.',
+          'The steps a borrower takes: publish an offer, cancel it or claim the principal, and repay.',
         slug: '/borrower',
       },
       items: [
-        {type: 'doc', id: 'borrower/create-account', label: '🪪 Create an account'},
         {type: 'doc', id: 'borrower/create-offer', label: '📝 Create an offer'},
         {type: 'doc', id: 'borrower/cancel-offer', label: '❌ Cancel an offer'},
         {type: 'doc', id: 'borrower/claim-principal', label: '💵 Claim the principal'},
@@ -62,7 +61,7 @@ const sidebars: SidebarsConfig = {
         type: 'generated-index',
         title: 'Contracts',
         description:
-          'The five programs that guard the outputs a loan moves through, and what each one checks before it lets an output be spent.',
+          'The four programs that guard the outputs a loan moves through, and what each one checks before it lets an output be spent.',
         slug: '/contracts',
       },
       items: [
@@ -70,7 +69,6 @@ const sidebars: SidebarsConfig = {
         {type: 'doc', id: 'contracts/asset-auth', label: '🔑 Asset auth'},
         {type: 'doc', id: 'contracts/asset-auth-vault', label: '🏦 Asset auth vault'},
         {type: 'doc', id: 'contracts/script-auth', label: '📜 Script auth'},
-        {type: 'doc', id: 'contracts/issuance-factory', label: '🏭 Issuance factory'},
       ],
     },
     {

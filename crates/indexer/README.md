@@ -19,7 +19,7 @@ The indexer consists of two core components: the Indexing Engine (background wor
 #### Background Worker Responsibilities
 
 The background worker continuously monitors the Liquid Network to ensure the database remains synchronized with the blockchain state. Its primary duties include:
-1. Identifying transactions that initialize new lending offers (`PreLock` covenants).
+1. Identifying transactions that create new lending offers.
 2. Tracking UTXOs belonging to active offers to trigger status updates (e.g., transitions from `Active` to `Repaid` or `Liquidated`).
 3. Monitoring the movement of `Borrower` and `Lender` NFTs to maintain up-to-date information on current offer participants.
 
@@ -27,19 +27,31 @@ The background worker continuously monitors the Liquid Network to ensure the dat
 
 For every block height, the engine executes the following steps:
 1. Fetches the block hash for the target height via the Esplora API.
-2. Retrieves all transaction identifiers (TXIDs) associated with that block.
-3. Fetches full transaction data for each TXID.
-4. For every transaction input, the engine performs the following checks in order:
-    - If an input spends an active output belonging to an existing offer, the engine processes a state transition.
+2. Fetches the whole block by that hash.
+3. For every transaction in the block, in order:
+    - If an input spends a tracked output of an existing offer or of its vaults, the engine processes a state transition.
     - If an input spends a participant-related output (NFT), the engine updates the participant registry for the associated offer.
-    - If no existing state matches are found, the transaction is evaluated as a potential offer creation.
+    - The transaction is also evaluated as a potential offer creation, even when it spends outputs of other offers: a borrower can claim the principal of one loan and publish the next offer in the same transaction.
 
-#### `PreLock` Transaction Detection Rules
+#### Offer Creation Detection Rules
 
-To identify transactions creating `PreLock` covenants, the engine applies a strict validation sequence:
-1. Attempts to parse `PreLockArguments` from the transaction. This validates the number of inputs/outputs, the presence of required `OP_RETURN` metadata, and correct parameters encoding.
-2. Uses the extracted `PreLockArguments` to derive the expected `PreLock` covenant address.
-3. Compares the derived address against the `script_pubkey` of the **0-th** output. If they match, the transaction is indexed as a valid new offer.
+An offer creation transaction has a fixed output layout:
+
+| Output | Content |
+| :--- | :--- |
+| 0 | Borrower NFT, 1 unit |
+| 1 | Lender NFT, 1 unit, locked by the `ScriptAuth` covenant bound to the offer |
+| 2 | `OP_RETURN` with the offer metadata: program ID, principal asset, principal amount, expiration height, interest rate, protocol fee rate |
+| 3 | Pending offer: the collateral, locked by the `Lending` covenant |
+
+A transaction is indexed as a new offer when all of the following hold:
+1. The metadata decodes and carries the ID of the current `Lending` program.
+2. The terms can be fulfilled: the principal is not zero, the total debt fits an on-chain amount, the expiration is a block height, and the protocol fee rate is at most 100%.
+3. The `Lending` and `ScriptAuth` addresses derived from the metadata, the outputs and the configured protocol fee keeper asset match outputs 3 and 1.
+4. The transaction itself issues both NFTs as new assets, one explicit unit each, without reissuance tokens. The NFTs are the keys to the loan, and the covenant cannot check that no more of them exist.
+5. The protocol fee rate is one of the allowed ones (`allowed_protocol_fee_rates`).
+
+Any other transaction is skipped.
 
 #### Chain Reorganizations
 

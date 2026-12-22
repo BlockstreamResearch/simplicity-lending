@@ -4,7 +4,7 @@ description: The states an offer moves through, and which action is open in each
 
 # Actions
 
-An offer moves through a small set of states. The state decides which action is open. How to carry an action out, including the transaction behind it, is written up under [Borrower](../borrower/create-account.md) and [Lender](../lender/review-offer.md). Reading an offer before funding it moves no funds; that step is [Review an offer](../lender/review-offer.md).
+An offer moves through a small set of states. The state decides which action is open. How to carry an action out, including the transaction behind it, is written up under [Borrower](../borrower/create-offer.md) and [Lender](../lender/review-offer.md). Reading an offer before funding it moves no funds; that step is [Review an offer](../lender/review-offer.md).
 
 ## States
 
@@ -19,7 +19,7 @@ An offer moves through a small set of states. The state decides which action is 
 
 | Action | Role | When | Authorization |
 | --- | --- | --- | --- |
-| [Publish an offer](../borrower/create-offer.md) | Borrower | The borrower has an account | The account mints the two role tokens. The borrower NFT goes to the borrower's wallet. The lender NFT waits in a contract output tied to the offer |
+| [Publish an offer](../borrower/create-offer.md) | Borrower | At any time | None. The transaction issues the two role tokens. The borrower NFT goes to the borrower's wallet. The lender NFT waits in a contract output tied to the offer |
 | [Cancel the offer](../borrower/cancel-offer.md) | Borrower | Pending, whether or not the deadline has passed | Both role tokens. The lender NFT is still in the contract output, so the borrower can cancel without a lender |
 | [Fund the offer](../lender/fund-offer.md) | Lender | Pending, including after the deadline | The lender NFT moves out of the contract output and into the lender's wallet |
 | [Claim the principal](../borrower/claim-principal.md) | Borrower | Active, and again after liquidation if it was never claimed | The principal output created when the offer was funded |
