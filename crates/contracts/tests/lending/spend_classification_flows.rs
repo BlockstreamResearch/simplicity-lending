@@ -9,7 +9,7 @@ use super::common::wallet::split_first_signer_utxo;
 use super::offer_liquidation_success_flows::default_offer_liquidation_setup;
 use super::setup::{
     accept_pending_offer, fund_lender, get_active_offer_vaults_utxos, get_pending_offer_utxos,
-    setup_issuance_factory, setup_pending_offer,
+    setup_pending_offer,
 };
 
 const JUNK_AMOUNT: u64 = 1000;
@@ -21,7 +21,6 @@ fn pending_offer_setup(
 
     split_first_signer_utxo(context, vec![5000, 10000]);
 
-    let issuance_factory = setup_issuance_factory(context)?;
     let current_height = provider.fetch_tip_height()?;
 
     let offer_parameters = OfferParameters {
@@ -32,8 +31,7 @@ fn pending_offer_setup(
         protocol_fee_rate: 1_000,
     };
 
-    let (creation_txid, pending_offer, _) =
-        setup_pending_offer(context, offer_parameters, issuance_factory, 20000)?;
+    let (creation_txid, pending_offer, _) = setup_pending_offer(context, offer_parameters, 20000)?;
 
     Ok((creation_txid, pending_offer))
 }
