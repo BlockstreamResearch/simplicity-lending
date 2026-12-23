@@ -4,21 +4,13 @@ mod common;
 
 use reqwest::StatusCode;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::common::api::start_api;
-use crate::common::{
-    factory_model, offer_model, seed_factory_row, seed_offer_row, unique_32_bytes_from_uuid,
-};
+use crate::common::{offer_model, seed_offer_row};
 
 #[sqlx::test]
 async fn serves_domain_proof_only_for_indexed_protocol_assets(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = Uuid::new_v4();
-    let mut factory = factory_model(factory_id, 100, unique_32_bytes_from_uuid(factory_id));
-    factory.factory_asset_id = vec![0xab; 32];
-    seed_factory_row(&pool, &factory).await?;
-
-    let mut offer = offer_model(0xA55E7, factory_id, 101);
+    let mut offer = offer_model(0xA55E7, 101);
     offer.borrower_nft_asset_id = vec![0xac; 32];
     offer.lender_nft_asset_id = vec![0xad; 32];
     seed_offer_row(&pool, &mut offer).await?;
@@ -26,8 +18,8 @@ async fn serves_domain_proof_only_for_indexed_protocol_assets(pool: PgPool) -> a
     let (base_url, server) = start_api(pool).await?;
 
     let http = reqwest::Client::new();
-    // Factory asset, borrower NFT, and lender NFT are all provable.
-    for asset_id in ["ab".repeat(32), "ac".repeat(32), "ad".repeat(32)] {
+    // Both offer NFTs are provable.
+    for asset_id in ["ac".repeat(32), "ad".repeat(32)] {
         let proof = http
             .get(format!(
                 "{base_url}/.well-known/liquid-asset-proof-{asset_id}"

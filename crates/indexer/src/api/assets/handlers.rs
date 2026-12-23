@@ -9,7 +9,7 @@ use crate::api::{ApiError, AppState};
 
 /// Serves the HTTP domain proof asset registries fetch during domain
 /// verification (`https://<domain>/.well-known/liquid-asset-proof-<asset_id>`),
-/// for any indexed factory asset or offer NFT.
+/// for any indexed offer NFT.
 ///
 /// The domain named in the text is the request host.
 /// The registry fetches the proof from the very domain it is verifying, so no configuration is involved.
@@ -25,7 +25,7 @@ use crate::api::{ApiError, AppState};
         description = "Proof file name in the form `liquid-asset-proof-<asset_id>`"
     )),
     responses(
-        (status = 200, description = "Domain proof for an indexed factory asset or offer NFT", body = String),
+        (status = 200, description = "Domain proof for an indexed offer NFT", body = String),
         (status = 404, description = "Not a known protocol asset", body = ErrorResponse),
     )
 )]

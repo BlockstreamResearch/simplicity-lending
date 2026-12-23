@@ -44,9 +44,7 @@ impl OffersTracker {
         block_height: u64,
         vaults: &mut VaultsTracker,
         vault_snapshots: &VaultSnapshotsByOffer,
-    ) -> anyhow::Result<bool> {
-        let mut offer_spent = false;
-
+    ) -> anyhow::Result<()> {
         for (input_index, input) in (0u32..).zip(&tx.input) {
             if let Some(entry) = self.cache.get(&input.previous_output) {
                 self.on_spend(
@@ -61,12 +59,10 @@ impl OffersTracker {
                     vault_snapshots,
                 )
                 .await?;
-
-                offer_spent = true;
             }
         }
 
-        Ok(offer_spent)
+        Ok(())
     }
 
     /// The active offer spent at the input the repayment covenant pins for the offer, if any.

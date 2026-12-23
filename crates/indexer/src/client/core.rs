@@ -3,13 +3,12 @@ use std::time::Duration;
 use reqwest::Client;
 use serde::de::DeserializeOwned;
 use url::{Host, Url};
-use uuid::Uuid;
 
 use super::error::{IndexerClientError, map_api_error};
 use super::query::{OfferListParams, ProtocolFeeVaultsParams};
 use crate::api::{
-    BorrowerOverview, FactoryDetailsResponse, LenderOverview, OfferDetailsResponse,
-    OfferListResponse, OffersOverview, ProtocolFeeVaultsResponse,
+    BorrowerOverview, LenderOverview, OfferDetailsResponse, OfferListResponse, OffersOverview,
+    ProtocolFeeVaultsResponse,
 };
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 30;
@@ -151,24 +150,6 @@ impl IndexerClient {
             &[("script_pubkey", script_pubkey.to_string())],
         )
         .await
-    }
-
-    pub async fn get_factories_by_script(
-        &self,
-        script_pubkey: &str,
-    ) -> Result<Vec<FactoryDetailsResponse>, IndexerClientError> {
-        self.get(
-            "/factories/by-script",
-            &[("script_pubkey", script_pubkey.to_string())],
-        )
-        .await
-    }
-
-    pub async fn get_factory(
-        &self,
-        factory_id: Uuid,
-    ) -> Result<FactoryDetailsResponse, IndexerClientError> {
-        self.get(&format!("/factories/{factory_id}"), &[]).await
     }
 
     pub async fn list_protocol_fee_vaults(

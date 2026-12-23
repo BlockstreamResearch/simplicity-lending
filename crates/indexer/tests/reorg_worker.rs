@@ -8,9 +8,8 @@ use common::vault_tracking::{
     seed_trackable_active_offer,
 };
 use common::{
-    acceptance_tx, cancellation_tx, explicit_asset_output, factory_model, non_op_return_script,
-    normal_output, outpoint_with_txid_byte, reset_db, seed_factory_row, seed_pending_offer,
-    tx_with_input,
+    acceptance_tx, cancellation_tx, explicit_asset_output, non_op_return_script, normal_output,
+    outpoint_with_txid_byte, reset_db, seed_pending_offer, tx_with_input,
 };
 use lending_indexer::configuration::IndexerSettings;
 use lending_indexer::indexer::{
@@ -21,12 +20,10 @@ use simplex::elements::ElementsNetwork;
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Transaction};
 use sqlx::PgPool;
 use std::time::Duration;
-use uuid::Uuid;
 
 /// The block the indexer starts after.
 const BASE: u64 = 200;
 const SEED_HEIGHT: i64 = 100;
-const FACTORY_ID: Uuid = Uuid::from_u128(0x5eed);
 
 struct Seeded {
     pending_offer_id: i64,
@@ -39,15 +36,9 @@ struct Seeded {
 /// Seeds a pending offer and an active offer with deterministic ids, so two runs over an
 /// empty DB produce the same rows.
 async fn seed(pool: &PgPool) -> anyhow::Result<Seeded> {
-    seed_factory_row(
-        pool,
-        &factory_model(FACTORY_ID, SEED_HEIGHT, FACTORY_ID.as_bytes().repeat(2)),
-    )
-    .await?;
-    let (pending_offer_id, pending_outpoint) =
-        seed_pending_offer(pool, FACTORY_ID, 1, SEED_HEIGHT).await?;
+    let (pending_offer_id, pending_outpoint) = seed_pending_offer(pool, 1, SEED_HEIGHT).await?;
     let (_, active_outpoint, mut active_offer) =
-        seed_trackable_active_offer(pool, FACTORY_ID, 2, SEED_HEIGHT).await?;
+        seed_trackable_active_offer(pool, 2, SEED_HEIGHT).await?;
     let (first_partial, debt_after_first) =
         build_first_partial_repayment_tx(active_outpoint, &active_offer, FIRST_PARTIAL_AMOUNT)?;
 

@@ -9,14 +9,12 @@ use serde_json::Value;
 use simplex::simplicityhl::elements::OutPoint;
 use sqlx::PgPool;
 use tokio::time::timeout;
-use uuid::Uuid;
 
 use crate::common::api::{ApiServer, start_api};
 use crate::common::{
-    factory_model, offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_factory_row,
-    seed_offer_row, seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state,
-    spent_offer_utxo, spent_participant, unique_32_bytes_from_uuid, unspent_offer_utxo,
-    unspent_participant, vault_tracking,
+    offer_model, outpoint_from_offer_id, outpoint_with_txid_byte, seed_offer_row,
+    seed_offer_utxo_row, seed_participant_utxo_row, seed_sync_state, spent_offer_utxo,
+    spent_participant, unspent_offer_utxo, unspent_participant, vault_tracking,
 };
 
 fn participant_script<'a>(item: &'a Value, role: &str) -> Option<&'a str> {
@@ -123,12 +121,11 @@ async fn health_endpoints_report_liveness_and_readiness(pool: PgPool) -> anyhow:
 
 async fn seed_offer_graph(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     status: OfferStatus,
     created_at_height: i64,
 ) -> anyhow::Result<i64> {
-    let mut offer = offer_model(txid_seed, factory_id, created_at_height);
+    let mut offer = offer_model(txid_seed, created_at_height);
     offer.current_status = status;
     let offer_id = seed_offer_row(pool, &mut offer).await?;
 
@@ -226,36 +223,13 @@ async fn seed_offer_graph(
     Ok(offer_id)
 }
 
-const FACTORY_CREATION_HEIGHT: i64 = 41;
 const PENDING_OFFER_HEIGHT: i64 = 42;
 const ACTIVE_OFFER_HEIGHT: i64 = 43;
 
 async fn setup_seeded_api(pool: PgPool) -> anyhow::Result<(String, ApiServer, i64, i64)> {
-    let factory_id = Uuid::new_v4();
-
-    let factory = factory_model(
-        factory_id,
-        FACTORY_CREATION_HEIGHT,
-        unique_32_bytes_from_uuid(factory_id),
-    );
-    seed_factory_row(&pool, &factory).await?;
-
-    let pending_offer = seed_offer_graph(
-        &pool,
-        factory_id,
-        1,
-        OfferStatus::Pending,
-        PENDING_OFFER_HEIGHT,
-    )
-    .await?;
-    let active_offer = seed_offer_graph(
-        &pool,
-        factory_id,
-        2,
-        OfferStatus::Active,
-        ACTIVE_OFFER_HEIGHT,
-    )
-    .await?;
+    let pending_offer =
+        seed_offer_graph(&pool, 1, OfferStatus::Pending, PENDING_OFFER_HEIGHT).await?;
+    let active_offer = seed_offer_graph(&pool, 2, OfferStatus::Active, ACTIVE_OFFER_HEIGHT).await?;
 
     let (base_url, server_handle) = start_api(pool).await?;
     Ok((base_url, server_handle, pending_offer, active_offer))
@@ -299,17 +273,10 @@ async fn get_offers_returns_all_seeded_offers_with_correct_status(
 
 #[sqlx::test]
 async fn offers_expose_and_sort_by_updated_at_height(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = Uuid::new_v4();
-    seed_factory_row(
-        &pool,
-        &factory_model(factory_id, 1, unique_32_bytes_from_uuid(factory_id)),
-    )
-    .await?;
-
-    let mut pending = offer_model(1, factory_id, 100);
+    let mut pending = offer_model(1, 100);
     let pending_id = seed_offer_row(&pool, &mut pending).await?;
 
-    let mut active = offer_model(2, factory_id, 50);
+    let mut active = offer_model(2, 50);
     active.current_status = OfferStatus::Active;
     active.updated_at_height = 200;
     let active_id = seed_offer_row(&pool, &mut active).await?;
@@ -357,12 +324,11 @@ async fn offers_expose_and_sort_by_updated_at_height(pool: PgPool) -> anyhow::Re
 
 async fn seed_pending_offer_with_expiration(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     created_at_height: i64,
     loan_expiration_time: i32,
 ) -> anyhow::Result<i64> {
-    let mut offer = offer_model(txid_seed, factory_id, created_at_height);
+    let mut offer = offer_model(txid_seed, created_at_height);
     offer.loan_expiration_time = loan_expiration_time;
 
     seed_offer_row(pool, &mut offer).await
@@ -372,18 +338,9 @@ async fn seed_pending_offer_with_expiration(
 async fn offers_not_expired_filters_by_sync_state_height(pool: PgPool) -> anyhow::Result<()> {
     seed_sync_state(&pool, 1_000).await?;
 
-    let factory_id = Uuid::new_v4();
-    seed_factory_row(
-        &pool,
-        &factory_model(factory_id, 1, unique_32_bytes_from_uuid(factory_id)),
-    )
-    .await?;
-
-    let expired_offer = seed_pending_offer_with_expiration(&pool, factory_id, 10, 100, 999).await?;
-    let at_expiration_offer =
-        seed_pending_offer_with_expiration(&pool, factory_id, 20, 100, 1_000).await?;
-    let future_offer =
-        seed_pending_offer_with_expiration(&pool, factory_id, 30, 100, 1_001).await?;
+    let expired_offer = seed_pending_offer_with_expiration(&pool, 10, 100, 999).await?;
+    let at_expiration_offer = seed_pending_offer_with_expiration(&pool, 20, 100, 1_000).await?;
+    let future_offer = seed_pending_offer_with_expiration(&pool, 30, 100, 1_001).await?;
 
     let (base_url, server_handle) = start_api(pool).await?;
     let http = reqwest::Client::new();
@@ -420,13 +377,12 @@ async fn offers_not_expired_filters_by_sync_state_height(pool: PgPool) -> anyhow
 
 async fn seed_pending_offer_with_participant_script(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     created_at_height: i64,
     participant_type: ParticipantType,
     script_pubkey: Vec<u8>,
 ) -> anyhow::Result<i64> {
-    let mut offer = offer_model(txid_seed, factory_id, created_at_height);
+    let mut offer = offer_model(txid_seed, created_at_height);
     let offer_id = seed_offer_row(pool, &mut offer).await?;
 
     let outpoint = outpoint_from_offer_id(txid_seed, 0);
@@ -449,16 +405,8 @@ async fn seed_pending_offer_with_participant_script(
 async fn offers_exclude_participant_script_filters_own_pending_offers(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = Uuid::new_v4();
-    seed_factory_row(
-        &pool,
-        &factory_model(factory_id, 1, unique_32_bytes_from_uuid(factory_id)),
-    )
-    .await?;
-
     let offer_a = seed_pending_offer_with_participant_script(
         &pool,
-        factory_id,
         10,
         100,
         ParticipantType::Borrower,
@@ -467,7 +415,6 @@ async fn offers_exclude_participant_script_filters_own_pending_offers(
     .await?;
     let offer_b = seed_pending_offer_with_participant_script(
         &pool,
-        factory_id,
         20,
         200,
         ParticipantType::Borrower,
@@ -512,16 +459,8 @@ async fn offers_exclude_participant_script_filters_own_pending_offers(
 
 #[sqlx::test]
 async fn offers_exclude_participant_script_honors_role(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = Uuid::new_v4();
-    seed_factory_row(
-        &pool,
-        &factory_model(factory_id, 1, unique_32_bytes_from_uuid(factory_id)),
-    )
-    .await?;
-
     let offer_a = seed_pending_offer_with_participant_script(
         &pool,
-        factory_id,
         10,
         100,
         ParticipantType::Borrower,
@@ -530,7 +469,6 @@ async fn offers_exclude_participant_script_honors_role(pool: PgPool) -> anyhow::
     .await?;
     let offer_b = seed_pending_offer_with_participant_script(
         &pool,
-        factory_id,
         20,
         200,
         ParticipantType::Lender,
@@ -616,9 +554,7 @@ async fn seed_participant_moves(
 
 #[sqlx::test]
 async fn participant_scope_follows_nft_moves_within_one_block(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
-
-    let offer_a = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
+    let offer_a = seed_offer_row(&pool, &mut offer_model(30, 100)).await?;
     seed_participant_moves(
         &pool,
         offer_a,
@@ -629,7 +565,7 @@ async fn participant_scope_follows_nft_moves_within_one_block(pool: PgPool) -> a
     )
     .await?;
     // The NFT returns to its previous owner.
-    let offer_b = seed_offer_row(&pool, &mut offer_model(31, factory_id, 100)).await?;
+    let offer_b = seed_offer_row(&pool, &mut offer_model(31, 100)).await?;
     seed_participant_moves(
         &pool,
         offer_b,
@@ -697,9 +633,7 @@ async fn participant_scope_follows_nft_moves_within_one_block(pool: PgPool) -> a
 
 #[sqlx::test]
 async fn participant_scope_keeps_last_owner_after_nft_burn(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
-
-    let mut offer = offer_model(30, factory_id, 100);
+    let mut offer = offer_model(30, 100);
     offer.current_status = OfferStatus::Repaid;
     let offer_id = seed_offer_row(&pool, &mut offer).await?;
     seed_participant_moves(
@@ -738,9 +672,7 @@ async fn participant_scope_keeps_last_owner_after_nft_burn(pool: PgPool) -> anyh
 
 #[sqlx::test]
 async fn participant_scope_separates_roles_moved_by_one_tx(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
-
-    let offer_id = seed_offer_row(&pool, &mut offer_model(30, factory_id, 100)).await?;
+    let offer_id = seed_offer_row(&pool, &mut offer_model(30, 100)).await?;
     // Tx 0x63 moves both NFTs; 61ac goes from borrower to lender.
     seed_participant_moves(
         &pool,
@@ -857,11 +789,6 @@ async fn get_offers_by_script_returns_only_owners_of_unspent_match(
 async fn offers_filters_apply_status_asset_pagination_and_order(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = Uuid::new_v4();
-
-    let factory = factory_model(factory_id, 30, unique_32_bytes_from_uuid(factory_id));
-    seed_factory_row(&pool, &factory).await?;
-
     let mut offer_a = 0_i64;
     let mut offer_b = 0_i64;
     let mut offer_c = 0_i64;
@@ -905,7 +832,7 @@ async fn offers_filters_apply_status_asset_pagination_and_order(
             &mut offer_d,
         ),
     ] {
-        let mut offer = offer_model(txid_seed, factory_id, height);
+        let mut offer = offer_model(txid_seed, height);
         offer.current_status = status;
         offer.collateral_asset_id = vec![collat; 32];
         offer.principal_asset_id = vec![princ; 32];
@@ -980,7 +907,7 @@ async fn offers_filters_apply_status_asset_pagination_and_order(
 
     // Filter using API display hex (format_hex byte order), non-uniform asset id bytes.
     let varied_collateral: Vec<u8> = (1_u8..=32).collect();
-    let mut offer_e_model = offer_model(50, factory_id, 90);
+    let mut offer_e_model = offer_model(50, 90);
     offer_e_model.collateral_asset_id = varied_collateral.clone();
     offer_e_model.principal_asset_id = vec![0xee; 32];
     let offer_e = seed_offer_row(&pool, &mut offer_e_model).await?;
@@ -1151,7 +1078,6 @@ async fn offers_endpoint_returns_400_on_invalid_path_id(pool: PgPool) -> anyhow:
 #[allow(dead_code)]
 struct ExpectedOfferDetailsDto {
     id: String,
-    issuance_factory_id: Uuid,
     status: String,
     collateral_asset: String,
     principal_asset: String,
@@ -1339,8 +1265,7 @@ async fn active_offer_details_includes_borrower_principal_utxo(pool: PgPool) -> 
 
 #[sqlx::test]
 async fn repaid_offer_details_includes_active_vaults(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
-    let mut offer = vault_tracking::repaid_offer_model(10, factory_id, 500);
+    let mut offer = vault_tracking::repaid_offer_model(10, 500);
     let offer_id = seed_offer_row(&pool, &mut offer).await?;
 
     let repay_txid = vec![0xab; 32];
@@ -1417,9 +1342,8 @@ async fn repaid_offer_details_includes_active_vaults(pool: PgPool) -> anyhow::Re
 async fn active_offer_details_after_partial_includes_vaults_and_repayment(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
-        vault_tracking::seed_trackable_active_offer(&pool, factory_id, 11, 100).await?;
+        vault_tracking::seed_trackable_active_offer(&pool, 11, 100).await?;
 
     let (tx, debt_after) = vault_tracking::build_first_partial_repayment_tx(
         active_outpoint,
@@ -1490,9 +1414,8 @@ async fn active_offer_details_after_partial_includes_vaults_and_repayment(
 
 #[sqlx::test]
 async fn offer_details_after_lender_claim_includes_withdrawal(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let (offer_id, active_outpoint, offer) =
-        vault_tracking::seed_trackable_active_offer(&pool, factory_id, 12, 100).await?;
+        vault_tracking::seed_trackable_active_offer(&pool, 12, 100).await?;
 
     let repay_tx = vault_tracking::build_full_repayment_tx(active_outpoint, &offer)?;
     let repay_txid = repay_tx.txid();
@@ -1674,31 +1597,8 @@ async fn borrower_overview_is_not_filtered_by_offer_list_params(
 const REPAID_OFFER_HEIGHT: i64 = 44;
 
 async fn setup_seeded_lender_api(pool: PgPool) -> anyhow::Result<(String, ApiServer, i64, i64)> {
-    let factory_id = Uuid::new_v4();
-
-    let factory = factory_model(
-        factory_id,
-        FACTORY_CREATION_HEIGHT,
-        unique_32_bytes_from_uuid(factory_id),
-    );
-    seed_factory_row(&pool, &factory).await?;
-
-    let active_offer = seed_offer_graph(
-        &pool,
-        factory_id,
-        3,
-        OfferStatus::Active,
-        ACTIVE_OFFER_HEIGHT,
-    )
-    .await?;
-    let repaid_offer = seed_offer_graph(
-        &pool,
-        factory_id,
-        4,
-        OfferStatus::Repaid,
-        REPAID_OFFER_HEIGHT,
-    )
-    .await?;
+    let active_offer = seed_offer_graph(&pool, 3, OfferStatus::Active, ACTIVE_OFFER_HEIGHT).await?;
+    let repaid_offer = seed_offer_graph(&pool, 4, OfferStatus::Repaid, REPAID_OFFER_HEIGHT).await?;
 
     let (base_url, server_handle) = start_api(pool).await?;
     Ok((base_url, server_handle, active_offer, repaid_offer))
@@ -1908,10 +1808,9 @@ fn seed_protocol_fee_vault(
 async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = vault_tracking::seed_minimal_factory(&pool).await?;
     let principal_asset = vec![0xaa_u8; 32];
 
-    let mut offer_small = vault_tracking::trackable_offer_model(1, factory_id, 100);
+    let mut offer_small = vault_tracking::trackable_offer_model(1, 100);
     offer_small.principal_asset_id = principal_asset.clone();
     let offer_small_id = seed_offer_row(&pool, &mut offer_small).await?;
     vault_tracking::seed_offer_vault_row(
@@ -1920,7 +1819,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     )
     .await?;
 
-    let mut offer_big = vault_tracking::trackable_offer_model(2, factory_id, 110);
+    let mut offer_big = vault_tracking::trackable_offer_model(2, 110);
     offer_big.principal_asset_id = principal_asset.clone();
     let offer_big_id = seed_offer_row(&pool, &mut offer_big).await?;
     vault_tracking::seed_offer_vault_row(
@@ -1929,7 +1828,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     )
     .await?;
 
-    let mut offer_unfinalized = vault_tracking::trackable_offer_model(3, factory_id, 120);
+    let mut offer_unfinalized = vault_tracking::trackable_offer_model(3, 120);
     offer_unfinalized.principal_asset_id = principal_asset.clone();
     let offer_unfinalized_id = seed_offer_row(&pool, &mut offer_unfinalized).await?;
     vault_tracking::seed_offer_vault_row(
@@ -1938,7 +1837,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     )
     .await?;
 
-    let mut offer_spent = vault_tracking::trackable_offer_model(4, factory_id, 130);
+    let mut offer_spent = vault_tracking::trackable_offer_model(4, 130);
     offer_spent.principal_asset_id = principal_asset.clone();
     let offer_spent_id = seed_offer_row(&pool, &mut offer_spent).await?;
     vault_tracking::seed_offer_vault_row(
@@ -1947,7 +1846,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     )
     .await?;
 
-    let mut offer_other_asset = vault_tracking::trackable_offer_model(5, factory_id, 140);
+    let mut offer_other_asset = vault_tracking::trackable_offer_model(5, 140);
     offer_other_asset.principal_asset_id = vec![0xbb_u8; 32];
     let offer_other_asset_id = seed_offer_row(&pool, &mut offer_other_asset).await?;
     vault_tracking::seed_offer_vault_row(
@@ -1956,7 +1855,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     )
     .await?;
 
-    let mut offer_lender_vault = vault_tracking::trackable_offer_model(6, factory_id, 150);
+    let mut offer_lender_vault = vault_tracking::trackable_offer_model(6, 150);
     offer_lender_vault.principal_asset_id = principal_asset.clone();
     let offer_lender_vault_id = seed_offer_row(&pool, &mut offer_lender_vault).await?;
     vault_tracking::seed_offer_vault_row(
@@ -2006,7 +1905,7 @@ async fn protocol_fee_vaults_pages_unspent_finalized_vaults_by_cursor(
     .bind(offer_small_id)
     .execute(&pool)
     .await?;
-    let mut offer_new = vault_tracking::trackable_offer_model(7, factory_id, 160);
+    let mut offer_new = vault_tracking::trackable_offer_model(7, 160);
     offer_new.principal_asset_id = principal_asset.clone();
     let offer_new_id = seed_offer_row(&pool, &mut offer_new).await?;
     vault_tracking::seed_offer_vault_row(

@@ -1,7 +1,5 @@
 use std::collections::BTreeSet;
 
-use uuid::Uuid;
-
 use simplex::elements::ElementsNetwork;
 
 use simplex::simplicityhl::elements::{AssetId, Transaction};
@@ -49,7 +47,6 @@ impl OfferCreationsTracker {
         sql_tx: &mut DbTx<'_>,
         tx: &Transaction,
         block_height: u64,
-        factory_id: Uuid,
         offers: &mut OffersTracker,
         participants: &mut OfferParticipantsTracker,
         registrations: &mut RegistrationQueue,
@@ -58,7 +55,6 @@ impl OfferCreationsTracker {
             self.handle_offer_creation(
                 sql_tx,
                 creation,
-                factory_id,
                 tx,
                 block_height,
                 offers,
@@ -76,7 +72,6 @@ impl OfferCreationsTracker {
         &self,
         sql_tx: &mut DbTx<'_>,
         creation: ParsedOfferCreation,
-        factory_id: Uuid,
         tx: &Transaction,
         block_height: u64,
         offers: &mut OffersTracker,
@@ -85,7 +80,7 @@ impl OfferCreationsTracker {
     ) -> anyhow::Result<()> {
         let txid = tx.txid();
 
-        let offer_model = OfferModel::new(&creation.parameters, factory_id, block_height, txid);
+        let offer_model = OfferModel::new(&creation.parameters, block_height, txid);
 
         let Some(offer_id) = insert_offer(sql_tx, &offer_model).await? else {
             tracing::debug!(%txid, "Offer already indexed, skipping");
@@ -106,7 +101,6 @@ impl OfferCreationsTracker {
             sql_tx,
             &IndexerEvent::OfferCreated {
                 id: offer_id.to_string(),
-                issuance_factory_id: factory_id,
                 height: block_height,
                 created_at_txid: format_hex(offer_model.created_at_txid),
                 borrower_script_pubkey: hex::encode(&creation.outputs.borrower_nft_script_pubkey),
@@ -142,10 +136,9 @@ impl OfferCreationsTracker {
             )
             .await?;
 
-        // Best-effort ELIP-0100 metadata registration for the offer NFTs,
-        // mirroring the factory asset flow: when the creation committed the
-        // expected contract, submit it to the registry. Verifying the metadata
-        // remains the wallets' responsibility.
+        // Best-effort ELIP-0100 metadata registration for the offer NFTs: when
+        // the creation committed the expected contract, submit it to the
+        // registry. Verifying the metadata remains the wallets' responsibility.
         for (kind, asset_id) in [
             (
                 AssetContractKind::BorrowerNft,

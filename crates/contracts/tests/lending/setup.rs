@@ -1,54 +1,15 @@
+use anyhow::Context;
 use simplex::elements::{
     FinalTransaction, IssuanceInput, PartialInput, PartialOutput, Utxo, Wallet,
 };
 use simplex::simplicityhl::elements::{AssetId, OutPoint, Txid};
 use simplex::transaction::NativeSignature;
 
-use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::utils::get_random_seed;
 
 use super::common::issuance::issue_asset;
-
-pub(super) fn setup_issuance_factory(
-    context: &simplex::elements::TestContext,
-) -> anyhow::Result<IssuanceFactory> {
-    let signer = context.get_default_wallet();
-
-    let signer_policy_utxo =
-        signer.get_utxos_asset(context.get_network().policy_asset())?[0].clone();
-
-    let issuance_factory_parameters = IssuanceFactoryParameters {
-        issuing_utxos_count: 2,
-        reissuance_flags: 0,
-        network: *context.get_network(),
-    };
-    let issuance_factory = IssuanceFactory::new(issuance_factory_parameters);
-
-    let mut ft = FinalTransaction::new();
-
-    let issuance_factory_entropy = get_random_seed();
-    let issuance_factory_asset_amount = 2;
-
-    let issuance_details = ft.add_issuance_input(
-        PartialInput::new(signer_policy_utxo),
-        IssuanceInput::new_issuance(issuance_factory_asset_amount, 0, issuance_factory_entropy),
-        Some(NativeSignature::Ecdsa),
-    );
-
-    ft.add_output(PartialOutput::new(
-        signer.get_address().script_pubkey(),
-        1,
-        issuance_details.asset_id,
-    ));
-
-    issuance_factory.attach_creation(&mut ft, issuance_details.asset_id, 1);
-
-    signer.broadcast(&ft)?.wait()?;
-
-    Ok(issuance_factory)
-}
 
 pub(super) fn fund_lender(
     context: &simplex::elements::TestContext,
@@ -117,10 +78,8 @@ pub(super) fn make_confidential(signer: &Wallet, asset_utxo: Utxo) -> anyhow::Re
 pub(super) fn setup_pending_offer(
     context: &simplex::elements::TestContext,
     offer_parameters: OfferParameters,
-    factory: IssuanceFactory,
     total_principal_amount: u64,
 ) -> anyhow::Result<(Txid, LendingOffer, LendingOfferParameters)> {
-    let provider = context.get_default_provider();
     let signer = context.get_default_wallet();
 
     let protocol_fee_keeper_asset_id = issue_asset(context, 1)?;
@@ -128,46 +87,30 @@ pub(super) fn setup_pending_offer(
 
     let collateral_asset_id = context.get_network().policy_asset();
 
-    let collateral_utxo = signer.get_utxos_filter(
-        &|utxo| {
-            utxo.explicit_asset() == collateral_asset_id
-                && utxo.explicit_amount() >= offer_parameters.collateral_amount
-        },
-        &|_| true,
-    )?[0]
-        .clone();
-
-    let issuance_factory_utxo =
-        provider.fetch_scripthash_utxos(&factory.get_script_pubkey())?[0].clone();
-    let issuance_factory_asset_id = issuance_factory_utxo.explicit_asset();
-
-    let factory_auth_nft_utxo = signer.get_utxos_asset(issuance_factory_asset_id)?[0].clone();
+    // An input can issue only one asset, so the two NFTs need two policy asset UTXOs.
+    let mut policy_utxos = signer.get_utxos_asset(collateral_asset_id)?;
+    let collateral_index = policy_utxos
+        .iter()
+        .position(|utxo| utxo.explicit_amount() >= offer_parameters.collateral_amount)
+        .context("no policy asset UTXO covers the collateral")?;
+    let collateral_utxo = policy_utxos.swap_remove(collateral_index);
+    let borrower_nft_funding_utxo = policy_utxos
+        .pop()
+        .context("no second policy asset UTXO to issue the borrower NFT")?;
 
     // TODO: Use hash from the offer_parameters as asset_entropy
     let nfts_entropy = get_random_seed();
 
     let mut ft = FinalTransaction::new();
 
-    ft.add_input(
-        PartialInput::new(factory_auth_nft_utxo),
-        Some(NativeSignature::Ecdsa),
-    );
-    ft.add_output(PartialOutput::new(
-        signer.get_address().script_pubkey(),
-        1,
-        issuance_factory_asset_id,
-    ));
-
-    let borrower_nft_issuance_details = factory.attach_assets_issuance(
-        &mut ft,
-        issuance_factory_utxo,
-        IssuanceInput::new_issuance(1, 0, nfts_entropy),
-    );
-    let lender_nft_issuance_details = ft.add_issuance_input(
-        PartialInput::new(collateral_utxo),
-        IssuanceInput::new_issuance(1, 0, nfts_entropy),
-        Some(NativeSignature::Ecdsa),
-    );
+    let [borrower_nft_issuance_details, lender_nft_issuance_details] =
+        [borrower_nft_funding_utxo, collateral_utxo].map(|utxo| {
+            ft.add_issuance_input(
+                PartialInput::new(utxo),
+                IssuanceInput::new_issuance(1, 0, nfts_entropy),
+                Some(NativeSignature::Ecdsa),
+            )
+        });
 
     let lending_offer_parameters = LendingOfferParameters {
         collateral_asset_id,
@@ -401,8 +344,8 @@ pub(super) fn get_pending_offer_utxos(
     let pending_offer_creation_tx = provider.fetch_transaction(&pending_offer_creation_txid)?;
 
     let lender_nft_utxo = Utxo {
-        outpoint: OutPoint::new(pending_offer_creation_txid, 3),
-        txout: pending_offer_creation_tx.output[3].clone(),
+        outpoint: OutPoint::new(pending_offer_creation_txid, 1),
+        txout: pending_offer_creation_tx.output[1].clone(),
         secrets: None,
     };
 

@@ -1,6 +1,12 @@
 use std::cmp::min;
 
+use simplex::simplicityhl::elements::LockTime;
+
 use crate::utils::{MAX_BASIS_POINTS, apply_basis_points, mul_div};
+
+/// Elements `MAX_MONEY`. A node rejects a transaction whose explicit outputs add up to more,
+/// whatever their assets are.
+pub const MAX_MONEY: u64 = 2_100_000_000_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OfferParameters {
@@ -24,6 +30,27 @@ pub fn calculate_protocol_fee(fee_amount: u64, protocol_fee_rate: u16) -> u64 {
 }
 
 impl OfferParameters {
+    /// Whether an offer on these terms can be accepted, repaid and liquidated. Terms read from
+    /// a transaction can hold anything, and the methods below panic on some of the others.
+    pub fn is_viable(&self) -> bool {
+        self.has_valid_protocol_fee_rate()
+            && self.has_valid_debt()
+            && self.has_valid_expiration_time()
+    }
+
+    /// There is something to repay, and a transaction can pay the total debt.
+    fn has_valid_debt(&self) -> bool {
+        self.principal_amount > 0
+            && apply_basis_points(self.principal_amount, self.principal_interest_rate)
+                .ok()
+                .and_then(|total_fee| self.principal_amount.checked_add(total_fee))
+                .is_some_and(|total_debt| total_debt <= MAX_MONEY)
+    }
+
+    fn has_valid_expiration_time(&self) -> bool {
+        LockTime::from_height(self.loan_expiration_time).is_ok()
+    }
+
     pub fn has_valid_protocol_fee_rate(&self) -> bool {
         u64::from(self.protocol_fee_rate) <= MAX_BASIS_POINTS
     }
@@ -135,7 +162,7 @@ impl OfferParameters {
 
 #[cfg(test)]
 mod tests {
-    use super::{OfferParameters, OfferRepaymentPhase};
+    use super::{MAX_MONEY, OfferParameters, OfferRepaymentPhase};
 
     fn dummy_lending_offer_parameters(
         principal_amount: u64,
@@ -500,6 +527,46 @@ mod tests {
         // floor(10 * 0.1) - floor(9 * 0.1) = 1: a 1-unit repayment leaves nothing for the lender.
         assert_eq!(params.get_repaid_protocol_fee(total_debt - 9, 1), 1);
         assert_eq!(params.get_repaid_lender_amount(total_debt - 9, 1), 0);
+    }
+
+    #[test]
+    fn is_viable_requires_a_debt_that_a_transaction_can_pay() {
+        for (principal_amount, principal_interest_rate, expected) in [
+            (1, 0, true),
+            (0, 1_000, false),
+            (MAX_MONEY, 0, true),
+            (MAX_MONEY, 1, false),
+            (MAX_MONEY + 1, 0, false),
+            // The debt is the limit exactly, then one step of the rate above it.
+            (2_000_000_000_000_000, 500, true),
+            (2_000_000_000_000_000, 501, false),
+            // The principal and the fee fit u64, their sum doesn't.
+            (u64::MAX, 1, false),
+            // The fee alone doesn't fit u64.
+            (u64::MAX, u16::MAX, false),
+        ] {
+            let params = dummy_lending_offer_parameters(principal_amount, principal_interest_rate);
+
+            assert_eq!(params.is_viable(), expected, "{params:?}");
+        }
+    }
+
+    #[test]
+    fn is_viable_requires_an_expiration_height() {
+        for (loan_expiration_time, expected) in [
+            (0, true),
+            (499_999_999, true),
+            // From here on a locktime is a timestamp.
+            (500_000_000, false),
+            (u32::MAX, false),
+        ] {
+            let params = OfferParameters {
+                loan_expiration_time,
+                ..dummy_lending_offer_parameters(1_000, 500)
+            };
+
+            assert_eq!(params.is_viable(), expected, "{params:?}");
+        }
     }
 
     #[test]

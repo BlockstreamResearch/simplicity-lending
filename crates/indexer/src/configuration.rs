@@ -52,7 +52,7 @@ impl EsploraSettings {
     }
 }
 
-/// ELIP-0100 asset metadata registration for factory assets issued by the lending flow.
+/// ELIP-0100 asset metadata registration for the offer NFTs issued by the lending flow.
 /// Disabled while `domain` is unset.
 #[derive(serde::Deserialize, Clone, Default)]
 pub struct AssetRegistrySettings {

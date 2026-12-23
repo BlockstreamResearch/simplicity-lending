@@ -7,6 +7,7 @@ import { z as zod } from 'zod'
 
 import { useAssetPriceUsd } from '@/api/prices/hooks'
 import BalanceCard from '@/components/BalanceCard'
+import CardAlert from '@/components/CardAlert'
 import PlusIcon from '@/components/icons/PlusIcon'
 import TriangleExclamationIcon from '@/components/icons/TriangleExclamationIcon'
 import TransactionModal from '@/components/TransactionModal'
@@ -18,19 +19,17 @@ import { UiTextField } from '@/components/ui/UiTextField'
 import { MINUTES_PER_DAY } from '@/constants/blocks'
 import { env } from '@/constants/env'
 import { type ConfigAsset, NETWORK_CONFIG } from '@/constants/network-config'
-import { BPS_DIVISOR, MAX_LTV } from '@/constants/offers'
-import { useBorrowerAccount } from '@/hooks/useBorrowerAccount'
+import { BPS_DIVISOR, MAX_LTV, OFFER_NFTS_COUNT } from '@/constants/offers'
 import { useCreateOffer } from '@/hooks/useCreateOffer'
-import { useFeeRateSatPerKvb } from '@/hooks/useFeeRate'
 import { useFreezeViewWhileOpen } from '@/hooks/useFreezeViewWhileOpen'
-import { type PolicyAssetUtxo, usePolicyAssetUtxos } from '@/hooks/usePolicyAssetUtxos'
+import { type OfferCoinsStatus, useOfferCoins } from '@/hooks/useOfferCoins'
+import type { PolicyAssetUtxo } from '@/hooks/usePolicyAssetUtxos'
+import { useSplitCoin } from '@/hooks/useSplitCoin'
 import { useStandardTransactionFlow } from '@/hooks/useStandardTransactionFlow'
-import { estimateFeeBudgetSats, EXPLICIT_SIGNATURE_MAX_WEIGHT_TO_SATISFY } from '@/lwk/utxo'
 import type { PolicyAssetDenomination } from '@/providers/assetDenomination/constants'
 import { useAssetDenomination } from '@/providers/assetDenomination/useAssetDenomination'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
-import { ISSUANCE_FACTORY_MAX_WEIGHT_TO_SATISFY } from '@/simplicity/issuance-factory/program'
 import { toBigintAmount } from '@/utils/bigint'
 import { formatAmount, formatFeeReserve, formatUsd } from '@/utils/format'
 import { computeApr, computeLtv, computeProtocolFee, daysToBlocks, feeToBps } from '@/utils/offers'
@@ -74,9 +73,6 @@ const TERM_OPTIONS = [
   { id: 90, textValue: '90 days' },
 ]
 
-const CREATE_OFFER_WEIGHT_UNITS =
-  EXPLICIT_SIGNATURE_MAX_WEIGHT_TO_SATISFY + ISSUANCE_FACTORY_MAX_WEIGHT_TO_SATISFY.IssueAssets
-
 interface BorrowOfferContext {
   collateralAsset: ConfigAsset
   collateralDenomination: PolicyAssetDenomination
@@ -89,6 +85,31 @@ interface BorrowOfferContext {
 }
 const MAX_INTEREST_RATE_BPS = 65_535
 const MIN_PAYMENT_AMOUNT = 0.1
+const MAX_TOTAL_DEBT = (1n << 63n) - 1n
+
+const COLLATERAL_SYMBOL = NETWORK_CONFIG.collateralAsset.symbol
+
+const COINS_NOTICE_CONFIG: Record<
+  Exclude<OfferCoinsStatus, 'loading' | 'ready'>,
+  { variant: 'warning' | 'accent'; title: string; description: string }
+> = {
+  'no-funds': {
+    variant: 'accent',
+    title: `Add ${COLLATERAL_SYMBOL} to your wallet`,
+    description: `You need ${COLLATERAL_SYMBOL} for the collateral and the network fee.`,
+  },
+  'split-required': {
+    variant: 'warning',
+    title: `Split your ${COLLATERAL_SYMBOL} first`,
+    description: `Your ${COLLATERAL_SYMBOL} is in one piece, and an offer needs at least two. Splitting sends it back to your wallet in two parts. You only pay the network fee.`,
+  },
+  waiting: {
+    variant: 'accent',
+    title: `Your ${COLLATERAL_SYMBOL} is on its way to your wallet`,
+    description:
+      'You can create the offer as soon as it confirms, usually in about a minute. If it takes much longer, reload the page.',
+  },
+}
 
 function parseAmount(
   ctx: zod.RefinementCtx,
@@ -164,10 +185,10 @@ function createBorrowOfferSchema({
       collateral: zod.string(),
       borrow: zod.string(),
       fee: zod.string(),
-      termDays: zod.number().optional(),
+      termDays: zod.number().nullable(),
     })
     .superRefine((data, ctx) => {
-      if (data.termDays === undefined) {
+      if (data.termDays === null) {
         ctx.addIssue({ code: zod.ZodIssueCode.custom, path: ['termDays'], message: 'Required' })
       }
 
@@ -258,6 +279,13 @@ function createBorrowOfferSchema({
             `(${(MAX_INTEREST_RATE_BPS / 100).toFixed(2)}%).`,
         })
       }
+      if (principalBase + feeBase > MAX_TOTAL_DEBT) {
+        ctx.addIssue({
+          code: zod.ZodIssueCode.custom,
+          path: ['borrow'],
+          message: 'Loan amount is too large',
+        })
+      }
     })
 }
 
@@ -279,16 +307,13 @@ export default function CreateBorrowOfferModal({
   const { denomination } = useAssetDenomination()
   const collateralUnit = getPolicyAssetUnit(denomination, collateralAsset)
   const collateralUsd = useAssetPriceUsd(collateralAsset.id)
-  const { utxos, isLoading: isLoadingUtxos, error: utxosError } = usePolicyAssetUtxos(isOpen)
-  const { factoryState, refetchFactory } = useBorrowerAccount()
+  const { utxos, feeBudgetSats, error: utxosError, status: coinsStatus } = useOfferCoins(isOpen)
+  const isLoadingUtxos = coinsStatus === 'loading'
+
+  const { splitCoin } = useSplitCoin()
   const { createOffer } = useCreateOffer()
   const runStandardTransactionFlow = useStandardTransactionFlow()
   const { addPendingTx, addSurfaceToast } = usePendingTransactions()
-  const feeRate = useFeeRateSatPerKvb(isOpen)
-  const feeBudgetSats = useMemo(
-    () => estimateFeeBudgetSats(CREATE_OFFER_WEIGHT_UNITS, feeRate, Math.max(utxos.length, 1)),
-    [feeRate, utxos.length],
-  )
 
   const formContext = useMemo<BorrowOfferContext>(
     () => ({
@@ -323,7 +348,7 @@ export default function CreateBorrowOfferModal({
   } = useForm<CreateBorrowOfferValues>({
     resolver,
     mode: 'all',
-    defaultValues: { collateral: '', borrow: '', fee: '', termDays: undefined },
+    defaultValues: { collateral: '', borrow: '', fee: '', termDays: null },
   })
 
   const values = useWatch({ control })
@@ -347,10 +372,9 @@ export default function CreateBorrowOfferModal({
 
   const createBorrowOffer = useCallback(async () => {
     const { txid } = await runStandardTransactionFlow(async () => {
-      if (!factoryState) {
-        throw new Error('No active factory found. Create a borrower account first.')
-      }
-      const collateralUtxos = selectByLargestFirst(utxos, collateralBase + feeBudgetSats)
+      const collateralUtxos = selectByLargestFirst(utxos, collateralBase + feeBudgetSats, {
+        minItems: OFFER_NFTS_COUNT,
+      })
       if (!collateralUtxos) {
         if (utxosError) throw utxosError
         throw new Error(
@@ -359,9 +383,6 @@ export default function CreateBorrowOfferModal({
       }
 
       return createOffer({
-        factoryAuthOutpoint: factoryState.factoryAuthOutpoint,
-        issuanceFactoryOutpoint: factoryState.issuanceFactoryOutpoint,
-        factoryAssetId: factoryState.factoryAssetId,
         collateralOutpoints: collateralUtxos.map(utxo => utxo.outpoint),
         collateralAmount: collateralBase,
         principalAssetId: NETWORK_CONFIG.principalAsset.id,
@@ -372,10 +393,8 @@ export default function CreateBorrowOfferModal({
       })
     })
 
-    refetchFactory()
     return txid
   }, [
-    factoryState,
     utxos,
     utxosError,
     collateralBase,
@@ -385,7 +404,6 @@ export default function CreateBorrowOfferModal({
     principalBase,
     bps,
     loanDurationBlocks,
-    refetchFactory,
   ])
 
   const { mutate, reset, data, status } = useMutation({
@@ -394,6 +412,17 @@ export default function CreateBorrowOfferModal({
       void addPendingTx({
         txid,
         kind: 'create_offer',
+        walletScriptPubkey: scriptPubkey ?? '',
+      })
+    },
+  })
+  const split = useMutation({
+    mutationFn: ({ outpoint }: PolicyAssetUtxo) =>
+      runStandardTransactionFlow(() => splitCoin(outpoint)),
+    onSuccess: ({ txid }) => {
+      void addPendingTx({
+        txid,
+        kind: 'split_coin',
         walletScriptPubkey: scriptPubkey ?? '',
       })
     },
@@ -435,6 +464,29 @@ export default function CreateBorrowOfferModal({
 
   const onSubmit = handleSubmit(() => mutate())
 
+  const coinsNotice =
+    coinsStatus === 'loading' || coinsStatus === 'ready' ? null : COINS_NOTICE_CONFIG[coinsStatus]
+
+  if (split.status !== 'idle') {
+    return (
+      <TransactionModal
+        isOpen={isOpen}
+        eyebrow={`Split ${collateralAsset.symbol}`}
+        status={split.status}
+        summary={[
+          {
+            label: 'Amount',
+            value: formatPolicyAssetDisplay(split.variables.value, denomination, collateralAsset),
+          },
+          { label: 'To', value: 'Your wallet, in two parts' },
+          { label: 'Next step', value: 'Create your offer' },
+        ]}
+        txid={split.data?.txid}
+        onClose={split.reset}
+      />
+    )
+  }
+
   if (view.status !== 'idle') {
     return (
       <TransactionModal
@@ -461,18 +513,37 @@ export default function CreateBorrowOfferModal({
           <UiButton className='flex-1' variant='secondary' onPress={handleClose}>
             Cancel
           </UiButton>
-          <UiButton
-            className='flex-1'
-            variant='primary'
-            isDisabled={exceedsMaxLtv}
-            onPress={() => void onSubmit()}
-          >
-            <PlusIcon className='size-4' />
-            Create Borrow Offer
-          </UiButton>
+          {coinsStatus === 'split-required' ? (
+            <UiButton className='flex-1' variant='primary' onPress={() => split.mutate(utxos[0])}>
+              Split {COLLATERAL_SYMBOL}
+            </UiButton>
+          ) : (
+            <UiButton
+              className='flex-1'
+              variant='primary'
+              isDisabled={exceedsMaxLtv || coinsStatus !== 'ready'}
+              onPress={() => void onSubmit()}
+            >
+              {coinsStatus === 'waiting' ? (
+                'Waiting for Confirmation…'
+              ) : (
+                <>
+                  <PlusIcon className='size-4' />
+                  Create Borrow Offer
+                </>
+              )}
+            </UiButton>
+          )}
         </div>
       }
     >
+      <div role='status'>
+        {coinsNotice && (
+          <div className='pb-5'>
+            <CardAlert isFilled {...coinsNotice} />
+          </div>
+        )}
+      </div>
       <div className='flex flex-col gap-5'>
         <BalanceCard
           asset={collateralAsset}
@@ -499,7 +570,7 @@ export default function CreateBorrowOfferModal({
               onBlur={field.onBlur}
               endContent={collateralUnit}
               onMax={() => applyMaxCollateral(field.onChange)}
-              isMaxDisabled={isLoadingUtxos || confirmedBalance <= feeBudgetSats}
+              isMaxDisabled={coinsStatus !== 'ready' || confirmedBalance <= feeBudgetSats}
               description={collateralFiat ? `Collateral Value = ${collateralFiat} USD` : undefined}
               errorMessage={fieldState.error?.message}
             />

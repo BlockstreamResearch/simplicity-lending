@@ -2,7 +2,6 @@
 
 use serde::Serialize;
 use utoipa::ToSchema;
-use uuid::Uuid;
 
 use crate::api::offers::dto::{
     OfferRepaymentDto, OfferUtxoDto, OfferUtxoOutpointShort, OfferVaultDto,
@@ -27,7 +26,6 @@ pub struct OfferDetailsResponseSchema {
     /// Internal database offer ID (auto-increment), as a decimal string.
     #[schema(example = "1")]
     pub id: String,
-    pub issuance_factory_id: Uuid,
     pub status: OfferStatus,
     pub collateral_asset: String,
     pub principal_asset: String,

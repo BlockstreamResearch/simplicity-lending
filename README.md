@@ -27,8 +27,6 @@ Repayments can also be partial: they unlock a proportional part of the collatera
 
 ## How to use
 
-[Build the contracts](crates/contracts/README.md) before building the indexer locally or with the root Docker Compose file.
-
 ### Through Docker
 
 From repo root:

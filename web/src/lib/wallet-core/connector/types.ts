@@ -10,6 +10,8 @@ export interface WalletRequest<T> {
   cancel?(): Promise<void>
 }
 
+export type SelectedAccount = 'current' | 'other-connected' | 'not-connected' | 'unknown'
+
 export interface WalletConnector {
   readonly id: string | null
   connect(): Promise<void>
@@ -22,4 +24,6 @@ export interface WalletConnector {
 
   getCoins?(assetIds: string[]): Promise<WalletCoin[]>
   receiveAddress?(): string | null
+  onAccountSelect?(listener: () => void): () => void
+  getSelectedAccount?(): Promise<SelectedAccount>
 }

@@ -36,7 +36,7 @@ import {
   buildAssetAuthVaultWitness,
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
-import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
+import { CREATE_OFFER_OUTPUTS, findPendingOfferMetadata } from '@/simplicity/lending/metadata'
 import {
   buildDerivedLendingOfferProgramParams,
   buildLendingOfferSpendInfo,
@@ -128,14 +128,22 @@ export function useLiquidateOffer() {
       Promise.all(feeOutpoints.map(o => fetchTransaction(o))),
     ])
     const activeOfferTxOut = requireTxOut(activeOfferTx, activeOfferOutpoint.vout(), 'Active offer')
-    // create-offer tx vout 2 = Borrower NFT (asset id needed for program reconstruction) —
+    // Borrower NFT of the create-offer tx (asset id needed for program reconstruction) —
     // fetched once above via createOfferTx, reused here instead of a second round trip.
-    const borrowerNftTxOut = requireTxOut(createOfferTx, 2, 'Borrower NFT reference')
-    // create-offer tx vout 5 = pending offer Lending covenant, which still carries the original
+    const borrowerNftTxOut = requireTxOut(
+      createOfferTx,
+      CREATE_OFFER_OUTPUTS.borrowerNft,
+      'Borrower NFT reference',
+    )
+    // The pending offer output of the create-offer tx still carries the original
     // (compile-time) collateral amount. activeOfferTxOut's amount already shrinks after a prior
     // partial repayment, so it can't be reused as the covenant-reconstruction argument once this
     // isn't the offer's first touch — same distinction usePartialRepayOffer draws.
-    const pendingOfferTxOut = requireTxOut(createOfferTx, 5, 'Pending offer Lending')
+    const pendingOfferTxOut = requireTxOut(
+      createOfferTx,
+      CREATE_OFFER_OUTPUTS.pendingOffer,
+      'Pending offer Lending',
+    )
     const lenderNftTxOut = requireTxOut(lenderNftTx, lenderNftOutpoint.vout(), 'Lender NFT')
     const feeTxOuts = feeTxs.map((tx, index) =>
       requireTxOut(tx, feeOutpoints[index].vout(), `Fee ${NETWORK_CONFIG.collateralAsset.symbol}`),

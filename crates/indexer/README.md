@@ -19,7 +19,7 @@ The indexer consists of two core components: the Indexing Engine (background wor
 #### Background Worker Responsibilities
 
 The background worker continuously monitors the Liquid Network to ensure the database remains synchronized with the blockchain state. Its primary duties include:
-1. Identifying transactions that initialize new lending offers.
+1. Identifying transactions that create new lending offers.
 2. Tracking UTXOs belonging to pending and active offers to trigger status updates (e.g., transitions from `Active` to `Repaid` or `Liquidated`).
 3. Monitoring the movement of `Borrower` and `Lender` NFTs to maintain up-to-date information on current offer participants.
 
@@ -27,26 +27,37 @@ The background worker continuously monitors the Liquid Network to ensure the dat
 
 For every block height, the engine executes the following steps:
 1. Fetches the block hash for the target height via the Esplora API.
-2. Fetches the whole block, including all transactions, from `/block/:hash/raw`.
-3. For each transaction, the engine performs the following checks in order:
-    - Processes spends of factory, factory authorization and vault outputs.
-    - If an input spends an output belonging to an existing offer, the engine processes a state transition.
+2. Fetches the whole block by that hash.
+3. For every transaction in the block, in order:
+    - If an input spends a tracked output of an existing offer or of its vaults, the engine processes a state transition.
     - If an input spends a participant-related output (NFT), the engine updates the participant registry for the associated offer.
-    - Checks for a new issuance factory.
-    - If a tracked factory issued assets and no offer was spent, the transaction is evaluated as a potential offer creation.
+    - The transaction is also evaluated as a potential offer creation, even when it spends outputs of other offers: a borrower can claim the principal of one loan and publish the next offer in the same transaction.
 
-#### Offer Creation Transaction Detection Rules
+#### Offer Creation Detection Rules
 
-To identify new offers, the engine applies the following checks:
-1. `LendingOffer::try_from_tx` decodes the `OP_RETURN` metadata at output 4 and verifies the program ID.
-2. It reconstructs the pending offer using the configured protocol fee keeper asset and checks the borrower NFT at output 2, the `ScriptAuth`-locked lender NFT at output 3 and the pending offer at output 5.
-3. The indexer accepts only offers whose protocol fee rate is in `indexer.allowed_protocol_fee_rates`.
+An offer creation transaction has a fixed output layout:
+
+| Output | Content |
+| :--- | :--- |
+| 0 | Borrower NFT, 1 unit |
+| 1 | Lender NFT, 1 unit, locked by the `ScriptAuth` covenant bound to the offer |
+| 2 | `OP_RETURN` with the offer metadata: program ID, principal asset, principal amount, expiration height, interest rate, protocol fee rate |
+| 3 | Pending offer: the collateral, locked by the `Lending` covenant |
+
+A transaction is indexed as a new offer when all of the following hold:
+1. The metadata decodes and carries the ID of the current `Lending` program.
+2. The terms can be fulfilled: the principal is not zero, the total debt is at most `MAX_MONEY` (2.1 × 10^15 units, the most a transaction can pay in explicit outputs), the expiration is a block height, and the protocol fee rate is at most 100%.
+3. The `Lending` and `ScriptAuth` addresses derived from the metadata, the outputs and the configured protocol fee keeper asset match outputs 3 and 1.
+4. The transaction itself issues both NFTs as new assets, one explicit unit each, without reissuance tokens. The NFTs are the keys to the loan, and the covenant cannot check that no more of them exist.
+5. The protocol fee rate is one of the allowed ones (`allowed_protocol_fee_rates`).
+
+Any other transaction is skipped.
 
 #### Chain Reorganizations
 
 Liquid can replace its most recent block, never an older one. The indexer keeps the hashes of the last indexed block and its parent (`indexed_blocks`). It reads each new block whole from Esplora (`/block/:hash/raw`) and, before indexing block `N + 1`, checks that the block is at that height and that its parent is the indexed block `N`. While no new block arrives, it compares the hash at `N` instead.
 
-When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer and factory state saved before `N` changed it (`offer_state_snapshots`, `factory_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up. A factory keeps its id because it is derived from the creation txid.
+When block `N` left the chain, the indexer replaces it with the new block `N` in one SQL transaction, so the API never shows the chain without either of them. It rolls `N` back: deletes the rows created at `N`, clears the spends recorded at `N`, restores the offer state saved before `N` changed it (`offer_state_snapshots`), and moves `sync_state` back to `N - 1`. In the same transaction it reloads its UTXO caches and indexes the new block. If anything fails, nothing is committed and the indexer retries with caches reloaded from the DB. An offer re-indexed from the same creation transaction keeps its id: the rollback reserves it in `offer_id_reservations`, and indexing the offer again uses the reservation up.
 
 A replacement emits `block_reverted` and then `block_indexed` for the same height. Events already sent for the replaced block no longer hold. Blocks indexed before this mechanism existed, and a reorg deeper than one block, cannot be rolled back: the worker then logs the error and exits with a non-zero code. The separate API can still serve the last committed state.
 
@@ -61,7 +72,6 @@ Follow these steps to get the indexer up and running in your local environment.
 ### Prerequisites
 
 - Rust: 1.91 or newer
-- [Build the contracts](../contracts/README.md) before compiling the indexer.
 - PostgreSQL: Version 14 or higher
 - sqlx-cli: Required for database setup, migrations and preparing offline query metadata
 
@@ -216,7 +226,6 @@ Event types:
 | :--- | :--- | :--- |
 | `block_indexed` | After each indexed block | Refetch lists using `not_expired`, overviews |
 | `block_reverted` | An indexed block was replaced on chain (reorg) and its changes were rolled back | Refetch everything; events already received for that block no longer hold |
-| `factory_created` | New issuance factory indexed | Refetch `GET /factories/{id}` or `/factories/by-script` |
 | `offer_created` | New offer indexed (`pending`) | Refetch `GET /borrowers/offers` when `borrower_script_pubkey` matches; or `GET /offers/{id}` |
 | `offer_status_updated` | Offer status transition | Refetch offer details and role-specific lists |
 | `offer_repayment_indexed` | Full or partial repayment indexed | Refetch `GET /offers/{id}` (debt, collateral, vaults, repayments) |
@@ -231,11 +240,8 @@ data: {"type":"block_indexed","height":2500001}
 event: block_reverted
 data: {"type":"block_reverted","height":2500001,"hash":"aabb…"}
 
-event: factory_created
-data: {"type":"factory_created","id":"a1b2c3d4-e5f6-5890-abcd-ef1234567890","height":2500001,"factory_auth_script_pubkey":"52ac…"}
-
 event: offer_created
-data: {"type":"offer_created","id":"42","issuance_factory_id":"…","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
+data: {"type":"offer_created","id":"42","height":2500001,"created_at_txid":"aabb…","borrower_script_pubkey":"52ac…"}
 
 event: offer_status_updated
 data: {"type":"offer_status_updated","id":"42","status":"active","height":2500005}
@@ -256,7 +262,6 @@ API and indexer run as separate processes (`RUN_MODE=api` / `RUN_MODE=indexer`);
 ### Identifiers
 
 - **Offer `id`**: internal auto-increment integer (`BIGINT`), serialized in JSON responses as a **decimal string** (e.g. `"1"`). Assigned by PostgreSQL on insert. Used in nested `offer_id` fields and `GET /offers/by-script` responses. Not present on-chain. The path parameter in `GET /offers/{id}` is a numeric ID (e.g. `/offers/42`).
-- **`issuance_factory_id`**: UUID of the issuance factory that created the offer. New factories get a UUID v5 derived from the factory creation txid, so the id stays the same when the factory is re-indexed.
 - **`created_at_txid`**: on-chain unique key (hex) of the offer creation transaction.
 
 Example short offer item:
@@ -264,7 +269,6 @@ Example short offer item:
 ```json
 {
   "id": "1",
-  "issuance_factory_id": "a1b2c3d4-e5f6-5890-abcd-ef1234567890",
   "status": "pending",
   "collateral_asset": "010101…",
   "principal_asset": "020202…",
@@ -292,7 +296,6 @@ Example short offer item:
 The following parameters are available for `GET /offers`, `GET /borrowers/offers`, and `GET /lenders/offers`:
 
 - `status`: Filter by one or more offer states (`pending`, `active`, `repaid`, `liquidated`, `cancelled`, `claimed`). Use a comma-separated list, e.g. `status=pending,active`.
-- `factory_id`: Filter by issuance factory UUID.
 - `collateral_asset`: Hex identifier of the collateral asset (same byte order as in API responses). Filters by `collateral_asset_id` when set alone.
 - `principal_asset`: Hex identifier of the principal asset (same byte order as in API responses). Filters by `principal_asset_id` when set alone. When both `collateral_asset` and `principal_asset` are set, offers must match the asset pair (collateral **and** principal).
 - `exclude_participant_script`: Hex script pubkey. Excludes offers where this script is the latest participant for the given role (e.g. hide a user's own pending offers from the lender marketplace list).
@@ -307,7 +310,7 @@ The following parameters are available for `GET /offers`, `GET /borrowers/offers
 
 **Short offer** (`OfferListItemShort`) — used in `GET /offers`, `GET /borrowers/offers`, and `GET /lenders/offers`:
 
-- `id` (decimal string, auto-increment offer ID), `issuance_factory_id` (UUID), `status`
+- `id` (decimal string, auto-increment offer ID), `status`
 - `collateral_asset`, `principal_asset` (hex)
 - `collateral_amount`, `principal_amount` (decimal strings, satoshi)
 - `current_debt`, `collateral_remaining` (decimal strings, satoshi)
@@ -391,13 +394,6 @@ Overview sums use remaining state (`collateral_remaining`, `current_debt`) acros
 | :--- | :--- | :--- | :--- |
 | `GET` | `/lenders/overview` | Lender overview totals | `script_pubkey` (query param, hex) |
 | `GET` | `/lenders/offers` | Paginated short offer list for the lender | `script_pubkey` (query param, hex); offer list filters (see above) |
-
-### Factories Endpoints
-
-| Method | Endpoint | Description | Params / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/factories/by-script` | Get active factories owned by a wallet `script_pubkey`, including current auth and program UTXOs | `script_pubkey` (query param, hex) |
-| `GET` | `/factories/{id}` | Get factory details by UUID, including latest unspent auth/program UTXOs when present | — |
 
 ### Offers Endpoints
 

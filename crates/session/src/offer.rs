@@ -2,7 +2,6 @@ use std::str::FromStr;
 
 use lending_contracts::programs::asset_auth::AssetAuthWitnessParams;
 use lending_contracts::programs::asset_auth_vault::AssetAuthVault;
-use lending_contracts::programs::issuance_factory::{IssuanceFactory, IssuanceFactoryParameters};
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_contracts::programs::script_auth::ScriptAuth;
@@ -22,6 +21,9 @@ use crate::session::Session;
 use crate::utxo::{Holding, parse_outpoint, select_utxos_for_amount};
 
 pub use lending_contracts::programs::lending::OfferParameters;
+
+/// The borrower NFT and the lender NFT.
+const OFFER_NFTS_COUNT: usize = 2;
 
 pub struct CreateOfferParams {
     pub principal_asset_id: AssetId,
@@ -226,86 +228,47 @@ impl Session {
         Ok(transaction)
     }
 
+    /// Locks the collateral in a new pending offer. Each of the two offer NFTs is issued from its
+    /// own wallet UTXO, because an input can issue only one asset.
     pub async fn create_offer(
         &self,
         params: CreateOfferParams,
     ) -> Result<CreateOfferTx, SessionError> {
-        let script_hex = self.signer_script_hex();
-        let factory_info = self
-            .indexer()
-            .get_factories_by_script(&script_hex)
-            .await?
-            .into_iter()
-            .next()
-            .ok_or(SessionError::FactoryNotFound)?;
-
-        let issuing_utxos_count = u8::try_from(factory_info.issuing_utxos_count)
-            .map_err(|_| SessionError::InvalidState)?;
-        let factory = IssuanceFactory::new(IssuanceFactoryParameters {
-            issuing_utxos_count,
-            reissuance_flags: factory_info.reissuance_flags,
-            network: self.network(),
-        });
-
-        let program_outpoint = factory_info
-            .program_utxo
-            .ok_or(SessionError::FactoryProgramUtxoNotFound)?;
-        let factory_program_utxo = self
-            .fetch_script_utxo(
-                &factory.get_script_pubkey(),
-                parse_outpoint(&program_outpoint.txid, program_outpoint.vout)?,
-                Holding::Any,
-            )?
-            .ok_or(SessionError::FactoryProgramUtxoNotFound)?;
-        let factory_asset_id = factory_program_utxo.explicit_asset();
-
-        let auth_outpoint = factory_info
-            .auth_utxo
-            .ok_or(SessionError::AuthNftUtxoNotFound)?;
-        let factory_auth_utxo = self
-            .fetch_wallet_utxo(
-                factory_asset_id,
-                parse_outpoint(&auth_outpoint.txid, auth_outpoint.vout)?,
-                Holding::Any,
-            )?
-            .ok_or(SessionError::AuthNftUtxoNotFound)?;
+        if !params.offer_parameters.is_viable() {
+            return Err(SessionError::InvalidOfferParameters);
+        }
 
         let collateral_asset_id = self.network().policy_asset();
-        let mut collateral_utxos = select_utxos_for_amount(
-            self.signer().get_utxos_asset(collateral_asset_id)?,
+        let wallet_utxos = self.signer().get_utxos_asset(collateral_asset_id)?;
+        let funding = select_utxos_for_amount(
+            wallet_utxos.clone(),
             collateral_asset_id,
             params.offer_parameters.collateral_amount,
         )
         .ok_or(SessionError::CollateralUtxoNotFound)?
-        .into_utxos();
-        let issuance_collateral_utxo = collateral_utxos.remove(0);
+        .extended_to(OFFER_NFTS_COUNT, wallet_utxos);
+
+        let [borrower_nft_funding, lender_nft_funding, other_funding @ ..] = funding.utxos() else {
+            return Err(SessionError::NftIssuanceUtxoNotFound);
+        };
 
         let nfts_entropy = get_random_seed();
         let mut transaction = FinalTransaction::new();
 
-        transaction.add_input(
-            PartialInput::new(factory_auth_utxo),
-            Some(NativeSignature::Ecdsa),
-        );
-        transaction.add_output(PartialOutput::new(
-            self.signer().get_address().script_pubkey(),
-            1,
-            factory_asset_id,
-        ));
+        let [borrower_nft_asset_id, lender_nft_asset_id] =
+            [borrower_nft_funding, lender_nft_funding].map(|utxo| {
+                transaction
+                    .add_issuance_input(
+                        PartialInput::new(utxo.clone()),
+                        IssuanceInput::new_issuance(1, 0, nfts_entropy),
+                        Some(NativeSignature::Ecdsa),
+                    )
+                    .asset_id
+            });
 
-        let borrower_nft_issuance = factory.attach_assets_issuance(
-            &mut transaction,
-            factory_program_utxo,
-            IssuanceInput::new_issuance(1, 0, nfts_entropy),
-        );
-        let lender_nft_issuance = transaction.add_issuance_input(
-            PartialInput::new(issuance_collateral_utxo),
-            IssuanceInput::new_issuance(1, 0, nfts_entropy),
-            Some(NativeSignature::Ecdsa),
-        );
-        for collateral_utxo in collateral_utxos {
+        for utxo in other_funding {
             transaction.add_input(
-                PartialInput::new(collateral_utxo),
+                PartialInput::new(utxo.clone()),
                 Some(NativeSignature::Ecdsa),
             );
         }
@@ -313,8 +276,8 @@ impl Session {
         let lending_offer_parameters = LendingOfferParameters {
             collateral_asset_id,
             principal_asset_id: params.principal_asset_id,
-            borrower_nft_asset_id: borrower_nft_issuance.asset_id,
-            lender_nft_asset_id: lender_nft_issuance.asset_id,
+            borrower_nft_asset_id,
+            lender_nft_asset_id,
             protocol_fee_keeper_asset_id: params.protocol_fee_keeper_asset_id,
             offer_parameters: params.offer_parameters,
             network: self.network(),
@@ -323,7 +286,7 @@ impl Session {
         transaction.add_output(PartialOutput::new(
             self.signer().get_address().script_pubkey(),
             1,
-            borrower_nft_issuance.asset_id,
+            borrower_nft_asset_id,
         ));
 
         let pending_offer = LendingOffer::new_pending(lending_offer_parameters);

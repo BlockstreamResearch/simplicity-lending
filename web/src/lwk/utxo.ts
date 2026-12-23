@@ -12,8 +12,8 @@ import { selectByLargestFirst } from '@/utils/utxo'
 export const WALLET_INPUT_RBF_SEQUENCE = 0xfffffffd
 
 // ExternalUtxo max-weight-to-satisfy for an explicit-address UTXO spent with a plain
-// p2wpkh/p2tr signature (no Simplicity covenant) — e.g. NFT references like FactoryAuth,
-// Borrower NFT, or a pre-acceptance Lender NFT. Measured from several real broadcast txs
+// p2wpkh/p2tr signature (no Simplicity covenant) — e.g. NFT references like the
+// Borrower NFT or a pre-acceptance Lender NFT. Measured from several real broadcast txs
 // (sig + pubkey = 104-105 bytes), plus margin.
 export const EXPLICIT_SIGNATURE_MAX_WEIGHT_TO_SATISFY = 150
 

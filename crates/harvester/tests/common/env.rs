@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
 use lending_indexer::api::server::run_server;
 use lending_indexer::client::IndexerClient;
@@ -31,7 +30,6 @@ pub struct TestEnv {
     pub keeper_asset: AssetId,
     pub state_path: PathBuf,
     pub(super) indexed_height: Cell<u64>,
-    pub(super) factory_id: OnceLock<uuid::Uuid>,
     api_handle: JoinHandle<()>,
     _temp_dir: TempDir,
 }
@@ -89,7 +87,6 @@ impl TestEnv {
             keeper_asset,
             state_path,
             indexed_height: Cell::new(indexed_height),
-            factory_id: OnceLock::new(),
             api_handle,
             _temp_dir: temp_dir,
         })

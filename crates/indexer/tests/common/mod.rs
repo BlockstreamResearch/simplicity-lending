@@ -3,18 +3,15 @@
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters};
 use lending_contracts::programs::program::SimplexProgram;
 use lending_indexer::indexer::{
-    insert_factory, insert_offer, insert_offer_utxo, insert_participant_utxo,
-    update_factory_status, update_offer_status,
+    insert_offer, insert_offer_utxo, insert_participant_utxo, update_offer_status,
 };
 use lending_indexer::models::{
-    FactoryModel, FactoryStatus, OfferModel, OfferParticipantModel, OfferStatus, OfferUtxoModel,
-    ParticipantType, UtxoType,
+    OfferModel, OfferParticipantModel, OfferStatus, OfferUtxoModel, ParticipantType, UtxoType,
 };
 use simplex::simplicityhl::elements::{
     AssetId, LockTime, OutPoint, Script, Transaction, TxIn, TxOut, Txid, confidential,
 };
 use sqlx::PgPool;
-use uuid::Uuid;
 
 /// Empties the indexer tables and restarts their identities, for a test that indexes a
 /// second chain from scratch. Every `#[sqlx::test]` already starts on its own empty DB.
@@ -28,13 +25,9 @@ pub async fn reset_db(pool: &PgPool) -> anyhow::Result<()> {
             offer_participants,
             offer_utxos,
             offers,
-            factory_auths,
-            factory_utxos,
-            factories,
             sync_state,
             indexed_blocks,
             offer_state_snapshots,
-            factory_state_snapshots,
             offer_id_reservations
         RESTART IDENTITY CASCADE
         "#,
@@ -74,37 +67,9 @@ pub fn unique_32_bytes_from_i64(seed: i64) -> Vec<u8> {
     buf.to_vec()
 }
 
-/// Produces a deterministic 32-byte blob unique per UUID. Handy for
-/// `created_at_txid` (which has a UNIQUE constraint) when seeding several
-/// factories in the same test.
-pub fn unique_32_bytes_from_uuid(id: Uuid) -> Vec<u8> {
-    let mut buf = [0_u8; 32];
-    buf[..16].copy_from_slice(id.as_bytes());
-    buf[16..].copy_from_slice(id.as_bytes());
-    buf.to_vec()
-}
-
-pub fn factory_model(id: Uuid, created_at_height: i64, created_at_txid: Vec<u8>) -> FactoryModel {
-    FactoryModel {
-        id,
-        factory_asset_id: vec![10; 32],
-        program_script_pubkey: vec![11; 32],
-        issuing_utxos_count: 2,
-        reissuance_flags: 0,
-        current_status: FactoryStatus::Active,
-        created_at_height,
-        created_at_txid,
-    }
-}
-
-pub fn offer_model(
-    txid_seed: i64,
-    issuance_factory_id: Uuid,
-    created_at_height: i64,
-) -> OfferModel {
+pub fn offer_model(txid_seed: i64, created_at_height: i64) -> OfferModel {
     OfferModel {
         id: 0,
-        issuance_factory_id,
         collateral_asset_id: vec![1; 32],
         principal_asset_id: vec![2; 32],
         borrower_nft_asset_id: vec![7; 32],
@@ -122,22 +87,6 @@ pub fn offer_model(
         created_at_height,
         created_at_txid: unique_32_bytes_from_i64(txid_seed),
     }
-}
-
-pub async fn seed_factory_row(pool: &PgPool, factory: &FactoryModel) -> anyhow::Result<()> {
-    let mut sql_tx = pool.begin().await?;
-    insert_factory(&mut sql_tx, factory).await?;
-    if !matches!(factory.current_status, FactoryStatus::Removed) {
-        update_factory_status(
-            &mut sql_tx,
-            factory.id,
-            factory.current_status,
-            factory.created_at_height as u64,
-        )
-        .await?;
-    }
-    sql_tx.commit().await?;
-    Ok(())
 }
 
 pub async fn seed_offer_row(pool: &PgPool, offer: &mut OfferModel) -> anyhow::Result<i64> {
@@ -178,15 +127,10 @@ pub async fn seed_offer_row(pool: &PgPool, offer: &mut OfferModel) -> anyhow::Re
 /// Seeds a pending offer with its unspent pending-offer UTXO at `outpoint_from_offer_id(txid_seed, 0)`.
 pub async fn seed_pending_offer(
     pool: &PgPool,
-    factory_id: Uuid,
     txid_seed: i64,
     created_at_height: i64,
 ) -> anyhow::Result<(i64, OutPoint)> {
-    let offer_id = seed_offer_row(
-        pool,
-        &mut offer_model(txid_seed, factory_id, created_at_height),
-    )
-    .await?;
+    let offer_id = seed_offer_row(pool, &mut offer_model(txid_seed, created_at_height)).await?;
     let pending_outpoint = outpoint_from_offer_id(txid_seed, 0);
     seed_offer_utxo_row(
         pool,
@@ -347,14 +291,21 @@ pub fn tx_with_input(spent: OutPoint, outputs: Vec<TxOut>) -> Transaction {
 /// Lending parameters of every offer [`offer_model`] builds: its asset, amount and rate
 /// fields don't depend on the seed.
 fn seeded_offer_params() -> LendingOfferParameters {
-    vault_tracking::offer_lending_params(&offer_model(0, Uuid::nil(), 0))
+    vault_tracking::offer_lending_params(&offer_model(0, 0))
         .expect("seeded offer has valid lending parameters")
 }
 
 /// Accepts the pending offer seeded by [`seed_pending_offer`] at `pending_outpoint`: the
 /// active offer and the borrower's principal at the outputs the covenant pins.
 pub fn acceptance_tx(pending_outpoint: OutPoint) -> Transaction {
-    let params = seeded_offer_params();
+    acceptance_tx_for(seeded_offer_params(), pending_outpoint)
+}
+
+/// [`acceptance_tx`] for the pending offer with `params`.
+pub fn acceptance_tx_for(
+    params: LendingOfferParameters,
+    pending_outpoint: OutPoint,
+) -> Transaction {
     let total_debt = params.offer_parameters.get_total_amount_to_repay();
 
     tx_with_input(

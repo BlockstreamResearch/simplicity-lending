@@ -8,7 +8,7 @@ use crate::programs::lending::{
 };
 use crate::programs::program::{MetadataProgram, SimplexProgram};
 use crate::programs::script_auth::ScriptAuth;
-use crate::utils::{TxOutFilter, find_unique_vout, op_return_payload};
+use crate::utils::{TxOutFilter, find_unique_vout, issues_unique_nft, op_return_payload};
 
 /// Offer Utxo roles relative to a known [`LendingOffer`] instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +102,7 @@ impl LendingOffer {
         let txid = tx.txid();
         let offer = Self::offer_from_creation_tx(tx, protocol_fee_keeper_asset_id, network, txid)?;
         let scan = offer
-            .scan_creation(tx)
+            .scan_creation_outputs(tx)
             .ok_or(LendingOfferError::NotALendingOfferCreationTx(txid))?;
 
         Ok(LendingOfferCreation {
@@ -116,13 +116,29 @@ impl LendingOffer {
     }
 
     /// Scan creation layout: pending offer, borrower NFT and ScriptAuth-locked lender NFT, each
-    /// unique and at its `CREATION_*_OUTPUT_INDEX`.
+    /// unique and at its `CREATION_*_OUTPUT_INDEX`. Both NFTs must be issued by `tx` as
+    /// one-of-a-kind assets: they are the keys to the loan, and the covenant can't check that.
     pub fn scan_creation(&self, tx: &Transaction) -> Option<LendingOfferCreationScan> {
         if !self.is_pending_offer() {
             return None;
         }
 
+        if !Self::issues_unique_nfts(tx, self.get_parameters()) {
+            return None;
+        }
+
+        self.scan_creation_outputs(tx)
+    }
+
+    fn issues_unique_nfts(tx: &Transaction, params: &LendingOfferParameters) -> bool {
+        issues_unique_nft(tx, params.borrower_nft_asset_id)
+            && issues_unique_nft(tx, params.lender_nft_asset_id)
+    }
+
+    /// The output layout alone, for a transaction whose NFT issuances are already checked.
+    fn scan_creation_outputs(&self, tx: &Transaction) -> Option<LendingOfferCreationScan> {
         let params = self.get_parameters();
+
         let (pending_offer_vout, collateral_amount) = self.find_unique_vout_matching(tx)?;
         if pending_offer_vout as usize != Self::CREATION_PENDING_OFFER_OUTPUT_INDEX
             || collateral_amount != params.offer_parameters.collateral_amount
@@ -177,6 +193,7 @@ impl LendingOffer {
             protocol_fee_keeper_asset_id,
             network,
         )
+        .filter(|parameters| Self::issues_unique_nfts(tx, parameters))
         .ok_or(LendingOfferError::NotALendingOfferCreationTx(txid))?;
 
         Ok(Self::new_pending(parameters))
@@ -218,8 +235,8 @@ impl LendingOffer {
             protocol_fee_rate: creation_metadata.protocol_fee_rate,
         };
 
-        // Such an offer can never be accepted, so it is not a lending offer worth tracking.
-        if !offer_parameters.has_valid_protocol_fee_rate() {
+        // Such an offer can never complete, so it is not a lending offer worth tracking.
+        if !offer_parameters.is_viable() {
             return None;
         }
 
@@ -728,12 +745,14 @@ fn explicit_output_amount(tx: &Transaction, vout: u32) -> Option<u64> {
 mod tests {
     use super::{LendingOfferCreation, LendingOfferTxKind, LendingOfferUtxoKind};
     use crate::programs::asset_auth_vault::AssetAuthVault;
+    use crate::programs::lending::metadata::LendingOfferCreationMetadata;
     use crate::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
-    use crate::programs::program::{MetadataProgram, SimplexProgram};
+    use crate::programs::program::{CreationMetadata, MetadataProgram, SimplexProgram};
     use crate::programs::script_auth::ScriptAuth;
     use simplex::elements::ElementsNetwork;
     use simplex::simplicityhl::elements::{
-        AssetId, LockTime, Script, Transaction, TxIn, TxOut, confidential,
+        AssetId, AssetIssuance, LockTime, OutPoint, Script, Transaction, TxIn, TxOut, Txid,
+        confidential, issuance::AssetBlindingNonce,
     };
 
     fn asset(byte: u8) -> AssetId {
@@ -1091,15 +1110,41 @@ mod tests {
         );
     }
 
-    /// Canonical creation outputs: factory auth NFT @0, factory program @1, borrower NFT @2,
-    /// ScriptAuth-locked lender NFT @3, metadata @4, pending offer @5.
+    const BORROWER_NFT_INPUT: usize = 0;
+    const LENDER_NFT_INPUT: usize = 1;
+
+    /// Inputs issuing the borrower NFT and the lender NFT.
+    fn creation_inputs() -> Vec<TxIn> {
+        [BORROWER_NFT_INPUT, LENDER_NFT_INPUT]
+            .map(|index| TxIn {
+                previous_output: OutPoint::new(Txid::from_byte_array([7; 32]), index as u32),
+                asset_issuance: AssetIssuance {
+                    amount: confidential::Value::Explicit(1),
+                    ..AssetIssuance::null()
+                },
+                ..Default::default()
+            })
+            .to_vec()
+    }
+
+    /// [`test_params`] with the NFTs issued by [`creation_inputs`].
+    fn creation_params() -> LendingOfferParameters {
+        let inputs = creation_inputs();
+
+        LendingOfferParameters {
+            borrower_nft_asset_id: inputs[BORROWER_NFT_INPUT].issuance_ids().0,
+            lender_nft_asset_id: inputs[LENDER_NFT_INPUT].issuance_ids().0,
+            ..test_params()
+        }
+    }
+
+    /// Canonical creation outputs: borrower NFT @0, ScriptAuth-locked lender NFT @1, metadata @2,
+    /// pending offer @3.
     fn creation_outputs(params: &LendingOfferParameters) -> Vec<TxOut> {
         let pending = LendingOffer::new_pending(*params);
         let lender_nft_auth = ScriptAuth::from_simplex_program(&pending);
 
         vec![
-            explicit_output(asset(9), 1, script(&[0x51])),
-            explicit_output(asset(10), 1, script(&[0x52])),
             explicit_output(params.borrower_nft_asset_id, 1, script(&[0x53])),
             explicit_output(
                 params.lender_nft_asset_id,
@@ -1122,41 +1167,49 @@ mod tests {
         params: &LendingOfferParameters,
         outputs: Vec<TxOut>,
     ) -> Option<LendingOfferCreation> {
-        LendingOffer::try_from_tx(
-            &tx_with_outputs(outputs),
-            params.protocol_fee_keeper_asset_id,
-            params.network,
-        )
-        .ok()
+        try_parse_creation_with_inputs(params, creation_inputs(), outputs)
+    }
+
+    fn try_parse_creation_with_inputs(
+        params: &LendingOfferParameters,
+        inputs: Vec<TxIn>,
+        outputs: Vec<TxOut>,
+    ) -> Option<LendingOfferCreation> {
+        let tx = Transaction {
+            input: inputs,
+            ..tx_with_outputs(outputs)
+        };
+
+        LendingOffer::try_from_tx(&tx, params.protocol_fee_keeper_asset_id, params.network).ok()
     }
 
     #[test]
     fn try_from_tx_parses_canonical_creation() {
-        let params = test_params();
+        let params = creation_params();
 
         let creation = try_parse_creation(&params, creation_outputs(&params)).expect("creation");
 
         assert_eq!(*creation.offer.get_parameters(), params);
-        assert_eq!(creation.pending_offer_vout, 5);
-        assert_eq!(creation.borrower_nft_vout, 2);
-        assert_eq!(creation.lender_nft_vout, 3);
+        assert_eq!(creation.pending_offer_vout, 3);
+        assert_eq!(creation.borrower_nft_vout, 0);
+        assert_eq!(creation.lender_nft_vout, 1);
     }
 
     #[test]
     fn try_from_tx_rejects_twin_pending_offer_outputs() {
-        let params = test_params();
+        let params = creation_params();
         let mut outputs = creation_outputs(&params);
-        outputs.push(outputs[5].clone());
+        outputs.push(outputs[3].clone());
 
         assert!(try_parse_creation(&params, outputs).is_none());
     }
 
     #[test]
     fn try_from_tx_rejects_pending_offer_outside_its_output_index() {
-        let params = test_params();
+        let params = creation_params();
         let pending = LendingOffer::new_pending(params);
         let mut outputs = creation_outputs(&params);
-        outputs[5] = explicit_output(
+        outputs[3] = explicit_output(
             params.collateral_asset_id,
             params.offer_parameters.collateral_amount,
             script(&[0x54]),
@@ -1172,7 +1225,7 @@ mod tests {
 
     #[test]
     fn try_from_tx_rejects_extra_pending_offer_output_with_other_amount() {
-        let params = test_params();
+        let params = creation_params();
         let pending = LendingOffer::new_pending(params);
         let mut outputs = creation_outputs(&params);
         outputs.push(explicit_output(
@@ -1182,6 +1235,150 @@ mod tests {
         ));
 
         assert!(try_parse_creation(&params, outputs).is_none());
+    }
+
+    #[test]
+    fn try_from_tx_rejects_creation_outputs_after_other_outputs() {
+        let params = creation_params();
+        let mut outputs = creation_outputs(&params);
+        outputs.splice(
+            0..0,
+            [
+                explicit_output(asset(9), 1, script(&[0x51])),
+                explicit_output(asset(9), 1, script(&[0x52])),
+            ],
+        );
+
+        assert!(try_parse_creation(&params, outputs).is_none());
+    }
+
+    /// The rest of the transaction matches the terms, so only the terms can be refused.
+    #[test]
+    fn try_from_tx_rejects_terms_that_can_never_complete() {
+        let params = creation_params();
+        let terms = params.offer_parameters;
+
+        for offer_parameters in [
+            OfferParameters {
+                principal_amount: 0,
+                ..terms
+            },
+            OfferParameters {
+                loan_expiration_time: u32::MAX,
+                ..terms
+            },
+        ] {
+            let params = LendingOfferParameters {
+                offer_parameters,
+                ..params
+            };
+
+            assert!(
+                try_parse_creation(&params, creation_outputs(&params)).is_none(),
+                "{offer_parameters:?}"
+            );
+        }
+    }
+
+    /// No offer can be built on such terms, so only the metadata holds them.
+    #[test]
+    fn try_from_tx_rejects_overflowing_debt_without_panicking() {
+        let params = creation_params();
+        let metadata_index = LendingOffer::CREATION_METADATA_OUTPUT_INDEX;
+
+        for principal_interest_rate in [1, u16::MAX] {
+            let metadata = LendingOfferCreationMetadata {
+                principal_amount: u64::MAX,
+                principal_interest_rate,
+                ..LendingOffer::new_pending(params).build_metadata()
+            };
+
+            let mut outputs = creation_outputs(&params);
+            outputs[metadata_index].script_pubkey = Script::new_op_return(&metadata.encode());
+
+            assert!(try_parse_creation(&params, outputs).is_none());
+        }
+    }
+
+    fn hidden_amount() -> confidential::Value {
+        // A commitment prefix and the x coordinate of the secp256k1 generator point.
+        let mut commitment = vec![0x09];
+        commitment.extend(
+            hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+                .unwrap(),
+        );
+
+        confidential::Value::from_commitment(&commitment).unwrap()
+    }
+
+    /// Turns the issuance of a new asset into making more units of the same asset.
+    fn into_reissuance(input: &mut TxIn) {
+        let contract_hash = input.asset_issuance.asset_entropy.into_contract_hash();
+
+        input.asset_issuance.asset_entropy =
+            AssetId::generate_asset_entropy(input.previous_output, contract_hash);
+        input.asset_issuance.asset_blinding_nonce = AssetBlindingNonce::from_byte_array([1; 32]);
+    }
+
+    #[test]
+    fn try_from_tx_rejects_nfts_that_are_not_one_of_a_kind() {
+        type Tamper = fn(&mut TxIn);
+
+        let violations: [(&str, Tamper); 6] = [
+            ("two units", |input| {
+                input.asset_issuance.amount = confidential::Value::Explicit(2);
+            }),
+            ("hidden amount", |input| {
+                input.asset_issuance.amount = hidden_amount();
+            }),
+            ("reissuance tokens", |input| {
+                input.asset_issuance.inflation_keys = confidential::Value::Explicit(1);
+            }),
+            ("hidden reissuance tokens", |input| {
+                input.asset_issuance.inflation_keys = hidden_amount();
+            }),
+            ("more units of an existing asset", into_reissuance),
+            ("not issued in the offer", |input| {
+                input.asset_issuance = AssetIssuance::null();
+            }),
+        ];
+
+        let params = creation_params();
+
+        for (nft, index) in [
+            ("borrower", BORROWER_NFT_INPUT),
+            ("lender", LENDER_NFT_INPUT),
+        ] {
+            for (violation, tamper) in violations {
+                let mut inputs = creation_inputs();
+                let nft_asset_id = inputs[index].issuance_ids().0;
+                tamper(&mut inputs[index]);
+
+                // The asset id has to stay, or the offer would be refused for another reason.
+                if inputs[index].has_issuance() {
+                    assert_eq!(inputs[index].issuance_ids().0, nft_asset_id, "{violation}");
+                }
+
+                assert!(
+                    try_parse_creation_with_inputs(&params, inputs, creation_outputs(&params))
+                        .is_none(),
+                    "{nft} NFT: {violation}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn try_from_tx_accepts_explicit_zero_reissuance_tokens() {
+        let params = creation_params();
+        let mut inputs = creation_inputs();
+        for input in &mut inputs {
+            input.asset_issuance.inflation_keys = confidential::Value::Explicit(0);
+        }
+
+        assert!(
+            try_parse_creation_with_inputs(&params, inputs, creation_outputs(&params)).is_some()
+        );
     }
 
     #[test]

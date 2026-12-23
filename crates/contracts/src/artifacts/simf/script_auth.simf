@@ -1,0 +1,273 @@
+mod unit_2 {
+    pub fn is_output_op_return(output_index: u32) -> bool {
+    match jet::output_null_datum(output_index, 0){
+    None => false,
+    Some(entry: Option<Either<(u2, u256), Either<u1, u4>>>) => true,
+    }}
+    pub fn assert_output_is_op_return(output_index: u32) {
+    assert!(is_output_op_return(output_index));
+    }
+}
+mod unit_3 {
+    pub fn checked_add_64(a: u64, b: u64) -> Option<u64> {
+    let (carry, sum): (bool, u64) = jet::add_64(a, b);
+        match carry{
+    false => Some(sum),
+    true => None,
+    }}
+    pub fn add_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_add_64(a, b))}
+    pub fn checked_sub_64(a: u64, b: u64) -> Option<u64> {
+    let (borrow, diff): (bool, u64) = jet::subtract_64(a, b);
+        match borrow{
+    false => Some(diff),
+    true => None,
+    }}
+    pub fn sub_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_sub_64(a, b))}
+    pub fn checked_mul_64(a: u64, b: u64) -> Option<u64> {
+    let result: u128 = jet::multiply_64(a, b);
+        let (high, low): (u64, u64) = <u128>::into(result);
+        match jet::is_zero_64(high){
+    false => None,
+    true => Some(low),
+    }}
+    pub fn mul_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_mul_64(a, b))}
+    pub fn checked_div_64(a: u64, b: u64) -> Option<u64> {
+    match jet::is_zero_64(b){
+    false => Some(jet::divide_64(a, b)),
+    true => None,
+    }}
+    pub fn div_64(a: u64, b: u64) -> u64 {
+    unwrap(checked_div_64(a, b))}
+    pub fn gt_64(a: u64, b: u64) -> bool {
+    jet::lt_64(b, a)}
+    pub fn ge_64(a: u64, b: u64) -> bool {
+    jet::le_64(b, a)}
+}
+mod unit_7 {
+    pub fn not(bit: bool) -> bool {
+    <u1>::into(jet::complement_1(<bool>::into(bit)))}
+    pub fn or(a: bool, b: bool) -> bool {
+    <u1>::into(jet::or_1(<bool>::into(a), <bool>::into(b)))}
+    pub fn and(a: bool, b: bool) -> bool {
+    <u1>::into(jet::and_1(<bool>::into(a), <bool>::into(b)))}
+    pub fn xor(a: bool, b: bool) -> bool {
+    and(or(a, b), not(and(a, b)))}
+}
+mod unit_6 {
+    use crate::unit_7::and;
+    pub fn and_128(a: u128, b: u128) -> u128 {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        <(u64, u64)>::into((jet::and_64(a_high, b_high), jet::and_64(a_low, b_low)))}
+    pub fn or_128(a: u128, b: u128) -> u128 {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        <(u64, u64)>::into((jet::or_64(a_high, b_high), jet::or_64(a_low, b_low)))}
+    pub fn eq_128(a: u128, b: u128) -> bool {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        let (b_high, b_low): (u64, u64) = <u128>::into(b);
+        and(jet::eq_64(a_high, b_high), jet::eq_64(a_low, b_low))}
+    pub fn left_shift_128(shift: u8, a: u128) -> u128 {
+    match jet::is_zero_8(shift){
+    false => {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        match jet::lt_8(shift, 64){
+    false => {
+    let (_, shift): (bool, u8) = jet::subtract_8(shift, 64);
+        <(u64, u64)>::into((jet::left_shift_64(shift, a_low), 0))}
+    ,
+    true => {
+    let (_, low_to_high_amount): (bool, u8) = jet::subtract_8(64, shift);
+        let shifted_bits: u64 = jet::right_shift_64(low_to_high_amount, a_low);
+        let res_high: u64 = jet::or_64(jet::left_shift_64(shift, a_high), shifted_bits);
+        <(u64, u64)>::into((res_high, jet::left_shift_64(shift, a_low)))}
+    ,
+    }}
+    ,
+    true => a,
+    }}
+    pub fn right_shift_128(shift: u8, a: u128) -> u128 {
+    match jet::is_zero_8(shift){
+    false => {
+    let (a_high, a_low): (u64, u64) = <u128>::into(a);
+        match jet::lt_8(shift, 64){
+    false => {
+    let (_, shift): (bool, u8) = jet::subtract_8(shift, 64);
+        <(u64, u64)>::into((0, jet::right_shift_64(shift, a_high)))}
+    ,
+    true => {
+    let (_, high_to_low_amount): (bool, u8) = jet::subtract_8(64, shift);
+        let shifted_bits: u64 = jet::left_shift_64(high_to_low_amount, a_high);
+        let res_low: u64 = jet::or_64(jet::right_shift_64(shift, a_low), shifted_bits);
+        <(u64, u64)>::into((jet::right_shift_64(shift, a_high), res_low))}
+    ,
+    }}
+    ,
+    true => a,
+    }}
+}
+mod unit_5 {
+    use crate::unit_6::eq_128;
+    pub fn assert_eq_1(a: u1, b: u1) {
+    assert!(jet::eq_1(a, b))}
+    pub fn assert_eq_8(a: u8, b: u8) {
+    assert!(jet::eq_8(a, b));
+    }
+    pub fn assert_eq_16(a: u16, b: u16) {
+    assert!(jet::eq_16(a, b));
+    }
+    pub fn assert_eq_32(a: u32, b: u32) {
+    assert!(jet::eq_32(a, b));
+    }
+    pub fn assert_eq_64(a: u64, b: u64) {
+    assert!(jet::eq_64(a, b));
+    }
+    pub fn assert_eq_128(a: u128, b: u128) {
+    assert!(eq_128(a, b));
+    }
+    pub fn assert_eq_256(a: u256, b: u256) {
+    assert!(jet::eq_256(a, b));
+    }
+    pub fn assert_eq_bool(a: bool, b: bool) {
+    assert_eq_1(<bool>::into(a), <bool>::into(b));
+    }
+    pub fn assert_none_1(val: Option<u1>) {
+    assert!(is_none::<u1>(val));
+    }
+    pub fn assert_none_8(val: Option<u8>) {
+    assert!(is_none::<u8>(val));
+    }
+    pub fn assert_none_16(val: Option<u16>) {
+    assert!(is_none::<u16>(val));
+    }
+    pub fn assert_none_32(val: Option<u32>) {
+    assert!(is_none::<u32>(val));
+    }
+    pub fn assert_none_64(val: Option<u64>) {
+    assert!(is_none::<u64>(val));
+    }
+    pub fn assert_none_128(val: Option<u128>) {
+    assert!(is_none::<u128>(val));
+    }
+    pub fn assert_none_256(val: Option<u256>) {
+    assert!(is_none::<u256>(val));
+    }
+}
+mod unit_4 {
+    use crate::unit_5::{assert_eq_1, assert_eq_64, assert_eq_256};
+    pub fn get_explicit_asset_and_amount(index: u32, is_input_index: bool) -> (u256, u64) {
+    let pair: (Asset1, Amount1) = match is_input_index{
+    false => {
+    unwrap(jet::output_amount(index))}
+    ,
+    true => {
+    unwrap(jet::input_amount(index))}
+    ,
+    };
+        let (asset, amount): (Asset1, Amount1) = pair;
+        let asset_bits: u256 = unwrap_right::<(u1, u256)>(asset);
+        let amount: u64 = unwrap_right::<(u1, u256)>(amount);
+        (asset_bits, amount)}
+    pub fn get_input_explicit_asset_and_amount(input_index: u32) -> (u256, u64) {
+    get_explicit_asset_and_amount(input_index, true)}
+    pub fn get_output_explicit_asset_and_amount(output_index: u32) -> (u256, u64) {
+    get_explicit_asset_and_amount(output_index, false)}
+    pub fn get_script_hash(index: u32, is_input_index: bool) -> u256 {
+    match is_input_index{
+    false => {
+    unwrap(jet::output_script_hash(index))}
+    ,
+    true => {
+    unwrap(jet::input_script_hash(index))}
+    ,
+    }}
+    pub fn get_input_script_hash(input_index: u32) -> u256 {
+    get_script_hash(input_index, true)}
+    pub fn get_output_script_hash(output_index: u32) -> u256 {
+    get_script_hash(output_index, false)}
+    pub fn check_asset_amounts_eq(asset_amount_1: u64, asset_amount_2: u64) {
+    assert_eq_64(asset_amount_1, asset_amount_2);
+    }
+    pub fn check_assets_eq(asset_bits_1: u256, asset_bits_2: u256) {
+    assert_eq_256(asset_bits_1, asset_bits_2);
+    }
+    pub fn check_script_hashes_eq(script_1: u256, script_2: u256) {
+    assert_eq_256(script_1, script_2);
+    }
+    pub fn check_flags_eq(flag_1: bool, flag_2: bool) {
+    assert_eq_1(<bool>::into(flag_1), <bool>::into(flag_2));
+    }
+}
+mod unit_1 {
+    use crate::unit_2::assert_output_is_op_return;
+    use crate::unit_3::{ge_64, add_64};
+    use crate::unit_4::{get_input_explicit_asset_and_amount, get_output_explicit_asset_and_amount, get_input_script_hash, get_output_script_hash, check_asset_amounts_eq, check_assets_eq, check_script_hashes_eq};
+    pub fn ensure_non_zero_amount(amount: u64) {
+    assert!(jet::some_64(amount));
+    }
+    pub fn ensure_input_script_hash(input_index: u32, expected_script_hash: u256) {
+    check_script_hashes_eq(get_input_script_hash(input_index), expected_script_hash);
+    }
+    pub fn ensure_output_script_hash(output_index: u32, expected_script_hash: u256) {
+    check_script_hashes_eq(get_output_script_hash(output_index), expected_script_hash);
+    }
+    pub fn ensure_io_script_hashes_eq(input_index: u32, output_index: u32) {
+    check_script_hashes_eq(get_input_script_hash(input_index), get_output_script_hash(output_index));
+    }
+    pub fn ensure_script_hash_transition(input_index: u32, output_index: u32, expected_input_script_hash: u256, expected_output_script_hash: u256) {
+    ensure_input_script_hash(input_index, expected_input_script_hash);
+        ensure_output_script_hash(output_index, expected_output_script_hash);
+    }
+    pub fn ensure_input_asset_and_amount(input_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        check_asset_amounts_eq(amount, expected_amount);
+    }
+    pub fn ensure_output_asset_and_amount(output_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        check_asset_amounts_eq(amount, expected_amount);
+    }
+    pub fn ensure_input_asset_and_amount_ge(input_index: u32, expected_asset_bits: u256, minimal_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        assert!(ge_64(amount, minimal_amount));
+    }
+    pub fn ensure_output_asset_and_amount_ge(output_index: u32, expected_asset_bits: u256, minimal_amount: u64) {
+    let (asset_bits, amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(asset_bits, expected_asset_bits);
+        assert!(ge_64(amount, minimal_amount));
+    }
+    pub fn ensure_io_asset_eq(input_index: u32, output_index: u32, expected_asset_bits: u256) -> (u64, u64) {
+    let (input_asset_bits, input_amount): (u256, u64) = get_input_explicit_asset_and_amount(input_index);
+        let (output_asset_bits, output_amount): (u256, u64) = get_output_explicit_asset_and_amount(output_index);
+        check_assets_eq(input_asset_bits, expected_asset_bits);
+        check_assets_eq(input_asset_bits, output_asset_bits);
+        (input_amount, output_amount)}
+    pub fn ensure_io_asset_and_amount_eq(input_index: u32, output_index: u32, expected_asset_bits: u256, expected_amount: u64) {
+    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
+        check_asset_amounts_eq(input_amount, expected_amount);
+        check_asset_amounts_eq(input_amount, output_amount);
+    }
+    pub fn ensure_input_asset_and_amount_burn(input_index: u32, output_index: u32, expected_asset_bits: u256, expected_asset_amount: u64) {
+    ensure_io_asset_and_amount_eq(input_index, output_index, expected_asset_bits, expected_asset_amount);
+        assert_output_is_op_return(output_index);
+    }
+    pub fn ensure_asset_transition_with_additional_amount(input_index: u32, output_index: u32, expected_asset_bits: u256, additional_amount: u64) {
+    let (input_amount, output_amount): (u64, u64) = ensure_io_asset_eq(input_index, output_index, expected_asset_bits);
+        let new_asset_amount: u64 = add_64(input_amount, additional_amount);
+        check_asset_amounts_eq(output_amount, new_asset_amount);
+    }
+}
+mod unit_0 {
+    use crate::unit_1::ensure_input_script_hash;
+    fn script_auth_check(input_script_index: u32) {
+    ensure_input_script_hash(input_script_index, param::SCRIPT_HASH);
+    }
+    fn main() {
+    script_auth_check(witness::INPUT_SCRIPT_INDEX);
+    }
+}

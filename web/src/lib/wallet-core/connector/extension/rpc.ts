@@ -7,6 +7,7 @@ import { EXTENSION_WALLET_CONFIG, type ExtensionWallet } from '@/constants/exten
 // Method shapes follow the Liquid Wallet RPC profile (ELIP-207).
 export interface ExtensionProvider {
   request<T>(args: { method: string; params?: unknown }): Promise<T>
+  on(args: { event: string; listener: (event: { data: { chainId?: string } }) => void }): () => void
 }
 
 declare global {
@@ -19,6 +20,7 @@ type Caip25Scopes = Record<
 >
 
 export interface ExtensionSession {
+  scopedProperties?: Record<string, Record<string, unknown>>
   sessionScopes: Caip25Scopes
 }
 
@@ -95,13 +97,15 @@ export async function waitForExtension(wallet: ExtensionWallet): Promise<Extensi
   return provider
 }
 
+export function getSession(provider: ExtensionProvider): Promise<ExtensionSession> {
+  return provider.request<ExtensionSession>({ method: 'wallet_getSession' })
+}
+
 export async function hasLiveSession(
   provider: ExtensionProvider,
   chainId: string,
 ): Promise<boolean> {
-  const { sessionScopes } = await provider.request<ExtensionSession>({
-    method: 'wallet_getSession',
-  })
+  const { sessionScopes } = await getSession(provider)
   const grantedMethods = sessionScopes[chainId]?.methods ?? []
   return EXTENSION_METHODS.every(method => grantedMethods.includes(method))
 }

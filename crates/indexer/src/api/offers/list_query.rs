@@ -16,7 +16,6 @@ use super::dto::{OfferListItemShort, OfferListResponse, OfferUtxoOutpointShort, 
 const OFFERS_SHORT_LIST_SELECT: &str = r#"
     SELECT
         id,
-        issuance_factory_id,
         current_status,
         collateral_asset_id,
         principal_asset_id,
@@ -59,7 +58,6 @@ pub async fn fetch_participant_offers_list(
         status = ?query.status,
         collateral_asset = ?query.collateral_asset,
         principal_asset = ?query.principal_asset,
-        factory_id = ?query.factory_id,
         not_expired = query.not_expired,
         exclude_participant = query.exclude_participant_for_sql().is_some(),
         sort_by = ?query.sort_by,

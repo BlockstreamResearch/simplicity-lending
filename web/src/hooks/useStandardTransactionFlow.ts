@@ -16,11 +16,12 @@ type RunStandardTransactionFlow = <TSummary>(
 ) => Promise<TransactionFlowResult<TSummary>>
 
 export function useStandardTransactionFlow(): RunStandardTransactionFlow {
-  const { signPset, signerType, applyBroadcastTransaction } = useWallet()
+  const { signPset, signerType, applyBroadcastTransaction, holdAccount } = useWallet()
   const { startTxProgress, setTxProgressError } = useTxProgress()
 
   return useCallback<RunStandardTransactionFlow>(
     async build => {
+      const releaseAccount = holdAccount()
       try {
         const advance = startTxProgress(getStandardTransactionSteps(signerType))
         const { pset, finalize } = await build()
@@ -40,8 +41,17 @@ export function useStandardTransactionFlow(): RunStandardTransactionFlow {
       } catch (error) {
         setTxProgressError(error)
         throw error
+      } finally {
+        releaseAccount()
       }
     },
-    [setTxProgressError, signPset, signerType, applyBroadcastTransaction, startTxProgress],
+    [
+      setTxProgressError,
+      signPset,
+      signerType,
+      applyBroadcastTransaction,
+      startTxProgress,
+      holdAccount,
+    ],
   )
 }

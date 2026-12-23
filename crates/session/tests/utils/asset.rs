@@ -130,3 +130,14 @@ pub fn fund_policy_output(from: &Session, to: &Wallet, amount: u64) -> anyhow::R
     from_signer.broadcast(&tx)?.wait()?;
     Ok(())
 }
+
+pub fn ensure_nft_issuance_utxos(session: &Session) -> anyhow::Result<()> {
+    let signer = session.signer();
+    let utxos = signer.get_utxos_asset(session.network().policy_asset())?;
+
+    if let [utxo] = utxos.as_slice() {
+        fund_policy_output(session, signer, utxo.amount().unwrap() / 2)?;
+    }
+
+    Ok(())
+}

@@ -11,8 +11,8 @@ import {
 
 import { fetchTxConfirmations } from '@/api/esplora/methods'
 import { invalidateAllIndexerQueries } from '@/api/indexer/invalidateIndexerQueries'
-import { fetchBorrowerOffers, fetchFactoriesByScript, fetchOffer } from '@/api/indexer/methods'
-import { borrowerQueryKeys, factoryQueryKeys, offersQueryKeys } from '@/api/indexer/queryKeys'
+import { fetchBorrowerOffers, fetchOffer } from '@/api/indexer/methods'
+import { borrowerQueryKeys, offersQueryKeys } from '@/api/indexer/queryKeys'
 import { useLatestRef } from '@/hooks/useLatestRef'
 import { usePendingTxToasts } from '@/hooks/usePendingTxToasts'
 import { useWallet } from '@/providers/wallet/useWallet'
@@ -194,43 +194,6 @@ function useCreateOfferCleanupPolling({
   }, [data, dataUpdatedAt, isSuccess, onCheckedRef, onCreatedRef, recordsRef])
 }
 
-function useCreateBorrowerAccountCleanupPolling({
-  scriptPubkey,
-  records,
-  onRemove,
-  onChecked,
-}: {
-  scriptPubkey: string | null
-  records: PendingTxRecord[]
-  onRemove: (txid: string) => void
-  onChecked: (txid: string) => void
-}) {
-  const recordsRef = useLatestRef(records)
-  const onRemoveRef = useLatestRef(onRemove)
-  const onCheckedRef = useLatestRef(onChecked)
-  const processedAtRef = useRef<number | null>(null)
-  const { data, dataUpdatedAt, isSuccess } = useQuery({
-    queryKey: factoryQueryKeys.byScript(scriptPubkey ?? ''),
-    queryFn: ({ signal }) => fetchFactoriesByScript(scriptPubkey as string, { signal }),
-    enabled: Boolean(scriptPubkey && records.length > 0),
-  })
-
-  useEffect(() => {
-    if (processedAtRef.current === dataUpdatedAt) return
-    if (!isSuccess || !data) return
-    processedAtRef.current = dataUpdatedAt
-
-    for (const record of recordsRef.current) {
-      const matched = data.find(factory => factory.created_at_txid === record.txid)
-      if (matched) {
-        onRemoveRef.current(record.txid)
-      } else {
-        onCheckedRef.current(record.txid)
-      }
-    }
-  }, [data, dataUpdatedAt, isSuccess, onCheckedRef, onRemoveRef, recordsRef])
-}
-
 /**
  * Owns pending-tx state for one wallet. Remounted (via `key`) whenever the connected wallet
  * changes, so state resets to a clean slate without ever calling setState synchronously from
@@ -405,7 +368,7 @@ function PendingTransactionsStore({
         } else if (
           record.confirmationStatus === 'finalized' &&
           record.finalizedAt &&
-          now - record.finalizedAt > FINALIZED_CLEANUP_GRACE_MS
+          (record.kind === 'split_coin' || now - record.finalizedAt > FINALIZED_CLEANUP_GRACE_MS)
         ) {
           removeByTxid(record.txid)
         }
@@ -434,10 +397,6 @@ function PendingTransactionsStore({
     () => activeRecords.filter(record => record.kind === 'create_offer'),
     [activeRecords],
   )
-  const createBorrowerAccountRecords = useMemo(
-    () => activeRecords.filter(record => record.kind === 'create_borrower_account'),
-    [activeRecords],
-  )
   const offerRecordGroups = useMemo<OfferRecordGroup[]>(
     () => [...offerIdGroups.entries()],
     [offerIdGroups],
@@ -454,12 +413,6 @@ function PendingTransactionsStore({
     scriptPubkey,
     records: createOfferRecords,
     onCreated: handleCreatedOffer,
-    onChecked: markChecked,
-  })
-  useCreateBorrowerAccountCleanupPolling({
-    scriptPubkey,
-    records: createBorrowerAccountRecords,
-    onRemove: removeByTxid,
     onChecked: markChecked,
   })
   usePendingTxToasts(pendingTxs, surfacedTxids)

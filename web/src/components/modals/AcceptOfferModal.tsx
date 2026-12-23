@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 
 import { FALLBACK_FEE_RATE_SAT_PER_KVB, fetchFeeRateSatPerKvb } from '@/api/esplora/fee'
 import { useBlockHeight } from '@/api/esplora/hooks'
+import { fetchLatestBlockHeight } from '@/api/esplora/methods'
 import { esploraQueryKeys } from '@/api/esplora/queryKeys'
 import { fetchOffer } from '@/api/indexer/methods'
 import type { OfferShort } from '@/api/indexer/schemas'
@@ -38,6 +39,7 @@ import {
   formatUsd,
   truncateAddress,
 } from '@/utils/format'
+import { isOfferExpired } from '@/utils/offerActions'
 import {
   computeAprAfterFees,
   formatLtvPercent,
@@ -86,10 +88,17 @@ export default function AcceptOfferModal({
   const ltv = getOfferLtv(offer, collateralPriceUsd)
   const dueShortDate = dueDate && formatShortDate(dueDate)
   const timeLeft = formatOfferTimeLeft(offer, currentBlockHeight)
+  const isExpired = isOfferExpired(offer, currentBlockHeight + 1)
 
   const acceptBorrowOffer = () =>
     runStandardTransactionFlow(async () => {
-      const fullOffer = await fetchOffer(offer.id)
+      const [fullOffer, latestBlockHeight] = await Promise.all([
+        fetchOffer(offer.id),
+        fetchLatestBlockHeight(),
+      ])
+      if (isOfferExpired(offer, latestBlockHeight + 1)) {
+        throw new Error('This offer has expired and can no longer be accepted')
+      }
       const pendingOfferOutpoint = resolvePendingOutpoint(fullOffer)
       if (!pendingOfferOutpoint) throw new Error('Pending offer UTXO not found')
 
@@ -175,13 +184,15 @@ export default function AcceptOfferModal({
       title={`Accept Offer #${truncateAddress(offer.id)}`}
       icon={{ Icon: PlusBoldIcon, tone: 'success' }}
       action={{
-        label: insufficientBalance
-          ? `Not Enough ${principalAsset.symbol}`
-          : `Accept & Send ${formatPrincipalAmount(offer.principal_amount)}`,
+        label: isExpired
+          ? 'Offer Expired'
+          : insufficientBalance
+            ? `Not Enough ${principalAsset.symbol}`
+            : `Accept & Send ${formatPrincipalAmount(offer.principal_amount)}`,
         eyebrow: 'Accept Offer',
         summary: txSummary,
         status,
-        disabled: insufficientBalance,
+        disabled: isExpired || insufficientBalance,
         txid: data?.txid,
         onConfirm: () => mutate(),
       }}
@@ -192,7 +203,14 @@ export default function AcceptOfferModal({
       onSuccess={onSuccess}
     >
       <div className='text-foreground flex flex-col gap-8'>
-        {insufficientBalance && (
+        {isExpired && (
+          <CardAlert
+            variant='warning'
+            isFilled
+            description='This offer has expired and can no longer be accepted.'
+          />
+        )}
+        {!isExpired && insufficientBalance && (
           <CardAlert
             variant='warning'
             isFilled
