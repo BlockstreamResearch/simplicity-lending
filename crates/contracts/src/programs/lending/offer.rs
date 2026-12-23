@@ -4,6 +4,10 @@ use simplex::simplicityhl::elements::LockTime;
 
 use crate::utils::{MAX_BASIS_POINTS, apply_basis_points, mul_div};
 
+/// Elements `MAX_MONEY`. A node rejects a transaction whose explicit outputs add up to more,
+/// whatever their assets are.
+pub const MAX_MONEY: u64 = 2_100_000_000_000_000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OfferParameters {
     pub collateral_amount: u64,
@@ -34,13 +38,13 @@ impl OfferParameters {
             && self.has_valid_expiration_time()
     }
 
-    /// There is something to repay, and the total debt fits a signed 64-bit on-chain amount.
+    /// There is something to repay, and a transaction can pay the total debt.
     fn has_valid_debt(&self) -> bool {
         self.principal_amount > 0
             && apply_basis_points(self.principal_amount, self.principal_interest_rate)
                 .ok()
                 .and_then(|total_fee| self.principal_amount.checked_add(total_fee))
-                .is_some_and(|total_debt| i64::try_from(total_debt).is_ok())
+                .is_some_and(|total_debt| total_debt <= MAX_MONEY)
     }
 
     fn has_valid_expiration_time(&self) -> bool {
@@ -158,7 +162,7 @@ impl OfferParameters {
 
 #[cfg(test)]
 mod tests {
-    use super::{OfferParameters, OfferRepaymentPhase};
+    use super::{MAX_MONEY, OfferParameters, OfferRepaymentPhase};
 
     fn dummy_lending_offer_parameters(
         principal_amount: u64,
@@ -526,16 +530,16 @@ mod tests {
     }
 
     #[test]
-    fn is_viable_requires_a_debt_that_fits_an_on_chain_amount() {
-        let max_debt = i64::MAX as u64;
-
+    fn is_viable_requires_a_debt_that_a_transaction_can_pay() {
         for (principal_amount, principal_interest_rate, expected) in [
             (1, 0, true),
             (0, 1_000, false),
-            (300_000_000_000_000, u16::MAX, true),
-            (max_debt, 0, true),
-            (max_debt, 1, false),
-            (max_debt + 1, 0, false),
+            (MAX_MONEY, 0, true),
+            (MAX_MONEY, 1, false),
+            (MAX_MONEY + 1, 0, false),
+            // The debt is the limit exactly, then one step of the rate above it.
+            (2_000_000_000_000_000, 500, true),
+            (2_000_000_000_000_000, 501, false),
             // The principal and the fee fit u64, their sum doesn't.
             (u64::MAX, 1, false),
             // The fee alone doesn't fit u64.

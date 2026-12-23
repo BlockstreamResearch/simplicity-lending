@@ -46,7 +46,7 @@ An offer creation transaction has a fixed output layout:
 
 A transaction is indexed as a new offer when all of the following hold:
 1. The metadata decodes and carries the ID of the current `Lending` program.
-2. The terms can be fulfilled: the principal is not zero, the total debt fits an on-chain amount, the expiration is a block height, and the protocol fee rate is at most 100%.
+2. The terms can be fulfilled: the principal is not zero, the total debt is at most `MAX_MONEY` (2.1 × 10^15 units, the most a transaction can pay in explicit outputs), the expiration is a block height, and the protocol fee rate is at most 100%.
 3. The `Lending` and `ScriptAuth` addresses derived from the metadata, the outputs and the configured protocol fee keeper asset match outputs 3 and 1.
 4. The transaction itself issues both NFTs as new assets, one explicit unit each, without reissuance tokens. The NFTs are the keys to the loan, and the covenant cannot check that no more of them exist.
 5. The protocol fee rate is one of the allowed ones (`allowed_protocol_fee_rates`).

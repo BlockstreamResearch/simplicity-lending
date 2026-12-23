@@ -18,6 +18,7 @@ const RATE: u16 = 1_000;
 
 // `PRINCIPAL * RATE` itself crosses 2^64. The principal stays small enough for the issuance
 // transaction to fit into the node's total output limit together with the policy asset change.
+// The debt is over that limit, so `is_viable` refuses these terms, but the covenant has to hold.
 const MAX_RATE_PRINCIPAL: u64 = 300_000_000_000_000;
 const MAX_RATE: u16 = 65_535;
 const MAX_RATE_ISSUED_PRINCIPAL: u64 = 1_000_000_000_000_000;

@@ -102,7 +102,7 @@ impl LendingOffer {
         let txid = tx.txid();
         let offer = Self::offer_from_creation_tx(tx, protocol_fee_keeper_asset_id, network, txid)?;
         let scan = offer
-            .scan_creation(tx)
+            .scan_creation_outputs(tx)
             .ok_or(LendingOfferError::NotALendingOfferCreationTx(txid))?;
 
         Ok(LendingOfferCreation {
@@ -123,12 +123,21 @@ impl LendingOffer {
             return None;
         }
 
-        let params = self.get_parameters();
-        if !issues_unique_nft(tx, params.borrower_nft_asset_id)
-            || !issues_unique_nft(tx, params.lender_nft_asset_id)
-        {
+        if !Self::issues_unique_nfts(tx, self.get_parameters()) {
             return None;
         }
+
+        self.scan_creation_outputs(tx)
+    }
+
+    fn issues_unique_nfts(tx: &Transaction, params: &LendingOfferParameters) -> bool {
+        issues_unique_nft(tx, params.borrower_nft_asset_id)
+            && issues_unique_nft(tx, params.lender_nft_asset_id)
+    }
+
+    /// The output layout alone, for a transaction whose NFT issuances are already checked.
+    fn scan_creation_outputs(&self, tx: &Transaction) -> Option<LendingOfferCreationScan> {
+        let params = self.get_parameters();
 
         let (pending_offer_vout, collateral_amount) = self.find_unique_vout_matching(tx)?;
         if pending_offer_vout as usize != Self::CREATION_PENDING_OFFER_OUTPUT_INDEX
@@ -184,6 +193,7 @@ impl LendingOffer {
             protocol_fee_keeper_asset_id,
             network,
         )
+        .filter(|parameters| Self::issues_unique_nfts(tx, parameters))
         .ok_or(LendingOfferError::NotALendingOfferCreationTx(txid))?;
 
         Ok(Self::new_pending(parameters))
