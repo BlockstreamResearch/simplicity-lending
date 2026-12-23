@@ -4,7 +4,7 @@ use common::db_state::{block_processor, dump_chain_state, index_block};
 use common::vault_tracking::{
     FIRST_PARTIAL_AMOUNT, SECOND_PARTIAL_AMOUNT, TRACKABLE_REPAYMENT_HEIGHT,
     apply_repayment_to_offer, build_first_partial_repayment_tx, build_second_partial_repayment_tx,
-    fetch_offer_status, seed_minimal_factory, seed_trackable_active_offer,
+    fetch_offer_status, seed_trackable_active_offer,
 };
 use common::{acceptance_tx, cancellation_tx, normal_output, seed_pending_offer, tx_with_input};
 use lending_indexer::models::OfferStatus;
@@ -19,9 +19,7 @@ const SEED_HEIGHT: i64 = 100;
 async fn utxo_unspent_by_rollback_is_tracked_again_after_reload(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (offer_id, pending_outpoint) =
-        seed_pending_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (offer_id, pending_outpoint) = seed_pending_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     index_block(&mut processor, PARENT, &[]).await?;
@@ -52,9 +50,7 @@ async fn utxo_unspent_by_rollback_is_tracked_again_after_reload(
 async fn utxo_created_in_rolled_back_block_is_dropped_after_reload(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let (_, active_outpoint, offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+    let (_, active_outpoint, offer) = seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let (repayment, _) =
@@ -90,9 +86,8 @@ async fn utxo_created_in_rolled_back_block_is_dropped_after_reload(
 async fn reindexing_after_rollback_and_reload_reproduces_the_block(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
     let (_, active_outpoint, mut offer) =
-        seed_trackable_active_offer(&pool, factory_id, 1, SEED_HEIGHT).await?;
+        seed_trackable_active_offer(&pool, 1, SEED_HEIGHT).await?;
     let mut processor = block_processor(&pool).await?;
 
     let (first, debt_after_first) =

@@ -4,7 +4,7 @@ description: How to generate the contract artifacts and build the Rust workspace
 
 # Build
 
-Install the toolchain from [Versions](./versions.md) first. The contract artifacts are generated before the Rust workspace will compile, because `lending-contracts` includes them and a part of them, `src/artifacts/simf`, is gitignored.
+Install the toolchain from [Versions](./versions.md) first. The contract artifacts in `crates/contracts/src/artifacts` are checked in, so the Rust workspace compiles from a fresh checkout. Generate them again after a change to a `.simf` source, and commit the result.
 
 ## Contracts
 
@@ -25,11 +25,11 @@ simplex build
 simplex test --test-threads 4
 ```
 
-`simplex install` downloads the SimplicityHL library the contracts import. `simplex build` writes `src/artifacts/` from the `.simf` sources. `simplex test` runs the contract tests, and `simplex test --no-simplex` runs the plain Rust tests. CI runs both.
+`simplex install` downloads the SimplicityHL library the contracts import. `simplex build` writes `src/artifacts/` from the `.simf` sources. It does not delete the artifacts of a contract that was removed. `simplex test` runs the contract tests, and `simplex test --no-simplex` runs the plain Rust tests. CI runs both.
 
 ## Rust workspace
 
-From the repository root, with the artifacts already generated:
+From the repository root:
 
 ```bash
 SQLX_OFFLINE=true cargo check --workspace --locked

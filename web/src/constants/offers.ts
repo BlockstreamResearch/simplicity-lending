@@ -4,6 +4,8 @@ export const REPAYMENT_DUE_THRESHOLD_BLOCKS = 144
 
 export const BPS_DIVISOR = 10_000n
 
+export const OFFER_NFTS_COUNT = 2
+
 export const VAULT_MIN_REMAINDER = 1n
 
 export const MAX_LTV = 0.55

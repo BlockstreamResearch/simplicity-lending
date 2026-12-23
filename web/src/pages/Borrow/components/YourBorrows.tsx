@@ -9,39 +9,26 @@ import PlusIcon from '@/components/icons/PlusIcon'
 import { OffersLoadError } from '@/components/OffersLoadError'
 import OffersTable from '@/components/OffersTable'
 import { UiButton } from '@/components/ui/UiButton'
-import { useBorrowerAccount } from '@/hooks/useBorrowerAccount'
 import { useNow } from '@/hooks/useNow'
 import { useOfferListControls } from '@/hooks/useOfferListControls'
 import { usePendingTransactions } from '@/providers/pendingTransactions/usePendingTransactions'
 import { useWallet } from '@/providers/wallet/useWallet'
-import {
-  getBorrowerAccountPendingTx,
-  getMempoolBlockingTx,
-  isBlockingTxStuck,
-} from '@/utils/pendingTransactions'
+import { getMempoolBlockingTx, isBlockingTxStuck } from '@/utils/pendingTransactions'
 
-import CreateBorrowerAccountModal from './CreateBorrowerAccountModal'
 import CreateBorrowOfferModal from './CreateBorrowOfferModal'
 
 const BORROW_PAGE_SIZE = 10
 const STUCK_CHECK_INTERVAL_MS = 1_000
 
 export default function YourBorrows() {
-  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false)
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false)
   const now = useNow(STUCK_CHECK_INTERVAL_MS)
 
   const { scriptPubkey } = useWallet()
-  const { hasAccount } = useBorrowerAccount()
   const { pendingTxs } = usePendingTransactions()
 
-  const isCreatingBorrowerAccount =
-    !hasAccount && !!getBorrowerAccountPendingTx(scriptPubkey ?? '', pendingTxs)
-
-  const blockingTx = isCreatingBorrowerAccount ? null : getMempoolBlockingTx(pendingTxs)
-  const isStuck = blockingTx !== null && isBlockingTxStuck(blockingTx, now)
-  const isBlockedByOtherTx = blockingTx !== null && !isStuck
-  const isCreateOfferDisabled = isCreatingBorrowerAccount || isBlockedByOtherTx
+  const blockingTx = getMempoolBlockingTx(pendingTxs)
+  const isBlockedByOtherTx = blockingTx !== null && !isBlockingTxStuck(blockingTx, now)
 
   const { page, setPage, params, sort, setSort, statusFilter, setStatusFilter } =
     useOfferListControls({ pageSize: BORROW_PAGE_SIZE })
@@ -57,11 +44,6 @@ export default function YourBorrows() {
   const offers = borrowerData?.items ?? []
   const totalOffers = borrowerData?.total ?? 0
   const pageCount = Math.ceil(totalOffers / BORROW_PAGE_SIZE)
-
-  const handleCreateOffer = () => {
-    if (hasAccount) setIsOfferModalOpen(true)
-    else setIsAccountModalOpen(true)
-  }
 
   return (
     <section className='bg-surface-secondary flex flex-col gap-6 rounded-3xl p-6'>
@@ -100,29 +82,20 @@ export default function YourBorrows() {
         <UiButton
           variant='primary'
           className='self-start'
-          isDisabled={isCreateOfferDisabled}
-          onPress={handleCreateOffer}
+          isDisabled={isBlockedByOtherTx}
+          onPress={() => setIsOfferModalOpen(true)}
         >
           <PlusIcon className='size-4' />
           Create Borrow Offer
         </UiButton>
-        {isCreatingBorrowerAccount ? (
-          <span className='text-muted text-xs'>
-            Your borrower account is still being created — hang tight, this can take a minute.
-          </span>
-        ) : isBlockedByOtherTx ? (
+        {isBlockedByOtherTx && (
           <span className='text-muted text-xs'>
             You have another transaction that still needs at least 1 confirmation. Please wait
             before starting a new one.
           </span>
-        ) : null}
+        )}
       </div>
 
-      <CreateBorrowerAccountModal
-        isOpen={isAccountModalOpen}
-        onOpenChange={setIsAccountModalOpen}
-        onClose={refetch}
-      />
       <CreateBorrowOfferModal
         isOpen={isOfferModalOpen}
         onOpenChange={setIsOfferModalOpen}

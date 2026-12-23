@@ -2,7 +2,6 @@
 #![allow(dead_code)]
 
 use utoipa::IntoParams;
-use uuid::Uuid;
 
 use crate::api::params::{OfferSortBy, ScriptQuery, SortDir};
 use crate::models::ParticipantType;
@@ -18,7 +17,6 @@ pub struct OfferListParams {
     pub collateral_asset: Option<String>,
     /// Principal asset hex (same byte order as API responses).
     pub principal_asset: Option<String>,
-    pub factory_id: Option<Uuid>,
     /// Excludes offers where this script is the latest participant for the given role.
     #[param(example = "52ac")]
     pub exclude_participant_script: Option<String>,
@@ -50,7 +48,6 @@ pub struct BorrowerOffersParams {
     pub status: Option<String>,
     pub collateral_asset: Option<String>,
     pub principal_asset: Option<String>,
-    pub factory_id: Option<Uuid>,
     /// Excludes offers where this script is the latest participant for the given role.
     #[param(example = "52ac")]
     pub exclude_participant_script: Option<String>,
@@ -81,7 +78,6 @@ pub struct LenderOffersParams {
     pub status: Option<String>,
     pub collateral_asset: Option<String>,
     pub principal_asset: Option<String>,
-    pub factory_id: Option<Uuid>,
     /// Excludes offers where this script is the latest participant for the given role.
     #[param(example = "52ac")]
     pub exclude_participant_script: Option<String>,

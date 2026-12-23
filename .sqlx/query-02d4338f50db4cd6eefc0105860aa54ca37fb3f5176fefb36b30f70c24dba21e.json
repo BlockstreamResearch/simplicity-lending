@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(\n            SELECT 1 FROM offers\n            WHERE borrower_nft_asset_id = $1 OR lender_nft_asset_id = $1\n        ) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "known!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "02d4338f50db4cd6eefc0105860aa54ca37fb3f5176fefb36b30f70c24dba21e"
+}

@@ -4,7 +4,7 @@ use simplex::transaction::NativeSignature;
 use lending_contracts::programs::lending::{LendingOfferParameters, OfferParameters};
 
 use super::common::wallet::split_first_signer_utxo;
-use super::setup::{get_pending_offer_utxos, setup_issuance_factory, setup_pending_offer};
+use super::setup::{get_pending_offer_utxos, setup_pending_offer};
 
 fn default_offer_cancellation_setup(
     context: &simplex::elements::TestContext,
@@ -13,8 +13,6 @@ fn default_offer_cancellation_setup(
     let signer = context.get_default_wallet();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
-
-    let issuance_factory = setup_issuance_factory(context)?;
 
     let principal_asset_amount = 20000;
     let current_height = provider.fetch_tip_height()?;
@@ -27,12 +25,8 @@ fn default_offer_cancellation_setup(
         protocol_fee_rate: 1_000,
     };
 
-    let (pending_offer_creation_txid, pending_offer, offer_parameters) = setup_pending_offer(
-        context,
-        offer_parameters,
-        issuance_factory,
-        principal_asset_amount,
-    )?;
+    let (pending_offer_creation_txid, pending_offer, offer_parameters) =
+        setup_pending_offer(context, offer_parameters, principal_asset_amount)?;
 
     let (pending_offer_utxo, lender_nft_utxo) =
         get_pending_offer_utxos(context, &pending_offer, pending_offer_creation_txid)?;

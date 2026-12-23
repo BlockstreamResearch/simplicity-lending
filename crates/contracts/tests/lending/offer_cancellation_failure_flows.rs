@@ -8,7 +8,7 @@ use lending_contracts::programs::lending::OfferParameters;
 use super::common::wallet::split_first_signer_utxo;
 use super::setup::{
     accept_pending_offer, fund_lender, get_active_offer_utxos, get_pending_offer_utxos,
-    setup_issuance_factory, setup_pending_offer,
+    setup_pending_offer,
 };
 
 fn default_offer_cancellation_setup(
@@ -17,8 +17,6 @@ fn default_offer_cancellation_setup(
     let provider = context.get_default_provider();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
-
-    let issuance_factory = setup_issuance_factory(context)?;
 
     let principal_asset_amount = 20000;
     let current_height = provider.fetch_tip_height()?;
@@ -31,12 +29,7 @@ fn default_offer_cancellation_setup(
         protocol_fee_rate: 1_000,
     };
 
-    setup_pending_offer(
-        context,
-        offer_parameters,
-        issuance_factory,
-        principal_asset_amount,
-    )
+    setup_pending_offer(context, offer_parameters, principal_asset_amount)
 }
 
 #[simplex::test]

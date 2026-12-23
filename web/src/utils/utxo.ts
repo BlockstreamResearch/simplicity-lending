@@ -1,5 +1,6 @@
 interface SelectUtxosOptions {
   perItemReserve?: bigint
+  minItems?: number
 }
 
 function selectBySorted<T extends { value: bigint }>(
@@ -11,12 +12,12 @@ function selectBySorted<T extends { value: bigint }>(
   const sorted = [...items].sort(compare)
   const selected: T[] = []
   let sum = 0n
-  const perItemReserve = options.perItemReserve ?? 0n
+  const { perItemReserve = 0n, minItems = 1 } = options
   for (const item of sorted) {
     selected.push(item)
     sum += item.value
     const targetWithReserve = target + BigInt(selected.length) * perItemReserve
-    if (sum >= targetWithReserve) return selected
+    if (selected.length >= minItems && sum >= targetWithReserve) return selected
   }
   return null
 }

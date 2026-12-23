@@ -10,7 +10,6 @@ use tower_http::trace::TraceLayer;
 use crate::api::assets;
 use crate::api::borrowers;
 use crate::api::events::{self, EventBus, run_indexer_events_listener};
-use crate::api::factories;
 use crate::api::health;
 use crate::api::lenders;
 use crate::api::offers;
@@ -32,7 +31,6 @@ pub async fn run_server(listener: TcpListener, db_pool: PgPool) {
         .merge(events::routes())
         .merge(borrowers::routes())
         .merge(lenders::routes())
-        .merge(factories::routes())
         .merge(offers::routes())
         .merge(assets::routes())
         .merge(vaults::routes());

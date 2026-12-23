@@ -6,7 +6,7 @@ description: Run Postgres, the indexer, and the API on the host, run their tests
 
 This page covers two separate setups. The database, the indexer, and the API on the host are for working on the backend, running its tests, and calling the API directly. The [web app](#web-app) runs from its dev server and takes the API from [Docker](./docker.md), so for that one skip to the last section.
 
-Install the toolchain from [Versions](./versions.md) and generate the contract artifacts as [Build](./build.md) describes.
+Install the toolchain from [Versions](./versions.md) first. After a change to a contract, generate its artifacts again as [Build](./build.md) describes.
 
 ## Database
 

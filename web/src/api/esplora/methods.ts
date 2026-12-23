@@ -136,6 +136,7 @@ export async function fetchLatestBlockHash(options: RequestParams = {}): Promise
 
 export async function fetchLatestBlockHeight(options: RequestParams = {}): Promise<number> {
   return requestText(buildEsploraUrl('/blocks/tip/height'), blockHeightTextSchema, {
+    params: { t: Date.now() },
     signal: options.signal,
   })
 }

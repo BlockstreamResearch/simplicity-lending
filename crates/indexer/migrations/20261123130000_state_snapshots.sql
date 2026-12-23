@@ -8,10 +8,3 @@ CREATE TABLE offer_state_snapshots (
     updated_at_height BIGINT NOT NULL,
     PRIMARY KEY (height, offer_id)
 );
-
-CREATE TABLE factory_state_snapshots (
-    height BIGINT NOT NULL,
-    factory_id uuid NOT NULL REFERENCES factories(id) ON DELETE CASCADE,
-    current_status factory_status NOT NULL,
-    PRIMARY KEY (height, factory_id)
-);

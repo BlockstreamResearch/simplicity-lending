@@ -7,7 +7,7 @@ use lending_contracts::programs::program::SimplexProgram;
 use super::common::wallet::split_first_signer_utxo;
 use super::setup::{
     accept_pending_offer, full_repay_offer, fund_lender, get_pending_offer_utxos,
-    partial_repay_offer, setup_issuance_factory, setup_pending_offer,
+    partial_repay_offer, setup_pending_offer,
 };
 
 // `paid * COLLATERAL` crosses 2^64 once `paid` exceeds ~1.84e13, while
@@ -18,6 +18,7 @@ const RATE: u16 = 1_000;
 
 // `PRINCIPAL * RATE` itself crosses 2^64. The principal stays small enough for the issuance
 // transaction to fit into the node's total output limit together with the policy asset change.
+// The debt is over that limit, so `is_viable` refuses these terms, but the covenant has to hold.
 const MAX_RATE_PRINCIPAL: u64 = 300_000_000_000_000;
 const MAX_RATE: u16 = 65_535;
 const MAX_RATE_ISSUED_PRINCIPAL: u64 = 1_000_000_000_000_000;
@@ -37,7 +38,6 @@ fn setup_pending(
 
     split_first_signer_utxo(context, vec![2 * COLLATERAL, 10_000]);
 
-    let issuance_factory = setup_issuance_factory(context)?;
     let current_height = provider.fetch_tip_height()?;
 
     setup_pending_offer(
@@ -49,7 +49,6 @@ fn setup_pending(
             principal_interest_rate,
             protocol_fee_rate: 1_000,
         },
-        issuance_factory,
         issued_principal,
     )
 }

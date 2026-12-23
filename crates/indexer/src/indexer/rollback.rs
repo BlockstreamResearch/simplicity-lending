@@ -51,7 +51,7 @@ pub async fn rollback_block(sql_tx: &mut DbTx<'_>, height: u64) -> Result<String
     .await?;
 
     // Deleting new rows before un-spending old ones keeps the partial unique indexes on
-    // unspent factory and vault UTXOs satisfied.
+    // unspent vault UTXOs satisfied.
     delete_rows_created_at(sql_tx, h).await?;
     restore_snapshots(sql_tx, h).await?;
     unmark_spent_at(sql_tx, h).await?;
@@ -145,21 +145,6 @@ async fn delete_rows_created_at(sql_tx: &mut DbTx<'_>, height: i64) -> Result<()
     sqlx::query!("DELETE FROM offers WHERE created_at_height = $1", height)
         .execute(&mut **sql_tx)
         .await?;
-    sqlx::query!(
-        "DELETE FROM factory_auths WHERE created_at_height = $1",
-        height
-    )
-    .execute(&mut **sql_tx)
-    .await?;
-    sqlx::query!(
-        "DELETE FROM factory_utxos WHERE created_at_height = $1",
-        height
-    )
-    .execute(&mut **sql_tx)
-    .await?;
-    sqlx::query!("DELETE FROM factories WHERE created_at_height = $1", height)
-        .execute(&mut **sql_tx)
-        .await?;
 
     Ok(())
 }
@@ -174,18 +159,6 @@ async fn restore_snapshots(sql_tx: &mut DbTx<'_>, height: i64) -> Result<(), sql
             updated_at_height = snapshot.updated_at_height
         FROM offer_state_snapshots snapshot
         WHERE snapshot.height = $1 AND snapshot.offer_id = offers.id
-        "#,
-        height
-    )
-    .execute(&mut **sql_tx)
-    .await?;
-
-    sqlx::query!(
-        r#"
-        UPDATE factories
-        SET current_status = snapshot.current_status
-        FROM factory_state_snapshots snapshot
-        WHERE snapshot.height = $1 AND snapshot.factory_id = factories.id
         "#,
         height
     )
@@ -210,18 +183,6 @@ async fn unmark_spent_at(sql_tx: &mut DbTx<'_>, height: i64) -> Result<(), sqlx:
     .await?;
     sqlx::query!(
         "UPDATE offer_vaults SET spent_txid = NULL, spent_at_height = NULL WHERE spent_at_height = $1",
-        height
-    )
-    .execute(&mut **sql_tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE factory_utxos SET spent_txid = NULL, spent_at_height = NULL WHERE spent_at_height = $1",
-        height
-    )
-    .execute(&mut **sql_tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE factory_auths SET spent_txid = NULL, spent_at_height = NULL WHERE spent_at_height = $1",
         height
     )
     .execute(&mut **sql_tx)

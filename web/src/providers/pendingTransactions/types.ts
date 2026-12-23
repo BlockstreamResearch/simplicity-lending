@@ -1,7 +1,7 @@
 import type { OfferStatus } from '@/api/indexer/schemas'
 
 export type PendingTxKind =
-  | 'create_borrower_account'
+  | 'split_coin'
   | 'create_offer'
   | 'accept_offer'
   | 'cancel_offer'

@@ -1,7 +1,6 @@
 use ring::digest::{SHA256, digest};
 use simplex::elements::{
-    ElementsNetwork, FinalTransaction, IssuanceDetails, IssuanceInput, PartialInput, PartialOutput,
-    Program, ProgramInput, Utxo,
+    ElementsNetwork, FinalTransaction, PartialInput, PartialOutput, Program, ProgramInput, Utxo,
 };
 use simplex::simplicityhl::WitnessValues;
 use simplex::transaction::ProgramSignature;
@@ -93,22 +92,6 @@ pub trait SimplexProgram {
         );
 
         ft
-    }
-
-    fn add_program_issuance_input_with_signature(
-        &self,
-        ft: &mut FinalTransaction,
-        program_utxo: Utxo,
-        issuance_input: IssuanceInput,
-        witness: impl Into<WitnessValues>,
-        program_signature: Option<ProgramSignature>,
-    ) -> IssuanceDetails {
-        ft.add_program_issuance_input(
-            PartialInput::new(program_utxo),
-            ProgramInput::new(Box::new(self.get_program().clone()), witness),
-            issuance_input,
-            program_signature,
-        )
     }
 
     fn add_program_output<'a>(

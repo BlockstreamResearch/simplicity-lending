@@ -4,10 +4,7 @@ use simplex::transaction::NativeSignature;
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 
 use super::common::wallet::split_first_signer_utxo;
-use super::setup::{
-    fund_lender, get_pending_offer_utxos, make_confidential, setup_issuance_factory,
-    setup_pending_offer,
-};
+use super::setup::{fund_lender, get_pending_offer_utxos, make_confidential, setup_pending_offer};
 
 fn default_offer_acceptance_setup(
     context: &simplex::elements::TestContext,
@@ -16,8 +13,6 @@ fn default_offer_acceptance_setup(
     let provider = context.get_default_provider();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
-
-    let issuance_factory = setup_issuance_factory(context)?;
 
     let principal_asset_amount = 20000;
     let current_height = provider.fetch_tip_height()?;
@@ -30,12 +25,8 @@ fn default_offer_acceptance_setup(
         protocol_fee_rate: 1_000,
     };
 
-    let (pending_offer_creation_txid, mut offer, pending_offer_parameters) = setup_pending_offer(
-        context,
-        offer_parameters,
-        issuance_factory,
-        principal_asset_amount,
-    )?;
+    let (pending_offer_creation_txid, mut offer, pending_offer_parameters) =
+        setup_pending_offer(context, offer_parameters, principal_asset_amount)?;
 
     fund_lender(
         context,

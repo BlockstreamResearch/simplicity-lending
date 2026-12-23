@@ -5,7 +5,7 @@ use simplex::simplicityhl::elements::Txid;
 use lending_contracts::programs::lending::{LendingOffer, LendingOfferParameters, OfferParameters};
 
 use super::common::wallet::split_first_signer_utxo;
-use super::setup::{setup_issuance_factory, setup_pending_offer};
+use super::setup::setup_pending_offer;
 
 fn default_pending_offer_setup(
     context: &simplex::elements::TestContext,
@@ -13,8 +13,6 @@ fn default_pending_offer_setup(
     let provider = context.get_default_provider();
 
     split_first_signer_utxo(context, vec![5000, 10000]);
-
-    let issuance_factory = setup_issuance_factory(context)?;
 
     let principal_asset_amount = 20000;
     let current_height = provider.fetch_tip_height()?;
@@ -27,12 +25,7 @@ fn default_pending_offer_setup(
         protocol_fee_rate: 1_000,
     };
 
-    setup_pending_offer(
-        context,
-        offer_parameters,
-        issuance_factory,
-        principal_asset_amount,
-    )
+    setup_pending_offer(context, offer_parameters, principal_asset_amount)
 }
 
 #[simplex::test]
@@ -44,11 +37,11 @@ fn creates_pending_offer_with_creation_metadata(
         default_pending_offer_setup(&context)?;
 
     let lending_offer_creation_tx = provider.fetch_transaction(&lending_offer_creation_txid)?;
-    let op_return_data = op_return_payload(&lending_offer_creation_tx.output[4].script_pubkey)
+    let op_return_data = op_return_payload(&lending_offer_creation_tx.output[2].script_pubkey)
         .unwrap()
         .to_vec();
 
-    assert!(lending_offer_creation_tx.output[4].is_null_data());
+    assert!(lending_offer_creation_tx.output[2].is_null_data());
     assert_eq!(op_return_data.len(), 52);
     assert_eq!(
         &op_return_data[0..4],
@@ -107,7 +100,7 @@ fn decodes_pending_offer_creation_metadata(
 
     let lending_offer_creation_tx = provider.fetch_transaction(&lending_offer_creation_txid)?;
 
-    let op_return_data = op_return_payload(&lending_offer_creation_tx.output[4].script_pubkey)
+    let op_return_data = op_return_payload(&lending_offer_creation_tx.output[2].script_pubkey)
         .unwrap()
         .to_vec();
     let decoded_metadata = LendingOffer::decode_metadata_op_return(op_return_data)?;
@@ -137,6 +130,27 @@ fn decodes_pending_offer_creation_metadata(
         decoded_metadata.protocol_fee_rate,
         lending_offer_parameters.offer_parameters.protocol_fee_rate
     );
+
+    Ok(())
+}
+
+#[simplex::test]
+fn parses_the_offer_from_its_creation_transaction(
+    context: simplex::elements::TestContext,
+) -> anyhow::Result<()> {
+    let provider = context.get_default_provider();
+    let (creation_txid, _, offer_parameters) = default_pending_offer_setup(&context)?;
+
+    let creation = LendingOffer::try_from_tx(
+        &provider.fetch_transaction(&creation_txid)?,
+        offer_parameters.protocol_fee_keeper_asset_id,
+        *context.get_network(),
+    )?;
+
+    assert_eq!(*creation.offer.get_parameters(), offer_parameters);
+    assert_eq!(creation.borrower_nft_vout, 0);
+    assert_eq!(creation.lender_nft_vout, 1);
+    assert_eq!(creation.pending_offer_vout, 3);
 
     Ok(())
 }

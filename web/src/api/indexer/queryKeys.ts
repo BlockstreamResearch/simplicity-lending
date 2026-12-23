@@ -25,10 +25,3 @@ export const lenderQueryKeys = {
   offers: (scriptPubkeyHex: string, params: ListOffersParams = {}) =>
     ['lender', 'offers', normalizeHex(scriptPubkeyHex), toQueryParams(params)] as const,
 } as const
-
-export const factoryQueryKeys = {
-  all: () => ['factories'] as const,
-  byScript: (scriptPubkeyHex: string) =>
-    ['factories', 'by-script', normalizeHex(scriptPubkeyHex)] as const,
-  detail: (factoryId: string) => ['factories', 'detail', factoryId] as const,
-} as const

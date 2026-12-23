@@ -184,7 +184,6 @@ pub async fn fetch_offer(sql_tx: &mut DbTx<'_>, offer_id: i64) -> Result<OfferMo
         r#"
         SELECT
             id,
-            issuance_factory_id,
             current_status AS "current_status: OfferStatus",
             collateral_asset_id,
             principal_asset_id,

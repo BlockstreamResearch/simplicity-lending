@@ -35,7 +35,7 @@ export type OfferActivityEvent =
 
 export type OfferActivityType = OfferActivityEvent['type']
 
-export type OfferPendingTxKind = Exclude<PendingTxKind, 'create_borrower_account' | 'create_offer'>
+export type OfferPendingTxKind = Exclude<PendingTxKind, 'split_coin' | 'create_offer'>
 
 interface PendingActivity {
   txid: string
@@ -149,7 +149,7 @@ export function getPendingActivity(
   return pendingTxs
     .filter(
       (tx): tx is PendingTxRecord & { kind: OfferPendingTxKind } =>
-        tx.kind !== 'create_borrower_account' &&
+        tx.kind !== 'split_coin' &&
         tx.kind !== 'create_offer' &&
         tx.offerId === offer.id &&
         tx.confirmationStatus !== 'failed' &&

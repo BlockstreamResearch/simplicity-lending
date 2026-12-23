@@ -27,7 +27,7 @@ import {
   buildAssetAuthVaultWitness,
   loadAssetAuthVaultProgram,
 } from '@/simplicity/asset-auth-vault/program'
-import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
+import { CREATE_OFFER_OUTPUTS, findPendingOfferMetadata } from '@/simplicity/lending/metadata'
 import { getTotalProtocolFee } from '@/simplicity/lending/utils'
 import { bytesToHex } from '@/utils/hex'
 import { getProcessingTxids } from '@/utils/pendingTransactions'
@@ -118,11 +118,15 @@ export function useProtocolFeeVaultWithdrawPart() {
     const feeTxOuts = feeTxs.map((tx, index) =>
       requireTxOut(tx, feeOutpoints[index].vout(), `Fee ${NETWORK_CONFIG.collateralAsset.symbol}`),
     )
-    // create-offer tx vout 2 = Borrower NFT (asset id needed for program reconstruction). Reading
+    // Borrower NFT of the create-offer tx (asset id needed for program reconstruction). Reading
     // it from the creation tx (already fetched above) works regardless of how many prior
     // supply/withdraw transactions produced the current vault UTXO — unlike reading input 0 of
     // the vault's immediate producer, which is only the Borrower NFT on the vault's first touch.
-    const borrowerNftReferenceTxOut = requireTxOut(createOfferTx, 2, 'Borrower NFT reference')
+    const borrowerNftReferenceTxOut = requireTxOut(
+      createOfferTx,
+      CREATE_OFFER_OUTPUTS.borrowerNft,
+      'Borrower NFT reference',
+    )
 
     const principalAsset = requireExplicitAsset(protocolFeeVaultTxOut, 'Protocol fee vault')
     const protocolFeeVaultAmount = requireExplicitAmount(

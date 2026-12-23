@@ -15,7 +15,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Generate the contract artifacts on the host before that build, as [Build](./build.md) describes. The indexer image compiles the workspace from the files in the build context, and `crates/contracts/src/artifacts` has to be complete there.
+The indexer image compiles the workspace from the files in the build context, with the contract artifacts that are checked in. After a change to a contract, generate them again on the host first, as [Build](./build.md) describes.
 
 The stack runs five services:
 

@@ -4,13 +4,11 @@ use lending_indexer::client::{
     IndexerClient, IndexerClientConfig, IndexerClientError, OfferListParams, OfferSortBy,
     ProtocolFeeVaultsParams, SortDir,
 };
-use lending_indexer::models::{FactoryStatus, OfferStatus, ParticipantType, UtxoType};
-use uuid::Uuid;
+use lending_indexer::models::{OfferStatus, ParticipantType, UtxoType};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const OFFER_ID: &str = "123";
-const FACTORY_ID: &str = "22222222-2222-2222-2222-222222222222";
 
 async fn client_for(server: &MockServer) -> IndexerClient {
     IndexerClient::new(&server.uri()).expect("build client")
@@ -22,7 +20,6 @@ fn offer_list_body() -> String {
             "items": [
                 {{
                     "id": "{OFFER_ID}",
-                    "issuance_factory_id": "{FACTORY_ID}",
                     "status": "active",
                     "collateral_asset": "030201",
                     "principal_asset": "060504",
@@ -128,7 +125,6 @@ async fn get_offer_parses_flattened_details_with_duplicate_participants_key() {
     let body = format!(
         r#"{{
             "id": "{OFFER_ID}",
-            "issuance_factory_id": "{FACTORY_ID}",
             "status": "pending",
             "collateral_asset": "0201",
             "principal_asset": "0403",
@@ -246,51 +242,6 @@ async fn list_offers_forwards_new_filter_query_params() {
     let client = client_for(&server).await;
     let response = client.list_offers(&params).await.expect("filtered offers");
     assert_eq!(response.total, 1);
-}
-
-#[tokio::test]
-async fn get_factory_parses_details_with_utxos() {
-    let body = format!(
-        r#"{{
-            "id": "{FACTORY_ID}",
-            "factory_asset_id": "0201",
-            "program_script_pubkey": "51ac",
-            "status": "active",
-            "issuing_utxos_count": 2,
-            "reissuance_flags": 0,
-            "created_at_height": 100,
-            "created_at_txid": "bbaa",
-            "auth_utxo": {{
-                "txid": "2211",
-                "vout": 0,
-                "script_pubkey": "3344",
-                "created_at_height": 100
-            }},
-            "program_utxo": {{
-                "txid": "6655",
-                "vout": 1,
-                "created_at_height": 100
-            }}
-        }}"#
-    );
-
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(format!("/factories/{FACTORY_ID}")))
-        .respond_with(ResponseTemplate::new(200).set_body_string(body))
-        .mount(&server)
-        .await;
-
-    let client = client_for(&server).await;
-    let factory = client
-        .get_factory(Uuid::parse_str(FACTORY_ID).unwrap())
-        .await
-        .expect("factory details");
-
-    assert_eq!(factory.status, FactoryStatus::Active);
-    assert_eq!(factory.issuing_utxos_count, 2);
-    assert_eq!(factory.auth_utxo.expect("auth utxo").script_pubkey, "3344");
-    assert_eq!(factory.program_utxo.expect("program utxo").vout, 1);
 }
 
 #[tokio::test]

@@ -2,7 +2,6 @@ mod common;
 
 use common::db_state::{block_processor, finish_block, index_block};
 use common::offer_model;
-use common::vault_tracking::seed_minimal_factory;
 use lending_indexer::indexer::insert_offer;
 use lending_indexer::models::OfferModel;
 use sqlx::PgPool;
@@ -47,9 +46,8 @@ async fn create_and_roll_back(pool: &PgPool, offer: &OfferModel) -> anyhow::Resu
 
 #[sqlx::test]
 async fn reinserted_offer_gets_its_reserved_id(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let first = offer_model(1, factory_id, PARENT as i64);
-    let second = offer_model(2, factory_id, BLOCK as i64);
+    let first = offer_model(1, PARENT as i64);
+    let second = offer_model(2, BLOCK as i64);
 
     insert(&pool, &first).await?.expect("first offer inserted");
     let second_id = create_and_roll_back(&pool, &second).await?;
@@ -62,8 +60,7 @@ async fn reinserted_offer_gets_its_reserved_id(pool: PgPool) -> anyhow::Result<(
 
 #[sqlx::test]
 async fn offer_rolled_back_again_reserves_its_id_again(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let offer = offer_model(1, factory_id, BLOCK as i64);
+    let offer = offer_model(1, BLOCK as i64);
 
     let offer_id = create_and_roll_back(&pool, &offer).await?;
 
@@ -86,12 +83,11 @@ async fn offer_rolled_back_again_reserves_its_id_again(pool: PgPool) -> anyhow::
 
 #[sqlx::test]
 async fn other_offers_never_take_a_reserved_id(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let removed = offer_model(1, factory_id, BLOCK as i64);
+    let removed = offer_model(1, BLOCK as i64);
 
     let removed_id = create_and_roll_back(&pool, &removed).await?;
 
-    let new_id = insert(&pool, &offer_model(2, factory_id, BLOCK as i64))
+    let new_id = insert(&pool, &offer_model(2, BLOCK as i64))
         .await?
         .expect("new offer inserted");
     assert_ne!(new_id, removed_id);
@@ -103,8 +99,7 @@ async fn other_offers_never_take_a_reserved_id(pool: PgPool) -> anyhow::Result<(
 
 #[sqlx::test]
 async fn already_indexed_offer_is_still_skipped(pool: PgPool) -> anyhow::Result<()> {
-    let factory_id = seed_minimal_factory(&pool).await?;
-    let offer = offer_model(1, factory_id, 100);
+    let offer = offer_model(1, 100);
 
     insert(&pool, &offer).await?.expect("offer inserted");
 

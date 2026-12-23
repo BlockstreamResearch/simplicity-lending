@@ -3,8 +3,6 @@ use serde::de::Error;
 
 use utoipa::{IntoParams, ToSchema};
 
-use uuid::Uuid;
-
 use crate::api::error::ApiError;
 use crate::api::utils::parse_script_pubkey;
 use crate::models::{OfferStatus, ParticipantType};
@@ -62,7 +60,6 @@ pub struct OfferFilters {
     pub collateral_asset: Option<String>,
     /// Principal asset hex (same byte order as API responses).
     pub principal_asset: Option<String>,
-    pub factory_id: Option<Uuid>,
     /// Excludes offers where this script is the latest participant for the given role.
     pub exclude_participant_script: Option<String>,
     /// Participant role for `exclude_participant_script` (default: `borrower`).

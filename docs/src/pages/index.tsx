@@ -19,7 +19,7 @@ const roles: {
   {
     title: 'Borrower',
     description: 'Borrow against your collateral.',
-    href: '/docs/borrower/create-account',
+    href: '/docs/borrower/create-offer',
     icon: CoinsIcon,
   },
   {

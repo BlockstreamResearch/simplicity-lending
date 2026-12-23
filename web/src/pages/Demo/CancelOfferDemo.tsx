@@ -227,20 +227,20 @@ export default function CancelOfferDemo() {
         {renderTextField({
           name: 'pendingOfferOutpoint',
           label: 'Pending offer Lending outpoint',
-          placeholder: 'create-offer-txid:5',
-          description: 'CreateOfferDemo places the Lending covenant at vout 5',
+          placeholder: 'create-offer-txid:3',
+          description: 'CreateOfferDemo places the Lending covenant at vout 3',
         })}
         {renderTextField({
           name: 'lenderNftOutpoint',
           label: 'Lender NFT ScriptAuth outpoint',
-          placeholder: 'create-offer-txid:3',
-          description: 'CreateOfferDemo places the Lender NFT at vout 3',
+          placeholder: 'create-offer-txid:1',
+          description: 'CreateOfferDemo places the Lender NFT at vout 1',
         })}
         {renderTextField({
           name: 'borrowerNftOutpoint',
           label: 'Borrower NFT outpoint',
-          placeholder: 'create-offer-txid:2',
-          description: 'CreateOfferDemo places the wallet-owned Borrower NFT at vout 2',
+          placeholder: 'create-offer-txid:0',
+          description: 'CreateOfferDemo places the wallet-owned Borrower NFT at vout 0',
         })}
         {renderTextField({
           name: 'collateralRecipientAddress',

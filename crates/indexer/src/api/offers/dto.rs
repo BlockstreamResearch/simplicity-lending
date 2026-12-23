@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
-use uuid::Uuid;
 
 use lending_contracts::programs::lending::{OfferParameters, OfferRepaymentPhase};
 
@@ -79,7 +78,6 @@ pub struct OfferListItemShort {
     /// Internal database offer ID (auto-increment), as a decimal string.
     #[schema(example = "1")]
     pub id: String,
-    pub issuance_factory_id: Uuid,
     pub status: OfferStatus,
     pub collateral_asset: String,
     pub principal_asset: String,
@@ -133,7 +131,6 @@ impl From<OfferModelShort> for OfferListItemShort {
     fn from(value: OfferModelShort) -> Self {
         Self {
             id: format_offer_id(value.id),
-            issuance_factory_id: value.issuance_factory_id,
             status: value.current_status,
             collateral_asset: format_hex(value.collateral_asset_id),
             principal_asset: format_hex(value.principal_asset_id),
@@ -168,7 +165,6 @@ impl From<OfferModel> for OfferListItemFull {
         Self {
             base: OfferListItemShort {
                 id: format_offer_id(value.id),
-                issuance_factory_id: value.issuance_factory_id,
                 status: value.current_status,
                 collateral_asset: format_hex(value.collateral_asset_id),
                 principal_asset: format_hex(value.principal_asset_id),
@@ -383,7 +379,6 @@ mod tests {
         VaultType,
     };
     use lending_contracts::programs::lending::OfferParameters;
-    use uuid::Uuid;
 
     fn trackable_offer_parameters() -> OfferParameters {
         OfferParameters {
@@ -416,7 +411,6 @@ mod tests {
         let id = 42_i64;
         let model = OfferModelShort {
             id,
-            issuance_factory_id: Uuid::new_v4(),
             collateral_asset_id: vec![0x01, 0x02, 0x03],
             principal_asset_id: vec![0x04, 0x05, 0x06],
             collateral_amount: 1000,
@@ -493,7 +487,6 @@ mod tests {
         let id = 99_i64;
         let model = OfferModel {
             id,
-            issuance_factory_id: Uuid::new_v4(),
             collateral_asset_id: vec![0x01, 0x02],
             principal_asset_id: vec![0x03, 0x04],
             borrower_nft_asset_id: vec![0x09, 0x0a],

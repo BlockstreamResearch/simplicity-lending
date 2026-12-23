@@ -9,8 +9,8 @@ use sqlx::PgPool;
 use utils::{
     DEFAULT_LOAN_EXPIRATION_OFFSET, TEST_PRINCIPAL_AMOUNT, accept_pending_offer,
     assert_offer_status, build_session, build_session_with_signer, cancel_pending_offer,
-    claim_borrower_principal, create_active_factory, dummy_principal_asset_id, fund_asset_outputs,
-    issue_asset, liquidate_active_offer, offer_params, repay_active_offer, setup_it_context,
+    claim_borrower_principal, dummy_principal_asset_id, fund_asset_outputs, issue_asset,
+    liquidate_active_offer, offer_params, repay_active_offer, setup_it_context,
     setup_pending_offer, start_indexer_api,
 };
 
@@ -184,8 +184,6 @@ async fn claim_principal_fails_for_unknown_offer_id(pool: PgPool) -> anyhow::Res
     let context = setup_it_context()?;
     let (indexer_url, server_handle) = start_indexer_api(pool.clone()).await?;
     let borrower = build_session(&context, &indexer_url);
-
-    let _factory = create_active_factory(&borrower, &pool).await?;
 
     let result = borrower.claim_principal("999999").await;
 

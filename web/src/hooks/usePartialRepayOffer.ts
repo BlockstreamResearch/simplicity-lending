@@ -37,7 +37,7 @@ import {
   buildAssetAuthVaultSpendInfo,
   buildAssetAuthVaultWitness,
 } from '@/simplicity/asset-auth-vault/program'
-import { findPendingOfferMetadata } from '@/simplicity/lending/metadata'
+import { CREATE_OFFER_OUTPUTS, findPendingOfferMetadata } from '@/simplicity/lending/metadata'
 import {
   buildDerivedLendingOfferProgramParams,
   buildLenderVaultProgram,
@@ -155,10 +155,18 @@ export function usePartialRepayOffer() {
       ])
     const activeOfferTxOut = requireTxOut(activeOfferTx, activeOfferOutpoint.vout(), 'Active offer')
     const borrowerNftTxOut = requireTxOut(borrowerNftTx, borrowerNftOutpoint.vout(), 'Borrower NFT')
-    // The create-offer tx carries the Lender NFT reference at vout 3 and the pending Lending
-    // covenant at vout 5 — fetched once above, reused here instead of two more round trips.
-    const lenderNftRefTxOut = requireTxOut(createOfferTx, 3, 'Lender NFT reference')
-    const pendingOfferTxOut = requireTxOut(createOfferTx, 5, 'Pending offer Lending')
+    // The create-offer tx carries the Lender NFT reference and the pending Lending covenant,
+    // fetched once above, reused here instead of two more round trips.
+    const lenderNftRefTxOut = requireTxOut(
+      createOfferTx,
+      CREATE_OFFER_OUTPUTS.lenderNft,
+      'Lender NFT reference',
+    )
+    const pendingOfferTxOut = requireTxOut(
+      createOfferTx,
+      CREATE_OFFER_OUTPUTS.pendingOffer,
+      'Pending offer Lending',
+    )
 
     const collateralAsset = requireExplicitAsset(activeOfferTxOut, 'Active offer')
     const currentCollateralAmount = requireExplicitAmount(activeOfferTxOut, 'Active offer')

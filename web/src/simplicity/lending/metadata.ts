@@ -22,6 +22,13 @@ const PRINCIPAL_INTEREST_RATE_OFFSET = LOAN_EXPIRATION_TIME_OFFSET + 4
 const PROTOCOL_FEE_RATE_OFFSET = PRINCIPAL_INTEREST_RATE_OFFSET + 2
 const PENDING_OFFER_METADATA_LENGTH = PROTOCOL_FEE_RATE_OFFSET + 2
 
+export const CREATE_OFFER_OUTPUTS = {
+  borrowerNft: 0,
+  lenderNft: 1,
+  metadata: 2,
+  pendingOffer: 3,
+} as const
+
 export interface PendingOfferMetadata {
   principalAssetId: Bytes32
   principalAmount: Uint64
