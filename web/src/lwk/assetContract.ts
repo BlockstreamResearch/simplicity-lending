@@ -5,7 +5,6 @@ import { sha256 } from '@/utils/sha256'
 
 /** Protocol assets issued with an ELIP-0100 contract. */
 export const AssetKind = {
-  Factory: 'factory',
   BorrowerNft: 'borrower-nft',
   LenderNft: 'lender-nft',
 } as const
@@ -17,13 +16,12 @@ export type AssetKind = (typeof AssetKind)[keyof typeof AssetKind]
  * Hardware wallets hold tickers in 8-byte buffers incl. NUL (e.g. Jade's sign_tx.c ticker[8]).
  */
 const ASSET_KINDS: Record<AssetKind, { nameRole: string; tickerPrefix: string }> = {
-  [AssetKind.Factory]: { nameRole: '', tickerPrefix: 'SLF' },
   [AssetKind.BorrowerNft]: { nameRole: ' borrower-nft', tickerPrefix: 'SLB' },
   [AssetKind.LenderNft]: { nameRole: ' lender-nft', tickerPrefix: 'SLL' },
 }
 
 /**
- * The ELIP-0100 asset contract committed into the factory asset issuance so its metadata is verifiable against
+ * The ELIP-0100 asset contract committed into an offer NFT issuance so its metadata is verifiable against
  * the asset id and registrable in the asset registry.
  *
  * Fully stateless, nothing is supplied by the user or by build configuration, so the backend derives the

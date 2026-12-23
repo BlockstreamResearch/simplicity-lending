@@ -5,9 +5,6 @@ import { requestJson, type RequestParams } from '../client'
 import {
   type BorrowerOverview,
   borrowerOverviewSchema,
-  type FactoryDetails,
-  factoryDetailsSchema,
-  factoryListSchema,
   type LenderOverview,
   lenderOverviewSchema,
   type OfferDetails,
@@ -40,7 +37,6 @@ export type SortField =
 
 export interface ListOffersParams {
   status?: OfferStatus | OfferStatus[]
-  factoryId?: string
   collateralAsset?: string
   principalAsset?: string
   excludeParticipantScript?: string
@@ -74,7 +70,6 @@ export function toQueryParams(params: ListOffersParams): Record<string, string> 
   if (params.status) {
     q.status = Array.isArray(params.status) ? params.status.join(',') : params.status
   }
-  if (params.factoryId) q.factory_id = params.factoryId
   if (params.collateralAsset) q.collateral_asset = params.collateralAsset
   if (params.principalAsset) q.principal_asset = params.principalAsset
   if (params.excludeParticipantScript) {
@@ -152,25 +147,4 @@ export async function fetchLenderOffers(
     ...toQueryParams(params),
   })
   return requestJson(url, offerListResponseSchema, { signal: options.signal })
-}
-
-export async function fetchFactoriesByScript(
-  scriptPubkeyHex: string,
-  options: RequestParams = {},
-): Promise<FactoryDetails[]> {
-  const url = buildSearchUrl('/factories/by-script', {
-    script_pubkey: normalizeHex(scriptPubkeyHex),
-  })
-  return requestJson(url, factoryListSchema, { signal: options.signal })
-}
-
-export async function fetchFactory(
-  factoryId: string,
-  options: RequestParams = {},
-): Promise<FactoryDetails> {
-  return requestJson(
-    `${env.VITE_API_URL}/factories/${encodeURIComponent(factoryId)}`,
-    factoryDetailsSchema,
-    { signal: options.signal },
-  )
 }

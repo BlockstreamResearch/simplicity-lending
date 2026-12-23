@@ -59,6 +59,8 @@ interface PsetOutputSpec {
 // which do not share their blinding secrets).
 const MAX_FEE_RATE_SAT_PER_KVB = 1_000_000
 
+const MIN_SPLIT_CHANGE_SATS = 1_000n
+
 export type PsetBlinding = 'local' | 'wallet'
 
 interface BuildPsetParams {
@@ -67,6 +69,7 @@ interface BuildPsetParams {
   outputs: PsetOutputSpec[]
   /** Receives the L-BTC change, appended after `outputs` and before the fee output. */
   changeAddress: Address
+  splitChange?: boolean
   feeRateSatPerKvb: number
   fallbackLocktime?: number
   blinding: PsetBlinding
@@ -91,26 +94,37 @@ export function buildPset(params: BuildPsetParams): BuiltPset {
   const lbtcIn = sum(params.inputs.filter(input => isPolicy(input.asset)).map(i => i.amount))
   const lbtcOut = sum(params.outputs.filter(output => isPolicy(output.asset)).map(o => o.amount))
 
-  const fee = estimateFee(params, lbtcIn - lbtcOut)
-  const change = lbtcIn - lbtcOut - fee
+  const available = lbtcIn - lbtcOut
+  const splitFee =
+    params.splitChange && available >= MIN_SPLIT_CHANGE_SATS
+      ? estimateFee(params, halve(available))
+      : null
+  const isChangeSplit = splitFee !== null && available - splitFee >= MIN_SPLIT_CHANGE_SATS
+  const fee = isChangeSplit ? splitFee : estimateFee(params, [available])
+  const change = available - fee
   if (change <= 0n) {
     throw new Error(`Insufficient L-BTC: missing ${(1n - change).toString()} sats`)
   }
 
-  return { pset: assemble(params, change, fee, false), fee }
+  return { pset: assemble(params, isChangeSplit ? halve(change) : [change], fee, false), fee }
 }
 
 // Same as LWK TxBuilder: blind a trial copy, take its discounted size and add the weight
 // needed to satisfy each input. Prevouts are not part of the transaction, so replacing them
 // with explicit ones (blindable without the wallet's secrets) doesn't change its size.
-function estimateFee(params: BuildPsetParams, lbtcAvailable: bigint): bigint {
-  const trialTx = assemble(params, lbtcAvailable, 0n, true).extractTx()
+function estimateFee(params: BuildPsetParams, changeAmounts: bigint[]): bigint {
+  const trialTx = assemble(params, changeAmounts, 0n, true).extractTx()
   const satisfyWeight = params.inputs.reduce((acc, input) => acc + input.maxWeightToSatisfy, 0)
   const vsize = Math.ceil((trialTx.discountVsize() * 4 + satisfyWeight) / 4)
   return BigInt(Math.ceil((vsize * params.feeRateSatPerKvb) / 1000))
 }
 
-function assemble(params: BuildPsetParams, change: bigint, fee: bigint, trial: boolean): Pset {
+function assemble(
+  params: BuildPsetParams,
+  changeAmounts: bigint[],
+  fee: bigint,
+  trial: boolean,
+): Pset {
   const policyAsset = params.network.policyAsset()
   let builder = PsetBuilder.newV2()
 
@@ -120,12 +134,12 @@ function assemble(params: BuildPsetParams, change: bigint, fee: bigint, trial: b
 
   const outputs: PsetOutputSpec[] = [
     ...params.outputs,
-    {
+    ...changeAmounts.map(amount => ({
       script: params.changeAddress.scriptPubkey(),
-      amount: change,
+      amount,
       asset: policyAsset,
       blindingPubkey: params.changeAddress.blindingPubkey(),
-    },
+    })),
     { script: Script.empty(), amount: fee, asset: policyAsset },
   ]
   const blinderIndex = !trial && params.blinding === 'wallet' ? walletBlinderIndex(params) : 0
@@ -202,6 +216,10 @@ function assertNonPolicyAssetsBalance(params: BuildPsetParams, policyAsset: stri
       throw new Error(`Asset ${asset} does not balance (inputs - outputs = ${delta.toString()})`)
     }
   }
+}
+
+function halve(amount: bigint): bigint[] {
+  return [amount / 2n, amount - amount / 2n]
 }
 
 function sum(values: bigint[]): bigint {

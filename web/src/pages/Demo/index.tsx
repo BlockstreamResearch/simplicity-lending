@@ -1,7 +1,6 @@
 import AcceptOfferDemo from './AcceptOfferDemo'
 import CancelOfferDemo from './CancelOfferDemo'
 import ClaimPrincipalDemo from './ClaimPrincipalDemo'
-import CreateBorrowerAccountDemo from './CreateBorrowerAccountDemo'
 import CreateOfferDemo from './CreateOfferDemo'
 import LenderVaultClaimDemo from './LenderVaultClaimDemo'
 import LenderVaultWithdrawPartDemo from './LenderVaultWithdrawPartDemo'
@@ -23,7 +22,6 @@ export default function DemoPage() {
       <OfferInspectorDemo />
       <ScriptToAddressDemo />
       <UtxoChopperDemo />
-      <CreateBorrowerAccountDemo />
       <CreateOfferDemo />
       <AcceptOfferDemo />
       <ClaimPrincipalDemo />

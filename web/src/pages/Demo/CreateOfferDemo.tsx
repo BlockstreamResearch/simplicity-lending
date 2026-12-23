@@ -45,12 +45,11 @@ const outpointListSchema = (label: string) =>
     .string()
     .trim()
     .transform(value => value.split(/[\s,]+/).filter(Boolean))
-    .pipe(zod.array(outpointStringSchema(label)).min(1, `${label}: at least one outpoint required`))
+    .pipe(
+      zod.array(outpointStringSchema(label)).min(2, `${label}: at least two outpoints required`),
+    )
 
 const createOfferFormSchema = zod.object({
-  factoryAuthOutpoint: outpointStringSchema('FactoryAuth outpoint'),
-  issuanceFactoryOutpoint: outpointStringSchema('IssuanceFactory covenant outpoint'),
-  factoryAssetId: assetIdStringSchema('Factory asset id'),
   collateralOutpoints: outpointListSchema('Collateral outpoint'),
   collateralAmount: bigintStringSchema('Collateral amount'),
   principalAssetId: assetIdStringSchema('Principal asset id'),
@@ -116,12 +115,6 @@ const INITIAL_STATE: BroadcastState = {
 }
 
 const EMPTY_FORM: CreateOfferForm = {
-  // Update factoryAuthOutpoint and issuanceFactoryOutpoint
-  // with the last create offer tx:0 and tx:1
-  // every time you use VITE_DEBUG_MNEMONIC
-  factoryAuthOutpoint: '0d9998a979d7ef048b514d9186e756b869119d234f32824a59f0f2c0d174be34:0',
-  issuanceFactoryOutpoint: '0d9998a979d7ef048b514d9186e756b869119d234f32824a59f0f2c0d174be34:1',
-  factoryAssetId: 'a61ab9c860e382039cb5df9386319887c1a3e60116f5fcb7ad3497b430806d18',
   collateralOutpoints: '',
   collateralAmount: DEFAULT_COLLATERAL_AMOUNT,
   principalAssetId: NETWORK_CONFIG.principalAsset.id,
@@ -233,28 +226,12 @@ export default function CreateOfferDemo() {
     <div className='rounded border border-gray-300 bg-white p-4'>
       <div className='font-bold'>Create Offer Demo</div>
       <p className='mt-2 max-w-3xl text-sm text-gray-600'>
-        Builds one offer creation transaction: FactoryAuth input, IssuanceFactory covenant input,
-        and one or more {NETWORK_CONFIG.collateralAsset.symbol} collateral inputs. Borrower account
-        UTXOs are entered manually.
+        Builds one offer creation transaction from two or more{' '}
+        {NETWORK_CONFIG.collateralAsset.symbol} inputs. The first one issues the borrower NFT, the
+        second one issues the lender NFT.
       </p>
 
       <div className='mt-4 flex flex-col gap-3'>
-        {renderTextField({
-          name: 'factoryAuthOutpoint',
-          label: 'FactoryAuth outpoint',
-          placeholder: 'txid:0',
-          description: 'Manual fallback for explicit wallet UTXOs that LWK scan does not list',
-        })}
-        {renderTextField({
-          name: 'issuanceFactoryOutpoint',
-          label: 'IssuanceFactory covenant outpoint',
-          placeholder: 'txid:1',
-        })}
-        {renderTextField({
-          name: 'factoryAssetId',
-          label: 'Factory asset id',
-          placeholder: '64 hex chars',
-        })}
         {renderTextField({
           name: 'collateralOutpoints',
           label: `Collateral ${NETWORK_CONFIG.collateralAsset.symbol} outpoint(s)`,

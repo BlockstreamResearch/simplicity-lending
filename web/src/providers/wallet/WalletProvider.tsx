@@ -26,6 +26,8 @@ import {
 } from '@/lib/wallet-core/wallet/sync'
 import { createEsploraClient } from '@/lwk'
 import { useLwk } from '@/providers/lwk/useLwk'
+import { pendingTxToastQueue } from '@/providers/pendingTransactions/pendingTxToastQueue'
+import { delay } from '@/utils/async'
 import { ErrorHandler } from '@/utils/errorHandler'
 
 import {
@@ -49,6 +51,8 @@ const APP_ASSET_IDS = [
 ]
 const BALANCE_POLL_INTERVAL_MS = 60_000
 const MIN_SYNC_GAP_MS = 15_000
+const CONNECT_RETRY_WINDOW_MS = 5_000
+const CONNECT_RETRY_DELAY_MS = 1_000
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const { lwkNetwork, network } = useLwk()
@@ -68,6 +72,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const lastSyncAtRef = useRef(0)
   // Overlapping scans on one EsploraClient hang with a wasm aliasing error, so callers share one.
   const syncInFlightRef = useRef<Promise<WalletBalances | null> | null>(null)
+
+  const accountHoldsRef = useRef(0)
+  const heldAccountChangeRef = useRef(false)
 
   const [state, setState] = useState<WalletState>(INITIAL_WALLET_STATE)
   const [savedSession, setSavedSession] = useSessionStorage<SavedSession>(SESSION_STORAGE_KEY)
@@ -106,11 +113,34 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [loadBalances],
   )
 
+  const loadInitialBalances = useCallback(
+    async (session: WalletSession, attempt: number): Promise<WalletBalances | null> => {
+      const deadline = Date.now() + CONNECT_RETRY_WINDOW_MS
+      while (true) {
+        try {
+          return await loadBalances(session, attempt)
+        } catch (err) {
+          if (
+            err instanceof ExtensionAccountChangedError ||
+            attempt !== connectionChangeCounterRef.current ||
+            Date.now() >= deadline
+          ) {
+            throw err
+          }
+          console.warn(err)
+          await delay(CONNECT_RETRY_DELAY_MS)
+        }
+      }
+    },
+    [loadBalances],
+  )
+
   const endSession = useCallback(
     async ({
       error,
       cachePolicy = 'preserve',
-    }: { error?: string; cachePolicy?: CachePolicy } = {}) => {
+      revoke = error === undefined,
+    }: { error?: string; cachePolicy?: CachePolicy; revoke?: boolean } = {}) => {
       connectionChangeCounterRef.current++
       const session = sessionRef.current
       sessionRef.current = null
@@ -119,7 +149,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       syncInFlightRef.current = null
       // Reset UI immediately. Connector teardown runs in background and may hang if the device
       // was unplugged mid-session.
-      session?.connector.disconnect({ revoke: error === undefined }).catch(console.warn)
+      session?.connector.disconnect({ revoke }).catch(console.warn)
       setSavedSession(null)
       setState(s => ({
         ...INITIAL_WALLET_STATE,
@@ -197,56 +227,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     return () => clearInterval(id)
   }, [state.connectionStatus, endSession])
-
-  useEffect(() => {
-    if (state.connectionStatus !== 'ready') return
-
-    const refreshBalances = () => {
-      const session = sessionRef.current
-      if (!session) return
-      // A scan re-downloads the whole history listing even when nothing changed, and a tab
-      // activation fires both listeners below, so repeated triggers are collapsed here.
-      if (syncInFlightRef.current) return
-      if (Date.now() - lastSyncAtRef.current < MIN_SYNC_GAP_MS) return
-      loadBalancesShared(session, connectionChangeCounterRef.current)
-        .then(balances => {
-          if (!balances) return
-          const { total, confirmed, pending } = balances
-
-          setState(s => ({
-            ...s,
-            balances: total,
-            confirmedBalances: confirmed,
-            pendingBalances: pending,
-          }))
-        })
-        .catch((err: unknown) => {
-          if (!(err instanceof ExtensionAccountChangedError)) {
-            console.warn(err)
-            return
-          }
-          ErrorHandler.process(err)
-          endSession({ error: err.message }).catch(console.warn)
-        })
-    }
-
-    const id = setInterval(refreshBalances, BALANCE_POLL_INTERVAL_MS)
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        refreshBalances()
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibility)
-    window.addEventListener('focus', refreshBalances)
-
-    return () => {
-      clearInterval(id)
-      document.removeEventListener('visibilitychange', handleVisibility)
-      window.removeEventListener('focus', refreshBalances)
-    }
-  }, [state.connectionStatus, loadBalancesShared, endSession])
 
   const connect = useCallback(
     async (variant: WalletType, options?: ConnectOptions) => {
@@ -331,8 +311,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         pendingCancelRef.current = null
         setState(s => (s.pendingRequest ? { ...s, pendingRequest: null } : s))
 
+        const selectedAccount =
+          options?.resumeDescriptor && (await connector.getSelectedAccount?.())
+        const isOtherAccountSelected =
+          selectedAccount === 'not-connected' ||
+          (selectedAccount === 'unknown' && descriptor.toString() !== options?.resumeDescriptor)
+
         if (attempt !== connectionChangeCounterRef.current) {
           connector.disconnect().catch(console.warn)
+          return
+        }
+
+        if (isOtherAccountSelected) {
+          connector.disconnect().catch(console.warn)
+          setState(s => ({ ...INITIAL_WALLET_STATE, usbDeviceDetected: s.usbDeviceDetected }))
           return
         }
 
@@ -356,7 +348,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
         setSavedSession(saved)
 
-        const loaded = await loadBalances(sessionRef.current, attempt)
+        const loaded = await loadInitialBalances(sessionRef.current, attempt)
         lastSyncAtRef.current = Date.now()
         if (!loaded) {
           openedCache.close().catch(console.warn)
@@ -402,28 +394,114 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         connectingRef.current = false
       }
     },
-    [lwkNetwork, network, setSavedSession, loadBalances],
+    [lwkNetwork, network, setSavedSession, loadInitialBalances],
   )
 
   const resumeSession = useCallback(async () => {
     if (!savedSession) return
+    setState(s => ({ ...s, reconnecting: true }))
     await connect(savedSession.walletType, {
       seedMnemonic: savedSession.seedMnemonic,
       sideswap: savedSession.sideswap,
       extension: savedSession.extension,
       resumeOnly: savedSession.sideswap || savedSession.extension !== undefined,
-    })
+      resumeDescriptor: savedSession.descriptorStr,
+    }).finally(() => setState(s => ({ ...s, reconnecting: false })))
   }, [savedSession, connect])
 
   const autoResumedRef = useRef(false)
   useEffect(() => {
     if (autoResumedRef.current || !savedSession || state.connectionStatus !== 'disconnected') return
     autoResumedRef.current = true
-    setState(s => ({ ...s, reconnecting: true }))
-    resumeSession()
-      .catch(() => endSession().catch(console.warn))
-      .finally(() => setState(s => ({ ...s, reconnecting: false })))
+    resumeSession().catch(() => endSession().catch(console.warn))
   }, [savedSession, state.connectionStatus, resumeSession, endSession])
+
+  const handleAccountChange = useCallback(async () => {
+    const connector = sessionRef.current?.connector
+    const selectedAccount = await connector?.getSelectedAccount?.()
+    if (!selectedAccount || connector !== sessionRef.current?.connector) return
+    if (accountHoldsRef.current > 0) {
+      heldAccountChangeRef.current = true
+      return
+    }
+    if (selectedAccount === 'current') return
+
+    endSession({ revoke: false }).catch(console.warn)
+    if (selectedAccount === 'other-connected') return resumeSession()
+    pendingTxToastQueue.add(
+      {
+        title: 'Wallet disconnected',
+        description: 'You switched accounts in your wallet. Connect again to use the new one.',
+      },
+      { timeout: 6_000 },
+    )
+  }, [endSession, resumeSession])
+
+  const holdAccount = useCallback(() => {
+    accountHoldsRef.current++
+    return () => {
+      accountHoldsRef.current--
+      if (accountHoldsRef.current > 0 || !heldAccountChangeRef.current) return
+      heldAccountChangeRef.current = false
+      handleAccountChange().catch(console.warn)
+    }
+  }, [handleAccountChange])
+
+  useEffect(() => {
+    if (!savedSession) return
+    return sessionRef.current?.connector.onAccountSelect?.(() => {
+      handleAccountChange().catch(console.warn)
+    })
+  }, [savedSession, handleAccountChange])
+
+  useEffect(() => {
+    if (state.connectionStatus !== 'ready') return
+
+    const refreshBalances = () => {
+      const session = sessionRef.current
+      if (!session) return
+      // A scan re-downloads the whole history listing even when nothing changed, and a tab
+      // activation fires both listeners below, so repeated triggers are collapsed here.
+      if (syncInFlightRef.current) return
+      if (Date.now() - lastSyncAtRef.current < MIN_SYNC_GAP_MS) return
+      loadBalancesShared(session, connectionChangeCounterRef.current)
+        .then(balances => {
+          if (!balances) return
+          const { total, confirmed, pending } = balances
+
+          setState(s => ({
+            ...s,
+            balances: total,
+            confirmedBalances: confirmed,
+            pendingBalances: pending,
+          }))
+        })
+        .catch((err: unknown) => {
+          if (!(err instanceof ExtensionAccountChangedError)) {
+            console.warn(err)
+            return
+          }
+          handleAccountChange().catch(console.warn)
+        })
+    }
+
+    const id = setInterval(refreshBalances, BALANCE_POLL_INTERVAL_MS)
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshBalances()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('focus', refreshBalances)
+
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('focus', refreshBalances)
+    }
+  }, [state.connectionStatus, loadBalancesShared, handleAccountChange])
 
   const sync = useCallback(async () => {
     const session = sessionRef.current
@@ -578,6 +656,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         syncWallet: sync,
         applyBroadcastTransaction: applyBroadcastTx,
         signPset,
+        holdAccount,
         getReceiveAddress,
         getChangeAddress,
         verifyReceiveAddress,

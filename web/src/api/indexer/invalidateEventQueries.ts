@@ -5,7 +5,7 @@ import { normalizeHex } from '@/utils/hex'
 
 import type { IndexerEvent } from './events'
 import { invalidateAllIndexerQueries } from './invalidateIndexerQueries'
-import { borrowerQueryKeys, factoryQueryKeys, lenderQueryKeys, offersQueryKeys } from './queryKeys'
+import { borrowerQueryKeys, lenderQueryKeys, offersQueryKeys } from './queryKeys'
 
 export interface InvalidateContext {
   queryClient: QueryClient
@@ -35,11 +35,6 @@ export function invalidateEventQueries(
       invalidate(offersQueryKeys.overview())
       invalidate(borrowerQueryKeys.all())
       invalidate(lenderQueryKeys.all())
-      break
-    case 'factory_created':
-      if (isOwnScript(event.factory_auth_script_pubkey, scriptPubkey)) {
-        invalidate(factoryQueryKeys.byScript(event.factory_auth_script_pubkey))
-      }
       break
     case 'block_indexed':
       invalidateAllIndexerQueries(queryClient)

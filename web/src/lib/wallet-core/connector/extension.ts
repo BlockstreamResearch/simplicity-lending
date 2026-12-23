@@ -16,13 +16,14 @@ import {
   type ExtensionSignPsetResult,
   type ExtensionUtxo,
   type ExtensionWalletDescriptorResult,
+  getSession,
   hasLiveSession,
   invokeMethod,
   revokeSession,
   switchChain,
   waitForExtension,
 } from './extension/rpc'
-import type { WalletConnector, WalletRequest } from './types'
+import type { SelectedAccount, WalletConnector, WalletRequest } from './types'
 
 const SIGHASH_ALL = 1
 const RESPONSE_TIMEOUT_MS = 150_000
@@ -176,6 +177,23 @@ export class ExtensionConnector implements WalletConnector {
 
   receiveAddress(): string | null {
     return this.firstAddress?.address ?? null
+  }
+
+  onAccountSelect(listener: () => void): () => void {
+    return this.requireProvider().on({
+      event: 'bip122_walletDescriptorChanged',
+      listener: ({ data: { chainId: selectedChainId } }) => {
+        if (!selectedChainId) listener()
+      },
+    })
+  }
+
+  async getSelectedAccount(): Promise<SelectedAccount> {
+    const { scopedProperties } = await getSession(this.requireProvider())
+    const selectedAccount = scopedProperties?.[this.chainId]?.[`${this.wallet}_selectedAccount`]
+    if (selectedAccount === undefined) return 'unknown'
+    if (selectedAccount === null) return 'not-connected'
+    return selectedAccount === this._id ? 'current' : 'other-connected'
   }
 
   async getConnectionStatus(): Promise<ConnectionStatus> {
