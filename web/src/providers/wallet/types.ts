@@ -13,6 +13,7 @@ export interface ConnectOptions {
   extension?: ExtensionWallet
   /** Only reattach to a still-live external wallet session; never start a fresh login request. */
   resumeOnly?: boolean
+  resumeDescriptor?: string
 }
 
 export type CachePolicy = 'preserve' | 'clear'
@@ -27,6 +28,7 @@ export interface WalletContextValue extends WalletState {
   /** Applies a just-broadcast tx to local wallet state instantly, without a network scan. */
   applyBroadcastTransaction(tx: Transaction): void
   signPset(pset: Pset): Promise<Pset>
+  holdAccount(): () => void
   getBlindedWalletUtxos(): Promise<WalletCoin[]>
   getWollet(): Promise<Wollet>
   getReceiveAddress(): Promise<string | null>

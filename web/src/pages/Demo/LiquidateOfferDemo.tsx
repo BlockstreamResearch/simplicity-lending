@@ -235,7 +235,7 @@ export default function LiquidateOfferDemo() {
           label: 'Create-offer txid',
           placeholder: '64 hex chars',
           description:
-            'Original create-offer txid — used to recover offer parameters from the OP_RETURN metadata and borrower NFT asset id (vout 2)',
+            'Original create-offer txid — used to recover offer parameters from the OP_RETURN metadata and borrower NFT asset id (vout 0)',
         })}
         {renderTextField({
           name: 'lenderNftOutpoint',

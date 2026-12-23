@@ -23,7 +23,7 @@ The inputs are tL-BTC from the wallet. They cover the collateral and the network
 
 :::note[Two tL-BTC outputs are needed]
 
-An input can issue only one new asset, so the wallet needs at least two tL-BTC outputs, even when one of them covers the whole collateral. A wallet that holds a single output has to split it first, by sending part of it to itself. The change from an offer comes back as one output, so the same can be needed before the next offer.
+An input can issue only one new asset, so the wallet needs at least two tL-BTC outputs, even when one of them covers the whole collateral. A wallet that holds a single output has to split it first, and the app offers to do that by sending the output back to the same wallet as two. The app also returns the change from an offer as two outputs, so the next offer usually needs no split.
 
 :::
 

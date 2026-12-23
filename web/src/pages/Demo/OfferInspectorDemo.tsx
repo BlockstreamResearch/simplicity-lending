@@ -37,7 +37,6 @@ function buildSections(offer: OfferDetails): Section[] {
       value: {
         id: offer.id,
         status: offer.status,
-        issuance_factory_id: offer.issuance_factory_id,
         collateral_asset: offer.collateral_asset,
         principal_asset: offer.principal_asset,
         collateral_amount: offer.collateral_amount,

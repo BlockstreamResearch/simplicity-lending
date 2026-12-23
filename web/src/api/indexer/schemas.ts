@@ -54,7 +54,6 @@ export type OfferOutpointShort = zod.infer<typeof offerOutpointShortSchema>
 
 export const offerShortSchema = zod.object({
   id: zod.string(),
-  issuance_factory_id: zod.string(),
   status: offerStatusSchema,
   collateral_asset: zod.string(),
   principal_asset: zod.string(),
@@ -180,37 +179,3 @@ export const lenderOverviewSchema = zod.object({
   to_be_claimed: zod.coerce.number(),
 })
 export type LenderOverview = zod.infer<typeof lenderOverviewSchema>
-
-export const factoryStatusSchema = zod.enum(['active', 'removed'])
-export type FactoryStatus = zod.infer<typeof factoryStatusSchema>
-
-export const factoryAuthUtxoSchema = zod.object({
-  txid: zod.string(),
-  vout: zod.coerce.number(),
-  script_pubkey: zod.string(),
-  created_at_height: blockHeightSchema,
-})
-export type FactoryAuthUtxo = zod.infer<typeof factoryAuthUtxoSchema>
-
-export const factoryProgramUtxoSchema = zod.object({
-  txid: zod.string(),
-  vout: zod.coerce.number(),
-  created_at_height: blockHeightSchema,
-})
-export type FactoryProgramUtxo = zod.infer<typeof factoryProgramUtxoSchema>
-
-export const factoryDetailsSchema = zod.object({
-  id: zod.string(),
-  factory_asset_id: zod.string(),
-  program_script_pubkey: zod.string(),
-  status: factoryStatusSchema,
-  issuing_utxos_count: zod.coerce.number(),
-  reissuance_flags: u64AsBigint,
-  created_at_height: blockHeightSchema,
-  created_at_txid: zod.string(),
-  auth_utxo: factoryAuthUtxoSchema.nullable(),
-  program_utxo: factoryProgramUtxoSchema.nullable(),
-})
-export type FactoryDetails = zod.infer<typeof factoryDetailsSchema>
-
-export const factoryListSchema = zod.array(factoryDetailsSchema)

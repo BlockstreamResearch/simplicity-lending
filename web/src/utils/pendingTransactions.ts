@@ -1,3 +1,4 @@
+import { NETWORK_CONFIG } from '@/constants/network-config'
 import type { PendingTxKind, PendingTxRecord } from '@/providers/pendingTransactions/types'
 
 export function getOfferPendingTx(
@@ -21,22 +22,8 @@ export function isBlockingTxStuck(record: PendingTxRecord, now: number): boolean
   return now - record.createdAt > STUCK_TX_RETRY_AFTER_MS
 }
 
-export function getBorrowerAccountPendingTx(
-  walletScriptPubkey: string,
-  pendingTxs: PendingTxRecord[],
-): PendingTxRecord | null {
-  return (
-    pendingTxs.find(
-      tx =>
-        tx.kind === 'create_borrower_account' &&
-        tx.walletScriptPubkey === walletScriptPubkey &&
-        tx.confirmationStatus !== 'failed',
-    ) ?? null
-  )
-}
-
 export const PENDING_TX_KIND_LABEL: Record<PendingTxKind, string> = {
-  create_borrower_account: 'Create borrower account',
+  split_coin: `Split ${NETWORK_CONFIG.collateralAsset.symbol}`,
   create_offer: 'Create offer',
   accept_offer: 'Accept offer',
   cancel_offer: 'Cancel offer',

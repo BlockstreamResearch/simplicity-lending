@@ -9,6 +9,7 @@ import { UiButton } from '@/components/ui/UiButton'
 import { UiModal } from '@/components/ui/UiModal'
 import { type TxStatus, useTxStatus } from '@/hooks/useTxStatus'
 import { useTxProgress } from '@/providers/txProgress/useTxProgress'
+import { useWallet } from '@/providers/wallet/useWallet'
 import { truncateAddress } from '@/utils/format'
 
 import TransactionStepper from './TransactionStepper'
@@ -101,6 +102,9 @@ export function TransactionBody({
   confirmations,
 }: TransactionBodyProps) {
   const { currentStepId } = useTxProgress()
+  const { holdAccount } = useWallet()
+
+  useEffect(() => holdAccount(), [holdAccount])
 
   useEffect(() => {
     if (txid && txStatus === 'finalized' && confirmations !== null) {

@@ -223,9 +223,9 @@ export default function ClaimPrincipalDemo() {
         {renderTextField({
           name: 'borrowerNftOutpoint',
           label: 'Borrower NFT outpoint',
-          placeholder: 'create-offer-txid:2',
+          placeholder: 'create-offer-txid:0',
           description:
-            'Wallet-owned Borrower NFT UTXO — originally create-offer-txid:2; authorises the AssetAuth unlock',
+            'Wallet-owned Borrower NFT UTXO — originally create-offer-txid:0; authorises the AssetAuth unlock',
         })}
         {renderTextField({
           name: 'borrowerNftRecipientAddress',

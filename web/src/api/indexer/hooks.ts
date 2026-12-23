@@ -10,8 +10,6 @@ import {
   fetchAllOfferPages,
   fetchBorrowerOffers,
   fetchBorrowerOverview,
-  fetchFactoriesByScript,
-  fetchFactory,
   fetchLenderOffers,
   fetchLenderOverview,
   fetchOffer,
@@ -19,10 +17,9 @@ import {
   fetchOffersOverview,
   type ListOffersParams,
 } from './methods'
-import { borrowerQueryKeys, factoryQueryKeys, lenderQueryKeys, offersQueryKeys } from './queryKeys'
+import { borrowerQueryKeys, lenderQueryKeys, offersQueryKeys } from './queryKeys'
 import type {
   BorrowerOverview,
-  FactoryDetails,
   LenderOverview,
   OfferDetails,
   OfferListResponse,
@@ -152,29 +149,5 @@ export function useAllLenderOffers(
     staleTime: options.staleTime ?? STALE_TIME_MS.realtime,
     placeholderData: options.placeholderData,
     enabled: !!scriptPubkeyHex,
-  })
-}
-
-export function useFactories(
-  scriptPubkeyHex: string,
-  options: ExtraQueryOptions<FactoryDetails[]> = {},
-): UseQueryResult<FactoryDetails[]> {
-  return useQuery({
-    queryKey: factoryQueryKeys.byScript(scriptPubkeyHex),
-    queryFn: ({ signal }) => fetchFactoriesByScript(scriptPubkeyHex, { signal }),
-    staleTime: options.staleTime ?? STALE_TIME_MS.realtime,
-    enabled: !!scriptPubkeyHex,
-  })
-}
-
-export function useFactory(
-  factoryId: string,
-  options: ExtraQueryOptions<FactoryDetails> = {},
-): UseQueryResult<FactoryDetails> {
-  return useQuery({
-    queryKey: factoryQueryKeys.detail(factoryId),
-    queryFn: ({ signal }) => fetchFactory(factoryId, { signal }),
-    staleTime: options.staleTime ?? STALE_TIME_MS.realtime,
-    enabled: !!factoryId,
   })
 }
