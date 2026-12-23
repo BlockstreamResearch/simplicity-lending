@@ -33,7 +33,8 @@ docker compose --env-file ./configs/compose.env -f docker-compose.yml up --build
 
 The stack publishes only the web container on `WEB_PORT`. With the example values, the browser calls:
 
-- `/api/*` -> internal `api:8000`
+- `/api/prices/*` -> `WEB_PRICES_API_UPSTREAM` under `/prices/`
+- Other `/api/*` -> internal `api:8000`
 - `VITE_ESPLORA_BASE_URL` -> the public Esplora/explorer origin
 
 The same-origin `/api` shape avoids browser CORS issues for normal deployment. `web`
@@ -53,6 +54,7 @@ Set these values in `deployment/configs/compose.env`:
 - `VITE_DEBUG_MNEMONIC`: optional development/testnet software signer mnemonic; leave unset in normal deployments
 - `VITE_SIDESWAP_WS_URL`: optional experimental SideSwap wallet connect server URL; leave unset to disable that connect option
 - `WEB_ESPLORA_API_UPSTREAM`: the Esplora API proxied by nginx, for example `https://blockstream.info/liquidtestnet/api`
+- `WEB_PRICES_API_UPSTREAM`: the price service proxied by nginx, for example `https://green-liquid-testnet.blockstream.com`
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: credentials of the bundled `postgres` service
 - `DATABASE_URL`: connection string used by `api`, `indexer` and `migrate`; with the bundled database it is `postgres://<user>:<password>@postgres:5432/<db>`
 
@@ -63,7 +65,7 @@ Optional indexer overrides of `base.yaml`:
 - `INDEXER_INDEXER__INTERVAL`: background polling interval in milliseconds
 - `INDEXER_INDEXER__PROTOCOL_FEE_KEEPER_ASSET_ID`: protocol-fee keeper asset tracked by the indexer
 - `INDEXER_INDEXER__ALLOWED_PROTOCOL_FEE_RATES`: comma-separated protocol fee rates in basis points (e.g. `0,1000`); offers created with any other rate are not indexed
-- `INDEXER_INDEXER__LAST_INDEXED_HEIGHT`: first height to index from on an empty database
+- `INDEXER_INDEXER__LAST_INDEXED_HEIGHT`: on an empty database, indexing starts at the block after this height
 - `INDEXER_INDEXER__ASSET_REGISTRY__DOMAIN`: ELIP-0100 issuer domain (the public host, e.g. `lending.example.com`); asset registration is disabled while unset
 - `INDEXER_INDEXER__ASSET_REGISTRY__REGISTRY_URL`: asset registry to submit to; an empty value skips submission
 
