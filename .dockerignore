@@ -1,10 +1,11 @@
-.env
+**/.env
 .git
 .DS_Store
 target
 web/node_modules
 web/dist
-web/.env
+web/.env*.local
+deployment/configs/compose.env
 lwk/.git
 lwk/target
 lwk/lwk_wasm/pkg
